@@ -12,6 +12,9 @@ export const KINDS = [
   { id: 'routemaster', p: 5, L: 8.4, w: 1.22, c: [0xffffff], top: 3 }, { id: 'modern_bus', p: 13, L: 11.2, w: 1.26, c: [0xffffff], top: 3 },
   { id: 'car_small', p: 5, L: 3.85, w: .88, c: CARS }, { id: 'car_electric', p: 6, L: 4.7, w: .94, c: [0xe9eae8, 0x9da2a6, 0x17191b, 0x20365c, 0x4c5155, 0x8a1418] }, { id: 'car_grand', p: 4, L: 4.95, w: 1, c: [0x101113, 0x101113, 0x4c5155, 0xd9dbda, 0x2d4438] },
 ];
+// Drivers stay within 290 m of the rider. Include one extra cell for neighbour queries.
+const RANGE = 290, CELL = 24, PAD = Math.ceil(RANGE / CELL) + 1, WIDTH = 2 * PAD + 1;
+const cell = (x, z) => Math.floor(x / CELL) * WIDTH + Math.floor(z / CELL);
 const TOTAL = KINDS.reduce((a, k) => a + k.p, 0);
 // how far ahead a driver looks, step by step (metres); boxes are [x, z, forward x, forward z, half length, half width]
 const LOOK = [0, .7, 1.5, 2.4, 3.5, 4.8, 6.3, 8, 10, 12.3, 15, 18, 21.5, 25.5, 30], Q0 = {}, Q1 = {}, M0 = [0, 0, 0, 0, 0, 0], M1 = [0, 0, 0, 0, 0, 0], M2 = [0, 0, 0, 0, 0, 0], FAR = { x: 1e6, z: 1e6 };
@@ -21,14 +24,14 @@ const wait = (v, o, d) => { if (!v.nt || d < v.nd) { v.nt = o; v.nd = d; } };
 
 export class Traffic {
   constructor(scene, streets) {
-    this.s = streets; this.scene = scene; this.v = []; this.density = 1;
+    this.s = streets; this.scene = scene; this.v = []; this.cells = new Array(WIDTH * WIDTH); this.density = 1;
     // Keep the same fields in the same order across all types and drivers in the simulation.
     this.types = KINDS.map(k => ({ slow: undefined, wheel: undefined, siren: undefined, grime: undefined, top: undefined, ...k, n: 0, items: [] })); this.sig = 0; this.k = 1; this.at = {}; this.outs = new Map(); this.halve = new Map(); this.people = new People(scene, streets);
   }
   get p() { return this.people.p; } get np() { return this.people.np; } get walkers() { return this.people.walkers; } get touch() { return this.people.touch; }
   async load(say) { const f = (id, o) => new Fleet(this.scene, id, [], { live: true, ...o }).load().then(r => { say?.(); return r; }), P = this.people.load(say); for (const t of this.types) { const big = t.L > 6; t.fleet = await f(t.id, { near: big ? 42 : 30, far: 300, maxNear: big ? 6 : 8, maxFar: 26 }); } await P; }
   rnd() { return hash(this.k++, 991); }
-  clear() { this.v.length = 0; this.people.clear(); for (const t of this.types) t.n = 0; }
+  clear() { this.cells.fill(null); this.v.length = 0; this.people.clear(); for (const t of this.types) t.n = 0; }
   spawnCar(x, z, near) {
     const a = this.rnd() * 6.283, r = near + this.rnd() * (230 - near), q = this.s.nearest(x + Math.cos(a) * r, z + Math.sin(a) * r, 40, 5); if (!q) return; const S = this.s, e = q.e, rk = S.rank[e]; let R = this.rnd() * TOTAL, ti = 0; while (ti < KINDS.length - 1 && (R -= KINDS[ti].p) > 0) ti++; let t = this.types[ti]; if ((t.top && rk > t.top) || !t.fleet) { ti = 4 + Math.floor(this.rnd() * 3); t = this.types[ti]; } if (t.n >= 24 || (!t.slow && S.parking?.tight(e)) || S.len[e] < t.L + 2 || Math.hypot(q.x - x, q.z - z) < near) return;
     const only = t.slow ? 0 : S.parking?.only(e), dir = only || (S.one[e] || this.rnd() < .5 ? 1 : -1); if (!this.open(e * 2 + (dir > 0 ? 1 : 0))) return; for (const k of S.sig.get(e) || []) { const m = (k.s - q.s) * dir - t.L / 2; if (m > -1 && m < 4) return; } /* not on top of a stop line */
@@ -37,7 +40,7 @@ export class Traffic {
       state: { roll: 0, crank: 0, speed: 0, siren: 0, brake: 0 }, phase: this.rnd() * 9, wait: 0, max: .8 + this.rnd() * .3, brake: 0,
       from: -1, way: [], turns: [null], side: 0, pull: 0, cut: .25, k: 1,
       P: new Float64Array(LOOK.length * 4), n: 0, gap: 60, gv: 0, body: 60, bv: 0, bd: 60, bs: 0, to: null, td: 0,
-      dirt: undefined, end: undefined, gone: undefined, shied: undefined, ducked: undefined, tried: undefined, duck: undefined, edge: undefined, free: undefined,
+      dirt: undefined, end: undefined, gone: undefined, shied: undefined, ducked: undefined, tried: undefined, duck: undefined, edge: undefined, free: undefined, near: [], cellNext: null,
     };
     v.color = t.c[Math.floor(v.hue * t.c.length)]; if (t.grime) v.dirt = t.grime + v.lane * (1 - t.grime); else if (t.id === 'taxi_electric') v.dirt = v.lane * .5; /* cabs are washed most nights */ if (t.siren && this.rnd() < t.siren) v.state.siren = 1; this.plan(v, t); this.pose(v, 1); const me = this.box(v); for (const o of this.v) { if (Math.hypot(o.x - v.x, o.z - v.z) < 8 + (t.L + this.types[o.t].L) / 3 || meet(me, this.box(o), .4, 2) > 0) return; } t.n++; this.v.push(v);
   }
@@ -104,15 +107,30 @@ export class Traffic {
     const min = still ? .45 : give > 1.3 ? .85 : .55, cr = give - Math.max(0, right - lr), cl = give - Math.max(0, ll - left), okR = cr > min, okL = cl > min; v.free = okR || okL ? 1 : 0; if (okR && (!okL || Math.abs(right - v.side) <= Math.abs(left - v.side) + .3)) v.pull = Math.min(right, lr); else if (okL) v.pull = Math.max(left, ll); else v.pull = clamp(v.side, ll, lr);
   }
   drive(dt, B, t) {
-    this.bx = B.x; this.bz = B.z; this.rest = (this.bv || 0) < .6 ? (this.rest || 0) + dt : 0; const S = this.s, cells = new Map(), ck = (x, z) => Math.floor(x / 24) * 9973 + Math.floor(z / 24), V = this.v, walk = this.people.walkingOver, bf = this.bf || [0, -1], bv = this.bv || 0, bike = [B.x, B.z, bf[0], bf[1], .9, .35];
-    for (let i = V.length - 1; i >= 0; i--) if (Math.hypot(V[i].x - B.x, V[i].z - B.z) > 290) this.drop(i); for (const v of V) { const k = ck(v.x, v.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(v); v.B = this.box(v); }
+    this.bx = B.x; this.bz = B.z; this.rest = (this.bv || 0) < .6 ? (this.rest || 0) + dt : 0; const S = this.s, V = this.v, walk = this.people.walkingOver, bf = this.bf || [0, -1], bv = this.bv || 0, bike = [B.x, B.z, bf[0], bf[1], .9, .35];
+    for (let i = V.length - 1; i >= 0; i--) if (Math.hypot(V[i].x - B.x, V[i].z - B.z) > RANGE) this.drop(i);
+    const cells = this.cells.fill(null), origin = cell(B.x, B.z) - PAD * (WIDTH + 1);
+    // Push onto each cell in reverse so drivers still see neighbours in fleet order.
+    for (let i = V.length - 1; i >= 0; i--) {
+      const v = V[i], k = cell(v.x, v.z) - origin;
+      v.cellNext = cells[k];
+      cells[k] = v;
+      v.B = this.box(v);
+    }
     // what each driver sees: lights, then the way as far as it takes to stop
     for (const v of V) {
       const T = this.types[v.t], L = S.len[v.e], H = T.L / 2; this.plan(v, T); v.held = v.kept = 0; v.bo = v.bd < 60 ? v.bo : null; v.bar = 99; v.body = v.bd; v.bv = v.bs; v.bd = 60; v.bs = 0; v.gap = 60; v.gv = 0; v.by = null; v.cut = v.v < 3 ? .45 : .22; let at0 = 0, n = v.e * 2 + (v.dir > 0 ? 1 : 0); for (let i = -1; i < v.way.length; i++) { if (i >= 0) { at0 += S.len[n >> 1]; n = v.way[i]; } if (at0 - v.s > 48) break; for (const q of S.sig.get(n >> 1) || []) { const raw = at0 + (n & 1 ? q.s : S.len[n >> 1] - q.s) - v.s - H, ds = raw * v.k; if (raw < -.1 || raw > 48) continue; const st = lightState(q.g, t); let stop = st !== 2, full = 0; if (st === 1) { const left = 16 - (t + q.g * 17) % 34; if (ds < v.v * left * .7 && ds < v.v * v.v / 7) stop = false; } else if (st === 2 && v.bv < 1 && v.body - ds < T.L + 3 && v.body > ds && ds < 20 && !(v.idle > 40)) stop = full = 1; /* no room on the far side: keep the crossing clear */ if (stop && ds - 2.4 < v.gap - 1.5) { v.gap = Math.max(0, ds - 2.4) + 1.5; if (full) v.kept = 1; else if (ds < 42) v.held = 1; } if (stop && st !== 1 && v.v < 3.5) v.bar = Math.min(v.bar, Math.max(0, raw - .03)); /* the line itself, whatever happens */ } }
       if (v.end && !v.way.length) v.gap = Math.min(v.gap, L - v.s - H + 1); let far = Math.min(LOOK[LOOK.length - 1], v.v * v.v / 3.4 + 7), n0 = 1; while (n0 < LOOK.length && LOOK[n0 - 1] < far) n0++; v.n = n0; const P = v.P; P[0] = v.x; P[1] = v.z; P[2] = v.B[2]; P[3] = v.B[3]; let last = 0, rx = v.rx, rz = v.rz; const h = T.L * .3; v.bend = 0; for (let i = 1; i < n0; i++) { const o = this.spot(v, LOOK[i] + h, Q0); let dx = o.x - rx, dz = o.z - rz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; rx = o.x - dx * h * 2; rz = o.z - dz * h * 2; P[i * 4] = (o.x + rx) / 2; P[i * 4 + 1] = (o.z + rz) / 2; P[i * 4 + 2] = dx; P[i * 4 + 3] = dz; const y = dx * P[2] + dz * P[3], z = dz * P[2] - dx * P[3], a = Math.atan2(z, y); if (LOOK[i] < 13) { last = Math.max(last, Math.abs(a)); v.bend = Math.abs(a) > Math.abs(v.bend) ? a : v.bend; } } v.curve = last; const claim = Math.min(v.v * v.v / 4 + 5, v.held ? v.gap - 1.5 : 99, v.body); v.c = 1; while (v.c < n0 && LOOK[v.c] < claim) v.c++;
     }
-    const by = v => { const L = []; const i = Math.floor(v.x / 24), j = Math.floor(v.z / 24); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = cells.get((i + a) * 9973 + j + b); if (c) L.push(...c); } return L; };
-    for (const v of V) { v.near = by(v); v.i = this.k0 = (this.k0 || 0) + 1; v.nt = null; v.nd = 0; v.lit = v.gap; } for (const v of V) { for (const o of v.near) if (o.i > v.i) this.settle(v, o); }
+    for (const v of V) {
+      const k = cell(v.x, v.z) - origin;
+      v.near.length = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        for (let o = cells[k + a * WIDTH + b]; o; o = o.cellNext) v.near.push(o);
+      }
+      v.i = this.k0 = (this.k0 || 0) + 1; v.nt = null; v.nd = 0; v.lit = v.gap;
+    }
+    for (const v of V) { for (const o of v.near) if (o.i > v.i) this.settle(v, o); }
     for (let i = V.length - 1; i >= 0; i--) {
       const v = V[i], T = this.types[v.t], H = T.L / 2, L = S.len[v.e], A = v.B, dB = Math.hypot(v.x - B.x, v.z - B.z); let gap = v.gap, gv = v.gv, soft = 0; if (v.nt && v.nd < gap) { gap = v.nd; gv = 0; } v.to = v.nt; v.td = v.nd;
       // people on foot, then the rider: keep behind until there is room to pass, and never turn across the bike
