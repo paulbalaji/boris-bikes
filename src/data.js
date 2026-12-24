@@ -27,17 +27,25 @@ export function readPack(buf, url) {
 
 // Undo the byte planes and zigzag deltas from tools/zip.mjs, including float bit patterns.
 export const bits = { ...TYPES, int16: Uint16Array, int32: Uint32Array, float32: Uint32Array };
+const unzig = v => (v >>> 1) ^ -(v & 1);
 function unshuffle(buf, head, base) {
   for (const [type, off, len, step] of Object.values(head.sections)) {
     if (!step) continue;
     const at = base + off, Type = bits[type], width = Type.BYTES_PER_ELEMENT;
     const values = new Type(buf.buffer, buf.byteOffset + at, len);
     const bytes = new Uint8Array(buf.subarray(at, at + len * width));
-    for (let i = 0; i < len; i++) {
-      let zig = bytes[i];
-      for (let j = 1; j < width; j++) zig |= bytes[j * len + i] << (8 * j);
-      const delta = (zig >>> 1) ^ -(zig & 1);
-      values[i] = delta + (i < step ? 0 : values[i - step]);
+    // Keep the byte count out of the inner loop on the large index and coordinate sections.
+    if (width === 4) {
+      const b = len, c = len * 2, d = len * 3;
+      for (let i = 0; i < len; i++) {
+        const v = bytes[i] | bytes[b + i] << 8 | bytes[c + i] << 16 | bytes[d + i] << 24;
+        values[i] = unzig(v) + (i < step ? 0 : values[i - step]);
+      }
+    } else {
+      for (let i = 0; i < len; i++) {
+        const v = width === 2 ? bytes[i] | bytes[len + i] << 8 : bytes[i];
+        values[i] = unzig(v) + (i < step ? 0 : values[i - step]);
+      }
     }
   }
 }
