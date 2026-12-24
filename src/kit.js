@@ -267,8 +267,40 @@ export function single(c) {
 }
 /** Many copies. set(list) each time the neighbourhood changes; list items: {x,y,z,yaw,scale,color,state}. yaw is a compass bearing for models whose front faces -z. */
 export class Crowd {
-  constructor(scene, c, max = 64) { this.c = c; this.max = max; const { root, J } = skeleton(c); this.root = root; this.J = J; this.n = 0; this.items = []; this.meshes = c.list.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, max); m.frustumCulled = false; m.castShadow = !p.mat.userData.noShadow && !/brake|siren|blue/.test(p.joint); m.receiveShadow = true; m.count = 0; m.visible = false; m.joint = J[p.joint]; m.coat = p.slot === 'car' || !!p.tint; m.tinted = p.slot === 'tint' || m.coat; scene.add(m); return m; }); this.col = new THREE.Color(); }
+  constructor(scene, c, max = 64) {
+    this.c = c; this.max = max; this.items = []; this.col = new THREE.Color();
+    const { root, J } = skeleton(c); this.root = root; this.J = J;
+    this.meshes = c.list.map(p => {
+      const m = new THREE.InstancedMesh(p.geo, p.mat, max);
+      m.matrixAutoUpdate = false;
+      // Custom vertex shaders can extend past the geometry, e.g. flags and glints.
+      m.frustumCulled = p.slot !== 'extra';
+      m.castShadow = !p.mat.userData.noShadow && !/brake|siren|blue/.test(p.joint);
+      m.receiveShadow = true;
+      m.count = 0; m.visible = false; m.joint = J[p.joint];
+      m.coat = p.slot === 'car' || !!p.tint; m.tinted = p.slot === 'tint' || m.coat;
+      scene.add(m);
+      return m;
+    });
+  }
   set(items) { this.items = items; this.pose(0, true); }
-  pose(t, force) { if (!force && !this.c.animate) return; const n = Math.min(this.items.length, this.max); for (let i = 0; i < n; i++) { const o = this.items[i]; this.root.position.set(o.x, o.y ?? 0, o.z); this.root.rotation.set(o.pitch ?? 0, -(o.yaw ?? 0), o.roll ?? 0); this.root.scale.setScalar(o.scale ?? 1); this.c.animate?.(this.J, t + (o.phase ?? 0), o.state ?? {}); this.root.updateMatrixWorld(true); for (const m of this.meshes) { m.setMatrixAt(i, m.joint.matrixWorld); if (m.tinted) m.setColorAt(i, m.coat ? coat(o, this.col) : this.col.set(o.color ?? 0xffffff)); } } for (const m of this.meshes) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+  pose(t, force) { if (!force && !this.c.animate) return; const n = Math.min(this.items.length, this.max); for (let i = 0; i < n; i++) { const o = this.items[i]; this.root.position.set(o.x, o.y ?? 0, o.z); this.root.rotation.set(o.pitch ?? 0, -(o.yaw ?? 0), o.roll ?? 0); this.root.scale.setScalar(o.scale ?? 1); this.c.animate?.(this.J, t + (o.phase ?? 0), o.state ?? {}); this.root.updateMatrixWorld(true); for (const m of this.meshes) { m.setMatrixAt(i, m.joint.matrixWorld); if (m.tinted) m.setColorAt(i, m.coat ? coat(o, this.col) : this.col.set(o.color ?? 0xffffff)); } } this.update(n); }
+  // Three caches the bounds across changes to the instance matrices. Refresh
+  // them for both the rider's camera and the sun, even if the last draw was culled.
+  update(n) {
+    for (const m of this.meshes) {
+      m.count = n;
+      m.visible = n > 0;
+      if (!n) continue;
+      if (m.frustumCulled) m.computeBoundingSphere();
+      upload(m.instanceMatrix, n);
+      if (m.instanceColor) upload(m.instanceColor, n);
+    }
+  }
+}
+function upload(attribute, n) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, n * attribute.itemSize);
+  attribute.needsUpdate = true;
 }
 export const triangles = c => c.list.reduce((t, p) => t + (p.geo.index ? p.geo.index.count : p.geo.attributes.position.count) / 3, 0);

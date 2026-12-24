@@ -30,8 +30,23 @@ export class Still extends Fleet {
     const by = (p, q) => p.d - q.d; if (n.length > maxNear) { n.sort(by); f.push(...n.splice(maxNear)); } if (f.length > maxFar) { f.sort(by); f.length = maxFar; } this.fill(this.a, n); if (this.b) this.fill(this.b, f);
   }
   fill(c, items) {
-    c.items = items; const n = items.length; for (const m of c.meshes) { m.count = n; m.visible = n > 0; } if (!n) return; const A = c.meshes[0].instanceMatrix.array; for (let i = 0; i < n; i++) A.set(items[i].m ??= matrix(items[i]), i * 16);
-    for (const m of c.meshes) { if (m !== c.meshes[0]) m.instanceMatrix.array.set(A.subarray(0, n * 16)); m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; if (m.tinted) { for (let i = 0; i < n; i++) m.setColorAt(i, m.coat ? coat(items[i], col) : col.set(items[i].color ?? 0xffffff)); m.instanceColor.needsUpdate = true; } }
+    c.items = items;
+    const n = items.length;
+    if (!n) return c.update(0);
+    const A = c.meshes[0].instanceMatrix.array;
+    let lean = 0;
+    for (let i = 0; i < n; i++) {
+      const q = items[i];
+      A.set(q.m ??= matrix(q), i * 16);
+      lean = Math.max(lean, Math.abs(q.lx || 0) + Math.abs(q.lz || 0));
+    }
+    for (const m of c.meshes) {
+      if (m !== c.meshes[0]) m.instanceMatrix.array.set(A.subarray(0, n * 16));
+      if (m.tinted) for (let i = 0; i < n; i++) m.setColorAt(i, m.coat ? coat(items[i], col) : col.set(items[i].color ?? 0xffffff));
+    }
+    c.update(n);
+    // Three scales spheres by the longest matrix column. Leaning posts also shear.
+    if (lean) for (const m of c.meshes) if (m.frustumCulled) m.boundingSphere.radius *= 1 + lean;
   }
   draw() {} tick() {}
 }
