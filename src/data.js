@@ -2,13 +2,20 @@
 import { asset } from './net.js';
 const TYPES = { float32: Float32Array, uint32: Uint32Array, int32: Int32Array, uint16: Uint16Array, int16: Int16Array, uint8: Uint8Array };
 
+export function fromBase64(s) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
+  const b = atob(s), a = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a;
+}
+
 export async function loadPack(url, onBytes) {
   const res = await asset(url);
   const chunks = [];
   const rd = res.body.getReader();
   for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); onBytes?.(value.length); }
   // in a built copy the pack itself; otherwise a JSON list of base64 strings, which join into one
-  const parts = chunks[0]?.[0] === 76 ? chunks : JSON.parse(await new Blob(chunks).text()).map(s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; });
+  const parts = chunks[0]?.[0] === 76 ? chunks : JSON.parse(await new Blob(chunks).text()).map(fromBase64);
   const buf = new Uint8Array(parts.reduce((t, p) => t + p.length, 0)); let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
   return readPack(buf, url);
@@ -41,10 +48,17 @@ function unshuffle(buf, head, base) {
         const v = bytes[i] | bytes[b + i] << 8 | bytes[c + i] << 16 | bytes[d + i] << 24;
         values[i] = unzig(v) + (i < step ? 0 : values[i - step]);
       }
-    } else {
+    } else if (width === 2) {
       for (let i = 0; i < len; i++) {
-        const v = width === 2 ? bytes[i] | bytes[len + i] << 8 : bytes[i];
+        const v = bytes[i] | bytes[len + i] << 8;
         values[i] = unzig(v) + (i < step ? 0 : values[i - step]);
+      }
+    } else {
+      // Byte records (trees and plants) have one delta stream per field.
+      const count = len / step;
+      for (let j = 0; j < step; j++) {
+        let v = 0;
+        for (let i = 0; i < count; i++) values[i * step + j] = v += bytes[j * count + i];
       }
     }
   }

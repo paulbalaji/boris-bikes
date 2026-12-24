@@ -36,6 +36,34 @@ function pack(parts) {
     }
     section[3] = step;
   }
+  return world(head, body);
+}
+
+// tools/green-place.mjs writes fixed-size rows. Put each field together so gzip sees
+// runs of the same species and small steps between neighbouring plants.
+function greenery(source) {
+  const sections = {}, blocks = [];
+  let offset = 0;
+  for (const [key, width] of [['trees', 5], ['plants', 10]]) {
+    const raw = Buffer.from(source[key], 'base64'), count = raw.length / width;
+    if (!Number.isInteger(count)) throw new Error('Incomplete ' + key + ' row');
+    const block = Buffer.allocUnsafe(raw.length);
+    for (let j = 0; j < width; j++) {
+      let prev = 0;
+      for (let i = 0; i < count; i++) {
+        const v = raw[i * width + j];
+        block[j * count + i] = v - prev;
+        prev = v;
+      }
+    }
+    sections[key] = ['uint8', offset, raw.length, width];
+    blocks.push(block);
+    offset += raw.length;
+  }
+  return world({ sections }, Buffer.concat(blocks));
+}
+
+function world(head, body) {
   const json = Buffer.from(JSON.stringify(head));
   const header = Buffer.alloc(8 + Math.ceil(json.length / 8) * 8, 32);
   header.write('LDN3');
@@ -51,7 +79,7 @@ export async function zip(dir) {
     for (const name of files) {
       const file = path.join(dir, name), raw = fs.readFileSync(file);
       const parts = raw[0] === 91 ? JSON.parse(raw) : [];
-      const map = typeof parts[0] === 'string' && pack(parts);
+      const map = name === 'green.json' ? greenery(JSON.parse(raw)) : typeof parts[0] === 'string' && pack(parts);
       const out = await gz(map || raw, { level: map ? 6 : 9 });
       before += raw.length;
       after += out.length;

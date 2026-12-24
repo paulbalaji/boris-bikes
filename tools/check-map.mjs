@@ -19,3 +19,11 @@ for (const name of ['ground', 'buildings', 'streets']) {
   assert.deepEqual(built.head, source.head);
   console.log(name, Object.keys(source.head.sections).length, 'sections match');
 }
+
+const green = JSON.parse(fs.readFileSync('public/data/green.json'));
+const file = `dist/${dirs[0]}/green.z`;
+const built = readPack(gunzipSync(fs.readFileSync(file)), file);
+for (const key of ['trees', 'plants']) {
+  assert.ok(bytes(built.get(key)).equals(Buffer.from(green[key], 'base64')), key);
+}
+console.log('greenery rows match');
