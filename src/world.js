@@ -40,8 +40,8 @@ export class Fleet {
   constructor(scene, id, list, o = {}) { this.id = id; this.o = { near: 40, far: 320, maxNear: 40, maxFar: 600, ...o }; this.scene = scene; this.list = list; if (!this.o.live) this.regrid(); }
   regrid() { this.grid = new Grid(48); for (const q of this.list) this.grid.add(q, q.x, q.z, q.x, q.z); }
   async load() { const [a, b] = await Promise.all([model(this.id, 0), model(this.id, 1)]); if (!a || a === 'later') return null; this.a = new Crowd(this.scene, a, this.o.maxNear); this.b = this.o.maxFar ? new Crowd(this.scene, b && b !== 'later' ? b : a, this.o.maxFar) : null; if (this.o.shadow === false) for (const m of this.a.meshes) m.castShadow = false; if (this.b && this.o.farShadow === false) for (const m of this.b.meshes) m.castShadow = false; this.moving = !!a.animate; this.moves = !!b?.animate; return this; }
-  place(x, z, high = false) {
-    const { near, far, maxNear, maxFar, live } = this.o, n = [], f = []; for (const q of live ? this.list : this.grid.near(x, z, far)) { if (q.gone) continue; const d = q.d = Math.hypot(q.x - x, q.z - z); if (d < near && !high) n.push(q); else if (d < far) f.push(q); }
+  place(x, z, high = false, list = this.list) {
+    const { near, far, maxNear, maxFar, live } = this.o, n = [], f = []; for (const q of live ? list : this.grid.near(x, z, far)) { if (q.gone) continue; const d = q.d = Math.hypot(q.x - x, q.z - z); if (d < near && !high) n.push(q); else if (d < far) f.push(q); }
     if (n.length > maxNear) { n.sort((p, q) => p.d - q.d); f.push(...n.splice(maxNear)); } if (f.length > maxFar) { f.sort((p, q) => p.d - q.d); f.length = maxFar; } this.a.items = n; this.b && (this.b.items = f);
   }
   draw(t) { this.a.pose(t, true); this.b?.pose(t, true); }
