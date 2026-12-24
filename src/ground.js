@@ -120,10 +120,26 @@ export function buildGround(pack, T, scene) {
     const [tx, tz] = t, rec = { tx, tz, layers: [] };
     for (let k = 0; k < 4; k++) {
       const [vo, vn, io, ii] = t.slice(2 + k * 4, 6 + k * 4); rec.layers.push([vo, vn, io, ii]); if (!ii) continue;
-      let p, n, ix = I.subarray(io, io + ii), y = Y[k]; const drop = k === 1 && ramps.get(tx + ',' + tz);
+      const ramped = k === 1;
+      let p, n, ix = I.subarray(io, io + ii), y = Y[k]; const drop = ramped && ramps.get(tx + ',' + tz);
       if (drop) { const f = new Float32Array(vn * 2); for (let i = 0; i < vn * 2; i++) f[i] = (V[vo * 2 + i] - 2000) / 100; const c = cutRamps(f, ix, drop, tx * head.tile, tz * head.tile, y); p = c.pos; n = c.nor; ix = c.idx; }
-      else { p = new Float32Array(vn * 3); n = new Float32Array(vn * 3); for (let i = 0; i < vn; i++) { p[i * 3] = (V[(vo + i) * 2] - 2000) / 100; p[i * 3 + 1] = y; p[i * 3 + 2] = (V[(vo + i) * 2 + 1] - 2000) / 100; n[i * 3 + 1] = 1; } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); if (k > 1) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vn * 2), 2)); g.setIndex(new THREE.BufferAttribute(p.length / 3 > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1));
+      else {
+        p = new Float32Array(vn * 3);
+        // Only the pavement has ramps. The other layers face straight up.
+        n = ramped ? new Float32Array(vn * 3) : new Int8Array(vn * 4);
+        for (let i = 0; i < vn; i++) {
+          p[i * 3] = (V[(vo + i) * 2] - 2000) / 100;
+          p[i * 3 + 1] = y;
+          p[i * 3 + 2] = (V[(vo + i) * 2 + 1] - 2000) / 100;
+          if (ramped) n[i * 3 + 1] = 1;
+          else n[i * 4 + 1] = 127;
+        }
+      }
+      // Surface shaders derive texture coordinates from the world position.
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(n, ramped ? 3 : 4, !ramped));
+      g.setIndex(new THREE.BufferAttribute(p.length / 3 > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1));
       layers[k].push({ geometry: g, origin: new THREE.Vector3(tx * head.tile, 0, tz * head.tile) });
     }
     tiles.set(tx + ',' + tz, rec);
