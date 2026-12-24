@@ -33,6 +33,7 @@ export class Still extends Fleet {
     c.items = items;
     const n = items.length;
     if (!n) return c.update(0);
+    // melt() puts every part on the root joint.
     const A = c.meshes[0].instanceMatrix.array;
     let lean = 0;
     for (let i = 0; i < n; i++) {
@@ -40,10 +41,7 @@ export class Still extends Fleet {
       A.set(q.m ??= matrix(q), i * 16);
       lean = Math.max(lean, Math.abs(q.lx || 0) + Math.abs(q.lz || 0));
     }
-    for (const m of c.meshes) {
-      if (m !== c.meshes[0]) m.instanceMatrix.array.set(A.subarray(0, n * 16));
-      if (m.tinted) for (let i = 0; i < n; i++) m.setColorAt(i, m.coat ? coat(items[i], col) : col.set(items[i].color ?? 0xffffff));
-    }
+    for (const m of c.tinted) for (let i = 0; i < n; i++) m.setColorAt(i, m.coat ? coat(items[i], col) : col.set(items[i].color ?? 0xffffff));
     c.update(n);
     // Three scales spheres by the longest matrix column. Leaning posts also shear.
     if (lean) for (const m of c.meshes) if (m.frustumCulled) m.boundingSphere.radius *= 1 + lean;

@@ -11,6 +11,7 @@ const view = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix
 const part = { geo: new THREE.BoxGeometry(), mat: new THREE.MeshBasicMaterial(), joint: 'root', slot: 'tint' };
 const crowd = new Crowd(scene, { joints: {}, list: [part, { ...part, slot: 'extra' }] }, 4);
 const [box, effect] = crowd.meshes;
+assert.equal(box.instanceMatrix, effect.instanceMatrix);
 const at = x => ({ x, z: -5, yaw: 0 });
 crowd.set([at(12), at(14)]);
 assert.ok(box.frustumCulled && !view.intersectsObject(box));
@@ -35,6 +36,24 @@ assert.equal(box.boundingSphere.center.x, 1);
 new Still(scene, 'post', []).fill(crowd, [{ ...at(-12), lx: .01 }]);
 assert.ok(!view.intersectsObject(box));
 assert.ok(box.boundingSphere.radius > box.geometry.boundingSphere.radius);
+assert.equal(effect.instanceMatrix.array[12], -12);
+
+// Film mode expands both the capacity and the colour buffer. A moving part
+// still needs its own transform even if it has the same material as the body.
+const cart = new Crowd(scene, {
+  joints: { wheel: { at: [2, 0, 0] } },
+  list: [part, { ...part, slot: 'extra' }, { ...part, joint: 'wheel' }],
+}, 1);
+const [body, trim, wheel] = cart.meshes;
+cart.set([at(1)]);
+cart.grow(3);
+cart.set([at(3), at(4), at(5)]);
+assert.equal(body.instanceMatrix, trim.instanceMatrix);
+assert.notEqual(body.instanceMatrix, wheel.instanceMatrix);
+assert.equal(body.instanceMatrix.version, 1);
+assert.equal(body.instanceColor.count, 3);
+assert.equal(body.instanceMatrix.array[44], 5);
+assert.equal(wheel.instanceMatrix.array[44], 7);
 console.log('crowd bounds, uploads and film interpolation match');
 
 // Turning around must reveal the previous frame's hidden ground. A square
