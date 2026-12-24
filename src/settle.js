@@ -8,23 +8,35 @@ export function settleDown(scene, ground, groups) {
   // of every descendant, including meshes that move only through instancing.
   scene.matrixAutoUpdate = false;
   const by = new Map(), sphere = new THREE.Sphere();
-  for (const o of [...ground.children]) {
-    const s = o.geometry?.boundingSphere;
-    if (!s || s.radius > 700 || o.children.length) continue;
-    sphere.copy(s).applyMatrix4(o.matrixWorld);
+  function cell(sphere) {
     const i = Math.floor(sphere.center.x / Q), j = Math.floor(sphere.center.z / Q), k = i * 4096 + j;
     if (!by.has(k)) {
       const g = new THREE.Group();
       g.matrixAutoUpdate = false;
-      g.userData = { at: [(i + .5) * Q, (j + .5) * Q], near: true, bounds: new THREE.Sphere() };
+      g.userData = { at: [(i + .5) * Q, (j + .5) * Q], tiles: [], near: true, bounds: new THREE.Sphere() };
       by.set(k, g);
     }
-    const g = by.get(k);
+    return by.get(k);
+  }
+  const matrix = new THREE.Matrix4();
+  for (const o of [...ground.children]) {
+    if (o.isBatchedMesh) {
+      for (let i = 0; i < o.instanceCount; i++) {
+        o.getMatrixAt(i, matrix);
+        o.getBoundingSphereAt(o.getGeometryIdAt(i), sphere).applyMatrix4(matrix);
+        if (sphere.radius <= 700) cell(sphere).userData.tiles.push([o, i]);
+      }
+      continue;
+    }
+    const s = o.geometry?.boundingSphere;
+    if (!s || s.radius > 700 || o.children.length) continue;
+    sphere.copy(s).applyMatrix4(o.matrixWorld);
+    const g = cell(sphere);
     g.userData.bounds.union(sphere);
     g.add(o);
   }
   cells = [...by.values()];
-  for (const g of cells) { ground.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = still; }
+  for (const g of cells) { if (!g.children.length) continue; ground.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = still; }
   // Test each square once per camera. Keep off-screen casters for the sun.
   const view = new THREE.Frustum(), pv = new THREE.Matrix4();
   const keep = o => o.castShadow || !o.frustumCulled;
@@ -38,5 +50,10 @@ export function look(x, y, z, low) {
   const limit = low && y < 25;
   if (!cells || last && last.limit === limit && (!limit || Math.abs(last.x - x) + Math.abs(last.z - z) < 20)) return;
   last = { x, z, limit };
-  for (const g of cells) g.userData.near = !limit || Math.hypot(g.userData.at[0] - x, g.userData.at[1] - z) < SEEN;
+  for (const { userData: cell } of cells) {
+    const near = !limit || Math.hypot(cell.at[0] - x, cell.at[1] - z) < SEEN;
+    if (cell.near === near) continue;
+    cell.near = near;
+    for (const [batch, i] of cell.tiles) batch.setVisibleAt(i, near);
+  }
 }

@@ -1,4 +1,5 @@
 // Exercise instance bounds without a graphics card, including a move from outside the view.
+import { shedAll } from '../src/lean.js';
 import assert from 'node:assert/strict';
 import { Crowd, THREE } from '../src/kit.js';
 import { Still } from '../src/still.js';
@@ -46,6 +47,17 @@ const tiles = [-5, 5, -2300].map(z => {
   ground.add(m);
   return m;
 });
+// A single geometry can occur in several ground squares. Low graphics hides
+// distant instances, then restores them when the rider moves or changes quality.
+const batch = new THREE.BatchedMesh(2, part.geo.attributes.position.count, part.geo.index.count, part.mat);
+const shape = batch.addGeometry(part.geo);
+for (const z of [-5, -2300]) batch.setMatrixAt(batch.addInstance(shape), new THREE.Matrix4().makeTranslation(0, 0, z));
+ground.add(batch);
+shedAll(batch);
+const index = batch.geometry.index, width = index.array.BYTES_PER_ELEMENT;
+index.onUploadCallback();
+assert.equal(index.array.byteLength, 0);
+assert.equal(index.array.BYTES_PER_ELEMENT, width);
 settleDown(scene, ground, []);
 camera.far = 5000;
 camera.updateProjectionMatrix();
@@ -59,6 +71,12 @@ function visible(yaw, low = false) {
 assert.deepEqual(visible(0), [true, false, true]);
 assert.deepEqual(visible(Math.PI), [false, true, false]);
 assert.deepEqual(visible(0, true), [true, false, false]);
+const active = () => [batch.getVisibleAt(0), batch.getVisibleAt(1)];
+assert.deepEqual(active(), [true, false]);
+look(0, 0, -2300, true);
+assert.deepEqual(active(), [false, true]);
+look(0, 0, -2300, false);
+assert.deepEqual(active(), [true, true]);
 tiles[1].castShadow = true;
 assert.deepEqual(visible(0), [true, true, true]);
 console.log('ground visibility and offscreen shadows match');

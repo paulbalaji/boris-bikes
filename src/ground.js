@@ -57,6 +57,55 @@ export function groundMat(tex, size, o = {}) {
   return m;
 }
 
+// One draw per surface. Keep each tile's local vertices: adding a kilometre-scale
+// offset on the GPU before applying the view matrix makes the road edges shimmer.
+function groundLayer(material, tiles) {
+  const n = tiles.length, vertices = tiles.reduce((sum, t) => sum + t.geometry.attributes.position.count, 0);
+  const indices = tiles.reduce((sum, t) => sum + t.geometry.index.count, 0);
+  const batch = new THREE.BatchedMesh(n, vertices, indices, material);
+  batch.receiveShadow = true;
+  batch.frustumCulled = false; // BatchedMesh culls individual tiles.
+  const data = new Float32Array(n * 8), offsets = new THREE.DataTexture(data, n, 2, THREE.RGBAFormat, THREE.FloatType);
+  const origins = [], centres = [], pv = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (const { geometry, origin } of tiles) {
+    geometry.computeBoundingSphere();
+    const id = batch.addInstance(batch.addGeometry(geometry));
+    batch.setMatrixAt(id, pv.makeTranslation(origin));
+    origins.push(origin);
+    centres.push(geometry.boundingSphere.center.clone().add(origin));
+    origin.toArray(data, (n + id) * 4);
+    data[id * 4 + 3] = data[(n + id) * 4 + 3] = 1;
+  }
+  // Preserve Three's opaque sort and the translation it computed in double
+  // precision per mesh. Both rows share a sampler to fit the paving shader.
+  batch.setCustomSort((list, camera) => {
+    pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    for (const q of list) {
+      q.z = p.copy(centres[q.index]).applyMatrix4(pv).z;
+      p.copy(origins[q.index]).applyMatrix4(camera.matrixWorldInverse).toArray(data, q.index * 4);
+    }
+    list.sort((a, b) => a.z - b.z);
+    offsets.needsUpdate = true;
+  });
+  const patch = material.onBeforeCompile;
+  material.onBeforeCompile = s => {
+    patch(s);
+    s.uniforms.tileView = { value: offsets };
+    s.vertexShader = 'uniform highp sampler2D tileView;\n' + s.vertexShader
+      .replaceAll('modelMatrix', 'batchingMatrix')
+      .replace('#include <batching_vertex>', '')
+      .replace('void main() {', `void main() {
+        int tile = int(getIndirectIndex(gl_DrawID));
+        mat4 batchingMatrix = mat4(1.);
+        batchingMatrix[3] = texelFetch(tileView, ivec2(tile, 1), 0);`)
+      .replace('#include <project_vertex>', `mat4 tileMatrix = modelViewMatrix;
+        tileMatrix[3] = texelFetch(tileView, ivec2(tile, 0), 0);
+        vec4 mvPosition = tileMatrix * vec4(transformed, 1.);
+        gl_Position = projectionMatrix * mvPosition;`);
+  };
+  return batch;
+}
+
 export function buildGround(pack, T, scene) {
   const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); scene.add(group);
   const mats = [
@@ -64,6 +113,7 @@ export function buildGround(pack, T, scene) {
     groundMat(T.grass, 2, { noise: T.noise, key: 'grass', rough: 1, puddle: '0.', vary: '.6 + .9 * n1.r' }),
     groundMat(T.gravel, 2, { noise: T.noise, key: 'gravel', rough: 1 }),
   ];
+  const layers = mats.map(() => []);
   const Y = [0, KERB, KERB + .015, KERB + .005], tiles = new Map(), cross = findKerbs(pack), ramps = new Map(); // dropped kerbs, listed under every tile they touch
   for (const c of cross) for (const r of c.side) if (r?.ramp) for (const k of new Set([[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([a, b]) => Math.floor((r.x + a) / head.tile) + ',' + Math.floor((r.z + b) / head.tile)))) { if (!ramps.has(k)) ramps.set(k, []); ramps.get(k).push(r); }
   for (const t of head.tiles) {
@@ -74,10 +124,11 @@ export function buildGround(pack, T, scene) {
       if (drop) { const f = new Float32Array(vn * 2); for (let i = 0; i < vn * 2; i++) f[i] = (V[vo * 2 + i] - 2000) / 100; const c = cutRamps(f, ix, drop, tx * head.tile, tz * head.tile, y); p = c.pos; n = c.nor; ix = c.idx; }
       else { p = new Float32Array(vn * 3); n = new Float32Array(vn * 3); for (let i = 0; i < vn; i++) { p[i * 3] = (V[(vo + i) * 2] - 2000) / 100; p[i * 3 + 1] = y; p[i * 3 + 2] = (V[(vo + i) * 2 + 1] - 2000) / 100; n[i * 3 + 1] = 1; } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); if (k > 1) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vn * 2), 2)); g.setIndex(new THREE.BufferAttribute(p.length / 3 > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1));
-      const m = new THREE.Mesh(g, mats[k]); m.position.set(tx * head.tile, 0, tz * head.tile); m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m);
+      layers[k].push({ geometry: g, origin: new THREE.Vector3(tx * head.tile, 0, tz * head.tile) });
     }
     tiles.set(tx + ',' + tz, rec);
   }
+  layers.forEach((tiles, k) => { if (tiles.length) group.add(groundLayer(mats[k], tiles)); });
   // kerbstones, gathered for blocks of three by three tiles. Paint, ironwork and the rest come later, from src/road/index.js
   const K = pack.lines('kerb'), stones = kerbMat(), kb = new Map(); for (const t of head.tiles) { const k = Math.floor(t[0] / 3) + ',' + Math.floor(t[1] / 3); if (!kb.has(k)) kb.set(k, new Kerbs()); const r = ramps.get(t[0] + ',' + t[1]) || []; for (let i = t[18]; i < t[18] + t[19]; i++) kb.get(k).add(K.of(i), r); }
   kb.forEach(k => group.add(k.mesh(stones, KERB))); const put = (S, mat, order = 1) => { if (!S.i.length) return; const m = new THREE.Mesh(S.geo(), mat); m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };

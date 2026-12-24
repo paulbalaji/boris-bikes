@@ -22,7 +22,11 @@ export function drop(t) { t.onUpdate = () => { if (t.image?.data) t.image.data =
 export function shedAll(root) {
   root.traverse(o => { if (!(o.isMesh || o.isPoints || o.isLine) || !o.geometry?.attributes?.position || o.isSkinnedMesh || o.userData.keep) return;
     if (o.isBatchedMesh && o._geometryInfo?.length) { const s = new THREE.Sphere(); o._geometryInfo.forEach((q, i) => { if (q.active) { o.getBoundingSphereAt(i, s); } }); }
-    shed(o.geometry); });
+    shed(o.geometry);
+    // Indexed BatchedMesh still reads array.BYTES_PER_ELEMENT for each draw offset.
+    const index = o.geometry.index;
+    if (o.isBatchedMesh && index?.onUploadCallback === gone) index.onUpload(function () { this.array = new this.array.constructor(0); });
+  });
 }
 let flat;
 /** Sends shapes to the graphics card now, in one invisible draw, so that loading never holds all of them at once. */
