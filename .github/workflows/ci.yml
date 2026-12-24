@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node tools/check-map.mjs
+      - run: node tools/check-crowds.mjs
       - run: node tools/smoke.mjs 240
       # The finished site, to download and try, or to publish.
       - uses: actions/upload-artifact@v4

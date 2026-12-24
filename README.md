@@ -34,7 +34,7 @@ node tools/test.mjs docks 1/2
 node tools/test.mjs report
 ```
 
-Run `npm run build && node tools/check-map.mjs && node tools/smoke.mjs` for the game checks on every pull request. They compare every packed map section with the source data and start the built game through dock setup, checking for missing files and duplicate picture downloads. They need Chrome but no graphics card.
+Run `npm run build && node tools/check-map.mjs && node tools/check-crowds.mjs && node tools/smoke.mjs` for the game checks on every pull request. They compare every packed map section with the source data, check the bounds of moving and parked objects and start the built game through dock setup, checking for missing files and duplicate picture downloads. They need Chrome but no graphics card.
 
 Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run. Known fault: buildings stick out in 96 narrow lanes.
 
