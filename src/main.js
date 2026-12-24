@@ -41,7 +41,31 @@ const A = {
 };
 let roads, plaques, back = 'ride', auto = true, fly = null, frames = 0; const pace = new Pace();
 
-function quality(k, self) { const ms = q?.ms; q = self ? { ...Q[k], ms } : Q[k]; const d = Math.min(devicePixelRatio, q.dpr), w = innerWidth, h = innerHeight; renderer.setPixelRatio(d); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); finish.ao = q.ao; finish.level = { low: 0, medium: 1, high: 2 }[k]; finish.resize(Math.max(2, Math.round(w * d)), Math.max(2, Math.round(h * d)), q.ms); const s = sky.sun.shadow, sh = phone ? Math.min(2048, q.sh) : q.sh; if (s.mapSize.x !== sh || !s.map) { s.mapSize.set(sh, sh); s.map?.depthTexture?.dispose(); s.map?.dispose(); s.map = sunMap(sh); } sky.res = sh; if (traffic) traffic.density = +ui.saved.city * q.cars; props?.clutter?.quality(finish.level); quality.k = k; }
+function quality(k, self) {
+  const ms = q?.ms;
+  q = self ? { ...Q[k], ms } : Q[k];
+  const d = Math.min(devicePixelRatio, q.dpr), w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(d);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  finish.ao = q.ao;
+  finish.level = { low: 0, medium: 1, high: 2 }[k];
+  finish.resize(Math.max(2, Math.round(w * d)), Math.max(2, Math.round(h * d)), q.ms);
+  const s = sky.sun.shadow, sh = phone ? Math.min(2048, q.sh) : q.sh;
+  if (s.mapSize.x !== sh || !s.map) {
+    s.mapSize.set(sh, sh);
+    s.map?.depthTexture?.dispose();
+    s.map?.dispose();
+    s.map = sunMap(sh);
+    // Low skips alternate shadow passes. The new depth texture must be drawn before it can be sampled.
+    s.needsUpdate = true;
+  }
+  sky.res = sh;
+  if (traffic) traffic.density = +ui.saved.city * q.cars;
+  props?.clutter?.quality(finish.level);
+  quality.k = k;
+}
 function put(g, yaw) { // join the left-hand side of the road
   let dx = g.dx, dz = g.dz; const h = Math.atan2(dx, -dz); if (!streets.one[g.e] && yaw !== undefined && Math.cos(h - yaw * Math.PI / 180) < 0) { dx = -dx; dz = -dz; } const off = streets.parking ? streets.parking.lane(g.e, g.s, dx * g.dx + dz * g.dz < 0 ? -1 : 1) : streets.one[g.e] ? 0 : streets.w[g.e] / 4 + .6; bike.place(g.x + dz * off, g.z - dx * off, Math.atan2(dx, -dz)); traffic.clear(); props.last = null; }
 function rise() { mode = 'aloft'; ui.riding(false); ui.mapOn(true); ui.hint(''); const p = bike.pos; aloft.x = p.x; aloft.z = p.z; aloft.h = 1500; fly = { t: 0, d: 1.5, from: cam0(), to: null }; }
@@ -158,7 +182,7 @@ function render(raw, dt) {
   const high = camera.position.y; const nr = high > 30 ? clamp(high * .03, 1, 30) : .08; if (Math.abs(camera.near - nr) > nr * .1) { camera.near = nr; camera.updateProjectionMatrix(); } const f = camera.getWorldDirection(new THREE.Vector3()), l = Math.hypot(f.x, f.z) || 1; sky.follow(high > 14 && mode === 'aloft' ? { x: aloft.x, z: aloft.z } : camera.position, f.x / l, f.z / l, high); horizon?.update(camera); nearGround(camera.position.x, high, camera.position.z, !finish.level); const far = high > 14 ? 1e9 : q.far; for (const m of city.group.children) { const s = m.geometry.boundingSphere, d = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) - s.radius; m.visible = m.userData.near ? d < m.userData.near && high < 60 : d < far || m.geometry.boundingBox.max.y > 70; }
   { const cx = mode === 'aloft' ? aloft.x : camera.position.x, cz = mode === 'aloft' ? aloft.z : camera.position.z; props.update(cx, cz, clock, high > 60); city.update(cx, cz, high > 60); world.update(cx, cz, clock, high > 60); } if (sky.rain.visible) { sky.rain.material.uniforms.c.value.copy(camera.position); sky.rain.visible = high < 60 && sky.wet > .1; } else if (sky.wet > .1 && high < 60) sky.rain.visible = true;
   if (mode === 'aloft') { ui.mapEl.style.opacity = fly ? 0 : 1; ui.mapEl.style.pointerEvents = fly ? 'none' : ''; if (!fly) ui.layout(camera); } roads.visible = mode === 'aloft' && !fly; if (mode === 'ride') { tW += dt; if (tW > .3) { tW = 0; const [fx, fz] = bike.fwd(); W = streets.where(p.x, p.z, fx, fz); } const q = plaques?.update(dt, p.x, p.z); if (q && !fly && Math.abs(bike.v) < 3.2 && !ui.saved.plaques.includes(q.id)) { ui.saved.plaques.push(q.id); ui.save(); ui.toast(q.name, q.text && q.text !== q.name ? q.text : 'A plaque on the wall marks this place.', `${ui.saved.plaques.length} of ${plaques.list.length} plaques read`, 7000); } ui.tick(bike, W); tD += dt; if (tD > .066 && !fly) { tD = 0; ui.dial(bike); } tS += dt; if (tS > .4 && !fly) { tS = 0; see(); } } sound.update(dt, bike, traffic.near ?? 99, mode === 'ride' || mode === 'docked', traffic.siren, life.flap, mode); if (mode === 'photo') { tS += dt; if (tS > .15) { tS = 0; game.seen = game.subjects(camera); } ui.tags(game.seen || [], camera, ui.saved.album); }
-  if (dry) return; renderer.info.reset(); renderer.shadowMap.autoUpdate = finish.level > 0 || !!(frames & 1) || mode !== 'ride'; finish.render(scene, camera, sky.exposure * (horizon?.lift || 1)); if (want) { want = false; ui.snapped(game.snap(camera, canvas)); }
+  if (dry) return; renderer.info.reset(); renderer.shadowMap.autoUpdate = finish.level > 0 || !!(frames & 1) || mode !== 'ride' || sky.sun.shadow.needsUpdate; finish.render(scene, camera, sky.exposure * (horizon?.lift || 1)); if (want) { want = false; ui.snapped(game.snap(camera, canvas)); }
   // step down if this machine cannot keep up
   if (mode === 'ride' && !document.hidden) { frames++; const d = auto ? pace.frame(raw * 1000, finish.level, !waiting.size && !world.busy) : 0; if (d) quality(['low', 'medium', 'high'][finish.level + d], true); }
 }
