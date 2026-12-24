@@ -22,7 +22,8 @@ const wait = (v, o, d) => { if (!v.nt || d < v.nd) { v.nt = o; v.nd = d; } };
 export class Traffic {
   constructor(scene, streets) {
     this.s = streets; this.scene = scene; this.v = []; this.density = 1;
-    this.types = KINDS.map(k => ({ ...k, n: 0, items: [] })); this.sig = 0; this.k = 1; this.at = {}; this.outs = new Map(); this.halve = new Map(); this.people = new People(scene, streets);
+    // Keep the same fields in the same order across all types and drivers in the simulation.
+    this.types = KINDS.map(k => ({ slow: undefined, wheel: undefined, siren: undefined, grime: undefined, top: undefined, ...k, n: 0, items: [] })); this.sig = 0; this.k = 1; this.at = {}; this.outs = new Map(); this.halve = new Map(); this.people = new People(scene, streets);
   }
   get p() { return this.people.p; } get np() { return this.people.np; } get walkers() { return this.people.walkers; } get touch() { return this.people.touch; }
   async load(say) { const f = (id, o) => new Fleet(this.scene, id, [], { live: true, ...o }).load().then(r => { say?.(); return r; }), P = this.people.load(say); for (const t of this.types) { const big = t.L > 6; t.fleet = await f(t.id, { near: big ? 42 : 30, far: 300, maxNear: big ? 6 : 8, maxFar: 26 }); } await P; }
@@ -30,7 +31,15 @@ export class Traffic {
   clear() { this.v.length = 0; this.people.clear(); for (const t of this.types) t.n = 0; }
   spawnCar(x, z, near) {
     const a = this.rnd() * 6.283, r = near + this.rnd() * (230 - near), q = this.s.nearest(x + Math.cos(a) * r, z + Math.sin(a) * r, 40, 5); if (!q) return; const S = this.s, e = q.e, rk = S.rank[e]; let R = this.rnd() * TOTAL, ti = 0; while (ti < KINDS.length - 1 && (R -= KINDS[ti].p) > 0) ti++; let t = this.types[ti]; if ((t.top && rk > t.top) || !t.fleet) { ti = 4 + Math.floor(this.rnd() * 3); t = this.types[ti]; } if (t.n >= 24 || (!t.slow && S.parking?.tight(e)) || S.len[e] < t.L + 2 || Math.hypot(q.x - x, q.z - z) < near) return;
-    const only = t.slow ? 0 : S.parking?.only(e), dir = only || (S.one[e] || this.rnd() < .5 ? 1 : -1); if (!this.open(e * 2 + (dir > 0 ? 1 : 0))) return; for (const k of S.sig.get(e) || []) { const m = (k.s - q.s) * dir - t.L / 2; if (m > -1 && m < 4) return; } /* not on top of a stop line */ const v = { t: ti, e, s: dir > 0 ? q.s : S.len[e] - q.s, dir, v: 4, x: q.x, z: q.z, yaw: Math.atan2(q.dx * dir, -q.dz * dir), hue: this.rnd(), lane: this.rnd(), y: 0, color: 0, state: { roll: 0, crank: 0, speed: 0, siren: 0, brake: 0 }, phase: this.rnd() * 9, wait: 0, max: .8 + this.rnd() * .3, brake: 0, from: -1, way: [], turns: [null], side: 0, pull: 0, cut: .25, k: 1, P: new Float64Array(LOOK.length * 4), n: 0, gap: 60, gv: 0, body: 60, bv: 0, bd: 60, bs: 0, to: null, td: 0 }; v.color = t.c[Math.floor(v.hue * t.c.length)]; if (t.grime) v.dirt = t.grime + v.lane * (1 - t.grime); else if (t.id === 'taxi_electric') v.dirt = v.lane * .5; /* cabs are washed most nights */ if (t.siren && this.rnd() < t.siren) v.state.siren = 1; this.plan(v, t); this.pose(v, 1); const me = this.box(v); for (const o of this.v) { if (Math.hypot(o.x - v.x, o.z - v.z) < 8 + (t.L + this.types[o.t].L) / 3 || meet(me, this.box(o), .4, 2) > 0) return; } t.n++; this.v.push(v);
+    const only = t.slow ? 0 : S.parking?.only(e), dir = only || (S.one[e] || this.rnd() < .5 ? 1 : -1); if (!this.open(e * 2 + (dir > 0 ? 1 : 0))) return; for (const k of S.sig.get(e) || []) { const m = (k.s - q.s) * dir - t.L / 2; if (m > -1 && m < 4) return; } /* not on top of a stop line */
+    const v = {
+      t: ti, e, s: dir > 0 ? q.s : S.len[e] - q.s, dir, v: 4, x: q.x, z: q.z, yaw: Math.atan2(q.dx * dir, -q.dz * dir), hue: this.rnd(), lane: this.rnd(), y: 0, color: 0,
+      state: { roll: 0, crank: 0, speed: 0, siren: 0, brake: 0 }, phase: this.rnd() * 9, wait: 0, max: .8 + this.rnd() * .3, brake: 0,
+      from: -1, way: [], turns: [null], side: 0, pull: 0, cut: .25, k: 1,
+      P: new Float64Array(LOOK.length * 4), n: 0, gap: 60, gv: 0, body: 60, bv: 0, bd: 60, bs: 0, to: null, td: 0,
+      dirt: undefined, end: undefined, gone: undefined, shied: undefined, ducked: undefined, tried: undefined, duck: undefined, edge: undefined, free: undefined,
+    };
+    v.color = t.c[Math.floor(v.hue * t.c.length)]; if (t.grime) v.dirt = t.grime + v.lane * (1 - t.grime); else if (t.id === 'taxi_electric') v.dirt = v.lane * .5; /* cabs are washed most nights */ if (t.siren && this.rnd() < t.siren) v.state.siren = 1; this.plan(v, t); this.pose(v, 1); const me = this.box(v); for (const o of this.v) { if (Math.hypot(o.x - v.x, o.z - v.z) < 8 + (t.L + this.types[o.t].L) / 3 || meet(me, this.box(o), .4, 2) > 0) return; } t.n++; this.v.push(v);
   }
   // ---- the way ahead: v.way lists the next streets (street * 2 + direction), v.turns the curve that leads into each of them
   /** The street a driver will take after street n (street * 2 + direction), or -1 at a dead end. */
