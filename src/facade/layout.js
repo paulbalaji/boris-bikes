@@ -66,16 +66,79 @@ export class Records {
     for (const q of F) if (q.kind === 'shop') for (const [i, s] of q.shops.entries()) { put(s.paint, s.ink, s.sign, (SIDE[s.door] ?? 0) + (SHOP[s.sells] ?? 1) * 4 + look(s, f, i, told(s.sign)) * 32); put(s.top - s.fascia, s.top, s.stall, s.recess); } else if (q.doors?.length) { const d = q.door; put(d.w / 2, d.h, d.sill, d.arch); put(d.color, DOOR[d.kind] ?? 0, d.fan, d.depth); }
     return R;
   }
-  data() { const h = Math.max(1, Math.ceil(this.n / 2048)), a = this.a.slice(0, h * 2048 * 4); if (a.length === h * 8192) return { a, h }; const b = new Float32Array(h * 8192); b.set(a); return { a: b, h }; }
+  data() { const h = Math.max(1, Math.ceil(this.n / 2048)), a = this.a.subarray(0, h * 2048 * 4); if (a.length === h * 8192) return { a, h }; const b = new Float32Array(h * 8192); b.set(a); return { a: b, h }; }
 }
 /** A shop name for unit i of a front: a number in the sheet of names (textures.js). Pubs keep their real name. No name comes twice within 300 m, no trade twice within 45 m if that can be helped:
  *  the first of 30 names drawn for this door that is far enough from its like, else the best of them. Asked once per plot while loading, then remembered, so near and far agree. */
-const GIVEN = new WeakMap(), USED = new Map(), O = {}, reach = k => k < 1000 ? 300 : k < 1500 ? 45 : 90, cell = (k, a, b) => (k * 512 + a + 256) * 512 + b + 256, /* small enough to be found fast */ // what is written down lies in squares as wide as the question reaches, so only nine are searched
-  gap = (k, x, z, r, low) => { let d = r; const enough = low * r; /* no better than what we have: stop looking */ const a = Math.floor(x / r), b = Math.floor(z / r); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const L = USED.get(cell(k, a + i, b + j)); if (L) for (let n = 0; n < L.length; n += 2) { const p = L[n] - x, q = L[n + 1] - z; if (p >= d || q >= d || p <= -d || q <= -d) continue; const e = Math.hypot(p, q); if (e < d) { d = e; if (d <= enough) return low; } } } return d / r; }, note = (k, x, z) => { const r = reach(k), c = cell(k, Math.floor(x / r), Math.floor(z / r)); if (!USED.has(c)) USED.set(c, []); USED.get(c).push(x, z); };
+const GIVEN = new WeakMap(), O = {};
+
+// All 30 candidates for one door search the same nine squares at each distance.
+// Look up those squares once, then read the list for each candidate directly.
+class Shops {
+  constructor(radius, count) {
+    this.radius = radius;
+    this.count = count;
+    this.cells = new Map();
+    this.near = [];
+  }
+  at(x, z) {
+    const a = Math.floor(x / this.radius), b = Math.floor(z / this.radius);
+    this.key = a * 512 + b;
+    this.near.length = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const square = this.cells.get(this.key + i * 512 + j);
+      if (square) this.near.push(square);
+    }
+  }
+  note(k, x, z) {
+    let square = this.cells.get(this.key);
+    if (!square) this.cells.set(this.key, square = new Array(this.count).fill(null));
+    square[k] = { x, z, next: square[k] };
+  }
+  gap(k, x, z, low) {
+    let d = this.radius;
+    const enough = low * d;
+    for (const square of this.near) {
+      for (let item = square[k]; item; item = item.next) {
+        const p = item.x - x, q = item.z - z;
+        if (p >= d || q >= d || p <= -d || q <= -d) continue;
+        const e = Math.hypot(p, q);
+        if (e < d) {
+          d = e;
+          if (d <= enough) return low;
+        }
+      }
+    }
+    return d / this.radius;
+  }
+}
+const names = new Shops(300, SIGN.shops), trades = new Shops(45, 40), families = new Shops(90, 44);
 export const sign = (f, i = 0) => {
-  if (f.plot.sign >= 0 && i < 2) return f.plot.sign; let m = GIVEN.get(f.plot); if (!m) GIVEN.set(f.plot, m = new Map()); if (m.has(i)) return m.get(i);
-  f.at(Math.min(f.W, (i + .5) * 6), O); const { x, z } = O; let best = 0, bs = -1; for (let t = 0; t < 30 && bs < 1; t++) { const c = Math.floor(hash(f.seed + i * 131, 6 + t * 97) * SIGN.shops), a = told(c) ? gap(1000 + c % 40, x, z, 45, bs) : 1, b = a > bs ? gap(2000 + surname(c), x, z, 90, bs) : bs, s = b > bs ? Math.min(a, b, gap(c, x, z, 300, bs)) : bs; if (s > bs) { bs = s; best = c; } }
-  note(best, x, z); if (told(best)) note(1000 + best % 40, x, z); if (surname(best) >= 0) note(2000 + surname(best), x, z); m.set(i, best); return best;
+  if (f.plot.sign >= 0 && i < 2) return f.plot.sign;
+  let m = GIVEN.get(f.plot);
+  if (!m) GIVEN.set(f.plot, m = new Map());
+  if (m.has(i)) return m.get(i);
+  f.at(Math.min(f.W, (i + .5) * 6), O);
+  const { x, z } = O;
+  names.at(x, z);
+  trades.at(x, z);
+  families.at(x, z);
+  let best = 0, bs = -1;
+  for (let t = 0; t < 30 && bs < 1; t++) {
+    const c = Math.floor(hash(f.seed + i * 131, 6 + t * 97) * SIGN.shops);
+    const a = told(c) ? trades.gap(c % 40, x, z, bs) : 1;
+    if (a <= bs) continue;
+    const family = surname(c), b = family < 0 ? 1 : families.gap(family, x, z, bs);
+    if (b <= bs) continue;
+    const s = Math.min(a, b, names.gap(c, x, z, bs));
+    if (s > bs) { bs = s; best = c; }
+  }
+  names.note(best, x, z);
+  if (told(best)) trades.note(best % 40, x, z);
+  const family = surname(best);
+  if (family >= 0) families.note(family, x, z);
+  m.set(i, best);
+  return best;
 };
 /** Whose name is over the door (textures.js draws it the same way), or -1 where the board only names the trade. */
 const surname = c => { const k = hash(c, 52); return k >= .55 && k < .8 ? -1 - c : Math.floor(hash(c, 51) * 44); };
