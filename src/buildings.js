@@ -12,10 +12,57 @@ import { Relief } from './facade/relief.js';
 import { STYLES } from './facade/index.js';
 import { PLAIN } from './facade/plain.js';
 import { Grid } from './streets.js';
+import { drop } from './lean.js';
 
 const TILE = 256;
+
+// A wall or roof repeats its dimensions, material, sign and colour at every
+// corner. Store one pair of integer texels per run and point the vertices at it.
+class Faces {
+  constructor() {
+    this.count = 0;
+    this.bits = new Uint32Array(1 << 20);
+    this.floats = new Float32Array(this.bits.buffer);
+    this.uniform = { value: null };
+  }
+  add(b) {
+    const material = (b.mat & 255) | (b.use & 255) << 8 | (b.lm & 255) << 16 | b.gf << 24;
+    const sign = (b.sign & 65535) | b.seed << 16;
+    const colour = (b.r & 255) | (b.g & 255) << 8 | (b.b & 255) << 16;
+    const i = this.count * 8;
+    if (i && this.w === b.W && this.h === b.H && this.y === b.y0 &&
+        this.material === material && this.sign === sign && this.colour === colour) return this.count - 1;
+    if (i === this.bits.length) {
+      const next = new Uint32Array(i * 2);
+      next.set(this.bits);
+      this.bits = next;
+      this.floats = new Float32Array(next.buffer);
+    }
+    this.floats[i] = this.w = b.W;
+    this.floats[i + 1] = this.h = b.H;
+    this.floats[i + 2] = this.y = b.y0;
+    this.bits[i + 3] = this.material = material;
+    this.bits[i + 4] = this.sign = sign;
+    // Match the old normalised byte attribute. Dividing in the shader can
+    // round differently and move an edge in the lighting calculation.
+    this.colour = colour;
+    this.floats[i + 5] = (b.r & 255) / 255;
+    this.floats[i + 6] = (b.g & 255) / 255;
+    this.floats[i + 7] = (b.b & 255) / 255;
+    return this.count++;
+  }
+  finish() {
+    const height = Math.max(1, Math.ceil(this.count / 1024));
+    const data = this.bits.subarray(0, height * 8192);
+    const texture = new THREE.DataTexture(data, 2048, height, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
+    texture.needsUpdate = true;
+    this.uniform.value = drop(texture);
+    this.bits = this.floats = null;
+  }
+}
+
 class Buf {
-  constructor() { this.n = 0; this.cap = 1024; this.alloc(); this.ix = new Uint16Array(2048); this.count = 0; }
+  constructor(faces) { this.faces = faces; this.n = 0; this.cap = 1024; this.alloc(); this.ix = new Uint16Array(2048); this.count = 0; }
   triangle(a, b, c) {
     const wide = this.n > 65535;
     if (this.count + 3 > this.ix.length || (wide && this.ix instanceof Uint16Array)) {
@@ -27,11 +74,12 @@ class Buf {
     this.ix[this.count++] = b;
     this.ix[this.count++] = c;
   }
-  alloc() { const o = this.p && this, c = this.cap, mk = (T, k, a) => { const b = new T(c * k); if (a) b.set(a); return b; }; this.p = mk(Float32Array, 3, o?.p); this.nr = mk(Int8Array, 4, o?.nr); this.uv = mk(Float32Array, 2, o?.uv); this.w = mk(Float32Array, 3, o?.w); this.s = mk(Uint8Array, 4, o?.s); this.id = mk(Uint16Array, 2, o?.id); this.c = mk(Uint8Array, 4, o?.c); }
+  alloc() { const o = this.p && this, c = this.cap, mk = (T, k, a) => { const b = new T(c * k); if (a) b.set(a); return b; }; this.p = mk(Float32Array, 3, o?.p); this.nr = mk(Int8Array, 4, o?.nr); this.uv = mk(Float32Array, 2, o?.uv); this.face = mk(Float32Array, 1, o?.face); }
   v(x, y, z, nx, ny, nz, u, v, B) {
     if (this.n === this.cap) { this.cap *= 2; this.alloc(); } const i = this.n++, a = i * 3, b = i * 4, d = i * 2;
-    this.p[a] = x; this.p[a + 1] = y; this.p[a + 2] = z; this.nr[b] = nx * 127; this.nr[b + 1] = ny * 127; this.nr[b + 2] = nz * 127; this.uv[d] = u; this.uv[d + 1] = v; this.w[a] = B.W; this.w[a + 1] = B.H; this.w[a + 2] = B.y0;
-    this.s[b] = B.mat; this.s[b + 1] = B.use; this.s[b + 2] = B.lm; this.s[b + 3] = B.gf; this.id[d] = B.sign; this.id[d + 1] = B.seed; this.c[b] = B.r; this.c[b + 1] = B.g; this.c[b + 2] = B.b; this.c[b + 3] = B.tint; return i;
+    this.p[a] = x; this.p[a + 1] = y; this.p[a + 2] = z; this.nr[b] = nx * 127; this.nr[b + 1] = ny * 127; this.nr[b + 2] = nz * 127; this.uv[d] = u; this.uv[d + 1] = v;
+    this.face[i] = this.faces.add(B);
+    return i;
   }
 }
 const PAL = { // base colours, sRGB
@@ -46,8 +94,8 @@ function roadGrid(sp) { // centrelines, so walls that stand across a street can 
 export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ??= wallSurface(); let undo = null;
   const streets = sp.head, roads = roadGrid(sp); let arches = [];
   const ring = pack.lines('ring'), rings = pack.get('rings'), G = Object.fromEntries(['h', 'mh', 'rh', 'rdir', 'mat', 'col', 'rcol', 'roof', 'use', 'name', 'seed', 'lm'].map(k => [k, pack.get(k)]));
-  const N = G.h.length, tiles = new Map(), frontTex = { value: null }, mat = wallMat(T, signs.tex, frontTex), group = new THREE.Group(); scene.add(group); const survey = new Survey(pack, sp), twice = survey.hidden(G.h, G.mh, i => !skip?.has(i) && !G.lm[i] && G.mh[i] < 1 && G.mat[i] < 6), records = new Records(), relief = new Relief(scene, T, signs.tex); let plots = 0, styled = {};
-  const B = { W: 0, H: 0, y0: 0, mat: 0, use: 0, lm: 0, gf: 0, sign: 0, seed: 0, r: 0, g: 0, b: 0, tint: 0 }, rgb = c => { let r = c >> 16, g = c >> 8 & 255, b = c & 255; const l = r * .3 + g * .59 + b * .11, mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0, k = sat > .42 ? .42 / sat : 1; B.r = l + (r - l) * k; B.g = l + (g - l) * k; B.b = l + (b - l) * k; };
+  const N = G.h.length, tiles = new Map(), frontTex = { value: null }, faces = new Faces(), mat = wallMat(T, signs.tex, frontTex, faces.uniform), group = new THREE.Group(); scene.add(group); const survey = new Survey(pack, sp), twice = survey.hidden(G.h, G.mh, i => !skip?.has(i) && !G.lm[i] && G.mh[i] < 1 && G.mat[i] < 6), records = new Records(), relief = new Relief(scene, T, signs.tex); let plots = 0, styled = {};
+  const B = { W: 0, H: 0, y0: 0, mat: 0, use: 0, lm: 0, gf: 0, sign: 0, seed: 0, r: 0, g: 0, b: 0 }, rgb = c => { let r = c >> 16, g = c >> 8 & 255, b = c & 255; const l = r * .3 + g * .59 + b * .11, mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0, k = sat > .42 ? .42 / sat : 1; B.r = l + (r - l) * k; B.g = l + (g - l) * k; B.b = l + (b - l) * k; };
   const walls = []; // for collision: x1,z1,x2,z2
   const wall = (o, x1, z1, x2, z2, y0, y1a, y1b) => { // from point 1 to point 2; outside is on its right in x,z
     const dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz); if (L < .02) return; const nx = dz / L, nz = -dx / L; B.W = L;
@@ -121,7 +169,7 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ?
     let mainR = null, ms = -1, wc = p.color ?? PAL[m][Math.floor(hash(seed, 1) * PAL[m].length)]; const F = runs.map(r => { const pts = new Float32Array(r.length * 2 + 2); for (let k = 0; k <= r.length; k++) { const v = k === 0 ? (r[r.length - 1] + 1) % n : r[r.length - k]; pts[k * 2] = P[v * 2]; pts[k * 2 + 1] = P[v * 2 + 1]; } let e = -1, pave = 99; for (const j of r) if (pv[j] < pave) { pave = pv[j]; e = ed[j]; } const nl = (r[r.length - 1] + 1) % n, nr = (r[0] + n - 1) % n, f = new Front(p, pts, eave, { y0: p.y0, e, pave, street: survey.street(e), rank: survey.rank(e), joinL: kind[nl] === 2 && r.length < n ? nrm(nl) : 0, joinR: kind[nr] === 2 && r.length < n ? nrm(nr) : 0 }), s = Math.min(f.W, 16) * (e < 0 ? .5 : 1.6 - f.rank * .1); if (s > ms) { ms = s; mainR = f; } if (thru.size) for (let k = 0; k < r.length; k++) { const j = r[r.length - 1 - k], q = (j + 1) % n, L = f.S[k + 1] - f.S[k]; for (const [a, b] of openingsIn(P[j * 2], P[j * 2 + 1], P[q * 2], P[q * 2 + 1])) (f.gaps ??= []).push([f.S[k] + L - b, f.S[k] + L - a]); } return f; }); for (const f of F) f.main = f === mainR;
     for (const f of F) { // long walls hold several buildings
       const w = m === 4 || m === 5 || p.style.meta.whole || force ? 1e9 : 13 + 11 * hash(seed, 80), k = Math.max(1, Math.round(f.W / w)), one = k > 1 && hash(seed, 81) < .35; if (k === 1) { front(o, f); continue; } let a = 0; for (let c = 0; c < k; c++) { const b = c === k - 1 ? f.W : f.W * (c + 1 + (hash(seed + c, 82) - .5) * .4) / k, s = Math.floor(hash(seed + c * 31 + Math.round(f.W), 83) * 65535), q = one ? { ...p } : plot({ ...p, mat: m, map: p.map, seed: s, W: b - a, D: p.D, sign: -1, use: p.use === 'house' ? 'house' : hash(s, 84) < .85 ? 'shop' : 'house' }); q.roof = p.roof; q.eave = eave; if (!one) q.seed = s; front(o, part(f, a, b, q, c === 0, c === k - 1)); a = b; } }
-    if (mainR?.L) wc = mainR.L.bare ?? mainR.L.color; /* only the front of a painted house is painted */ const brick = m < 2 ? m : m === 4 ? 4 : m === 5 ? 5 : hash(seed, 85) < .8 ? 0 : 2, back = brick === m ? wc : PAL[brick][Math.floor(hash(seed, 86) * PAL[brick].length)]; Object.assign(B, { H: eave, y0: p.y0, use: 0, lm: 0, gf: p.y0 ? 0 : 1, seed, tint: 0, sign: 0 });
+    if (mainR?.L) wc = mainR.L.bare ?? mainR.L.color; /* only the front of a painted house is painted */ const brick = m < 2 ? m : m === 4 ? 4 : m === 5 ? 5 : hash(seed, 85) < .8 ? 0 : 2, back = brick === m ? wc : PAL[brick][Math.floor(hash(seed, 86) * PAL[brick].length)]; Object.assign(B, { H: eave, y0: p.y0, use: 0, lm: 0, gf: p.y0 ? 0 : 1, seed, sign: 0 });
     const plain = (j, y0, y1, blank) => { const q = (j + 1) % n; B.mat = brick; B.use = blank ? 9 : 0; rgb(back); wall(o, P[j * 2], P[j * 2 + 1], P[q * 2], P[q * 2 + 1], y0, y1, y1); };
     for (let j = 0; j < n; j++) { if (kind[j] === 2) continue; if (kind[j] > 2) { const y = kind[j] === 3 ? cut.left : cut.right; if (y !== undefined && y >= eave) continue; plain(j, Math.max(0, (y ?? 0) - 4.5), eave, true); continue; } if (thru.size) { const q = (j + 1) % n; B.mat = brick; rgb(back); B.use = kind[j] ? 0 : 9; swall2(o, P[j * 2], P[j * 2 + 1], P[q * 2], P[q * 2 + 1], eave); } else plain(j, p.y0, eave, kind[j] === 0 && eave < 27); /* a tower has windows on every side, even where no street sees them */ }
     for (const q of holes) for (let j = 0; j < q.length / 2; j++) { const e = (j + 1) % (q.length / 2); B.mat = brick; B.use = 0; rgb(back); wall(o, q[j * 2], q[j * 2 + 1], q[e * 2], q[e * 2 + 1], p.y0, eave, eave); if (p.y0 < 2.4) walls.push(q[j * 2], q[j * 2 + 1], q[e * 2], q[e * 2 + 1]); }
@@ -171,7 +219,7 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ?
   /** Writes one front: its record for the shader, its wall, and a note for the mouldings. */
   function front(o, f) {
     let q; try { q = finish(f.plot.style.layout(f, KIT), f); if (!(q.floors.length && q.floors.every(v => v.h > 0))) throw new Error('a floor has no height'); } catch (e) { f.plot = { ...f.plot, style: PLAIN }; q = finish(PLAIN.layout(f, KIT), f); if (!oops.has(e.message)) { oops.add(e.message); console.error('facade style: layout failed: ' + e.message); } } // one bad style must not stop the town
-    const L = f.L = q, R = records.add(L, f), C = { W: f.W, H: f.H, y0: f.y0, mat: 40, use: 0, lm: 0, gf: 1, sign: R >> 16, seed: R & 65535, r: L.color >> 16, g: L.color >> 8 & 255, b: L.color & 255, tint: 0 }, { pts, S } = f;
+    const L = f.L = q, R = records.add(L, f), C = { W: f.W, H: f.H, y0: f.y0, mat: 40, use: 0, lm: 0, gf: 1, sign: R >> 16, seed: R & 65535, r: L.color >> 16, g: L.color >> 8 & 255, b: L.color & 255 }, { pts, S } = f;
     const quad = (x0, z0, x1, z1, u0, u1, lo, nx, nz) => { const hi = f.H, a = o.v(x0, lo, z0, nx, 0, nz, u0, lo, C), b = o.v(x1, lo, z1, nx, 0, nz, u1, lo, C), c = o.v(x0, hi, z0, nx, 0, nz, u0, hi, C), d = o.v(x1, hi, z1, nx, 0, nz, u1, hi, C); o.triangle(a, b, c); o.triangle(b, d, c); };
     for (let i = 1; i < S.length; i++) { const x0 = pts[i * 2 - 2], z0 = pts[i * 2 - 1], x1 = pts[i * 2], z1 = pts[i * 2 + 1], l = S[i] - S[i - 1]; if (l < .01) continue; const tx = (x1 - x0) / l, tz = (z1 - z0) / l, top = Math.min(5.8, f.H - .5), put = (a, b, lo) => { if (b - a > .02) quad(x0 + tx * (a - S[i - 1]), z0 + tz * (a - S[i - 1]), x0 + tx * (b - S[i - 1]), z0 + tz * (b - S[i - 1]), a, b, lo, -tz, tx); }; if (!f.gaps) { put(S[i - 1], S[i], f.y0); continue; } let at = S[i - 1]; for (const [a, b] of f.gaps.sort((p, q) => p[0] - q[0])) { if (b < S[i - 1] || a > S[i]) continue; const A = Math.max(a, S[i - 1]), Z = Math.min(b, S[i]); put(at, A, 0); put(Math.max(at, A), Z, top < 3 ? 0 : top); at = Math.max(at, Z); } put(at, S[i], 0); }
     if (f.W > .5) relief.add(f); f.plot.main ??= f; f.keep = L.color; if (!f.main) f.L = undefined;
@@ -179,12 +227,12 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ?
   let k = 0;
   const one = i => {
     if (twice.has(i)) { undo = null; return; } const r0 = rings[i], r1 = rings[i + 1], P = ring.of(r0), n = P.length / 2; let cx = 0, cz = 0; for (let j = 0; j < n; j++) { cx += P[j * 2]; cz += P[j * 2 + 1]; } cx /= n; cz /= n;
-    const key = Math.floor(cx / TILE) + ',' + Math.floor(cz / TILE); if (!tiles.has(key)) tiles.set(key, { o: new Buf() }); const { o } = tiles.get(key); undo = skip?.has(i) ? [o, o.n, o.count] : null; // stood in for by a model: keep its walls, not its looks
+    const key = Math.floor(cx / TILE) + ',' + Math.floor(cz / TILE); if (!tiles.has(key)) tiles.set(key, { o: new Buf(faces) }); const { o } = tiles.get(key); undo = skip?.has(i) ? [o, o.n, o.count] : null; // stood in for by a model: keep its walls, not its looks
     let A = 0; for (let j = 0; j < n; j++) { const q = (j + 1) % n; A += P[j * 2] * P[q * 2 + 1] - P[q * 2] * P[j * 2 + 1]; } A = Math.abs(A) / 2;
     if (!skip?.has(i) && G.mat[i] < 6 && (G.mh[i] < 1 || !G.lm[i] && G.h[i] - G.mh[i] > 5) && G.h[i] > 3 && !(G.lm[i] && [[10.6, 26.6], [2908, -233]].some(q => Math.hypot(q[0] - cx, q[1] - cz) < 22)) && ![3, 4, 8].includes(G.roof[i]) && A > 12) return fresh(i, o, P, n, cx, cz, A, r0, r1);
     const h = G.h[i], mh = G.mh[i], m = G.mat[i], seed = G.seed[i], shape = G.roof[i], lm = G.lm[i], holes = []; let rh = Math.min(G.rh[i], h - mh); for (let j = r0 + 1; j < r1; j++) holes.push(ring.of(j));
     const base = G.col[i] >= 0 ? G.col[i] : PAL[m][Math.floor(hash(seed, 1) * PAL[m].length)], eave = shape ? h - rh : h, style = m <= 3 && !lm, para = shape === 0 && style && h - mh > 6 && mh < 1 ? .85 : 0, rcol = G.rcol[i];
-    const plain = lm && [[10.6, 26.6], [2908, -233]].some(q => Math.hypot(q[0] - cx, q[1] - cz) < 22); rgb(base); const pale = m < 2 && B.r * .3 + B.g * .59 + B.b * .11 > 168; Object.assign(B, { H: eave, y0: mh, mat: pale ? 2 : m, use: plain ? 9 : G.use[i], lm: lm ? 1 : 0, gf: mh < 1 ? 1 : 0, seed, sign: G.use[i] >= 2 && signIx.has(streets.names[G.name[i] - 1]) ? signIx.get(streets.names[G.name[i] - 1]) : Math.floor(hash(seed, 6) * SIGN.shops), tint: hash(seed, 2) * 255 });
+    const plain = lm && [[10.6, 26.6], [2908, -233]].some(q => Math.hypot(q[0] - cx, q[1] - cz) < 22); rgb(base); const pale = m < 2 && B.r * .3 + B.g * .59 + B.b * .11 > 168; Object.assign(B, { H: eave, y0: mh, mat: pale ? 2 : m, use: plain ? 9 : G.use[i], lm: lm ? 1 : 0, gf: mh < 1 ? 1 : 0, seed, sign: G.use[i] >= 2 && signIx.has(streets.names[G.name[i] - 1]) ? signIx.get(streets.names[G.name[i] - 1]) : Math.floor(hash(seed, 6) * SIGN.shops) });
     const solid = mh < 2.4 && h > .9;
     const each = f => { for (let j = 0; j < n; j++) { const q = (j + 1) % n; f(P[j * 2], P[j * 2 + 1], P[q * 2], P[q * 2 + 1], j); } };
     const setRoof = slate => { B.mat = slate; const c = rcol >= 0 ? rcol : slate === 21 ? [0x4d5358, 0x565b60, 0x474c52][seed % 3] : slate === 22 ? 0x7d8886 : slate === 23 ? 0x8c5038 : [0x77756f, 0x6b6963, 0x85827a, 0x5d5d5b][seed % 4]; rgb(c); B.W = 0; };
@@ -230,10 +278,16 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ?
     if (s > 0) { o.triangle(id[0], id[1], id[2]); if (p[3]) o.triangle(id[0], id[2], id[3]); } else { o.triangle(id[0], id[2], id[1]); if (p[3]) o.triangle(id[0], id[3], id[2]); }
   }
   const flush = () => { let tris = 0; for (const [key, { o }] of tiles) {
-    const g = new THREE.BufferGeometry(), c = o.n, at = (nm, a, s, norm) => g.setAttribute(nm, new THREE.BufferAttribute(a.slice(0, c * s), s, norm)); at('position', o.p, 3); at('normal', o.nr, 4, true); at('aUv', o.uv, 2); at('aW', o.w, 3); at('aS', o.s, 4); at('aId', o.id, 2); at('aC', o.c, 4, true); g.setIndex(new THREE.BufferAttribute(o.ix.subarray(0, o.count), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); tris += o.count / 3;
+    const g = new THREE.BufferGeometry(), c = o.n, at = (nm, a, s, norm) => g.setAttribute(nm, new THREE.BufferAttribute(a.slice(0, c * s), s, norm)); at('position', o.p, 3); at('normal', o.nr, 4, true); at('aUv', o.uv, 2); at('aFace', o.face, 1); g.setIndex(new THREE.BufferAttribute(o.ix.subarray(0, o.count), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); tris += o.count / 3;
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = key; group.add(mesh); tiles.delete(key); // its long working lists go before the next is copied out
-  } tiles.clear(); scene.userData.roofs = sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; frontTex.value = t; relief.records = records.n; records.a = null; survey.b = survey.r = null; return tris; };
-  return { group, mat, walls, get surface() { return T.wall; }, count: N, twice: [twice.size, survey.lifted], relief, styled, get plots() { return plots; }, update(x, z, high, ms) { return relief.update(x, z, high, ms); }, step(ms) { const t = performance.now(); while (k < N && performance.now() - t < ms) { one(k++); if (undo) { undo[0].n = undo[1]; undo[0].count = undo[2]; undo = null; } } tick?.(k / N); if (k >= N) { this.tris = flush(); return true; } return false; } };
+  } tiles.clear(); faces.finish(); scene.userData.roofs = sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; frontTex.value = drop(t); relief.records = records.n; records.a = null; survey.b = survey.r = null; return tris; };
+  // The early geometry upload uses a flat material. Send the wall textures
+  // separately so both CPU copies can go before the landmarks are built.
+  function uploadTextures(renderer) {
+    renderer.initTexture(faces.uniform.value);
+    renderer.initTexture(frontTex.value);
+  }
+  return { group, mat, walls, uploadTextures, get surface() { return T.wall; }, count: N, twice: [twice.size, survey.lifted], relief, styled, get plots() { return plots; }, update(x, z, high, ms) { return relief.update(x, z, high, ms); }, step(ms) { const t = performance.now(); while (k < N && performance.now() - t < ms) { one(k++); if (undo) { undo[0].n = undo[1]; undo[0].count = undo[2]; undo = null; } } tick?.(k / N); if (k >= N) { this.tris = flush(); return true; } return false; } };
 }
 /** Roof things by tile of 512 m, biggest first, so that far tiles can draw only the start of their list. */
 function sortBits(b) { const T = new Map(), S = 512; for (let i = 0; i < b.length; i += 9) { const k = Math.floor(b[i + 1] / S) + ',' + Math.floor(b[i + 3] / S); if (!T.has(k)) T.set(k, []); T.get(k).push(i); }

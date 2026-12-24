@@ -115,7 +115,19 @@ async function boot() {
   const T = makeTextures(); T.wall = wallSurface(); setNoise(T.noise); early();
   const [gp, bp, sp, extras, baked, open] = await map;
   ui.progress(.62, 'Mixing brick, stone and tarmac'); await wait(); ui.progress(.72); await wait(); sky = new Sky(renderer, scene, T.noise);
-  const use = bp.get('use'), nm = bp.get('name'), pubs = [...new Set([...use].map((u, i) => u >= 2 && nm[i] ? sp.head.names[nm[i] - 1] : null).filter(Boolean))]; ground = buildGround(openLand(openBays(gp, sp, baked?.rows), open), T, scene); ui.progress(.76, 'Laying bricks'); await wait(); const signs = { tex: makeSigns(pubs), pubs }; city = buildBuildings(bp, sp, T, signs, scene, f => ui.progress(.76 + f * .06), replaced()); while (!city.step(60)) await wait(); if (lean) send(renderer, scene, camera, [ground.group, city.group]); ui.progress(.82, 'Raising the landmarks'); await wait();
+  const use = bp.get('use'), nm = bp.get('name'), pubs = [...new Set([...use].map((u, i) => u >= 2 && nm[i] ? sp.head.names[nm[i] - 1] : null).filter(Boolean))];
+  ground = buildGround(openLand(openBays(gp, sp, baked?.rows), open), T, scene);
+  ui.progress(.76, 'Laying bricks');
+  await wait();
+  const signs = { tex: makeSigns(pubs), pubs };
+  city = buildBuildings(bp, sp, T, signs, scene, f => ui.progress(.76 + f * .06), replaced());
+  while (!city.step(60)) await wait();
+  if (lean) {
+    send(renderer, scene, camera, [ground.group, city.group]);
+    city.uploadTextures(renderer);
+  }
+  ui.progress(.82, 'Raising the landmarks');
+  await wait();
   await Promise.race([modelFonts(), new Promise(r => setTimeout(r, 1500))]);
   streets = new Streets(sp, ground, city.walls, gp); bike = new Bike(scene, streets); world = new World(scene, streets); world.lean = lean; await world.build(f => ui.progress(.82 + f * .06)); let nn = 0; const step = name => () => { nn++; ui.progress(.88 + .11 * Math.min(1, nn / 70), name); };
   if (lean) send(renderer, scene, camera, scene.children.filter(o => o.isBatchedMesh));
