@@ -284,8 +284,9 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ?
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = key; group.add(mesh); tiles.delete(key); // its long working lists go before the next is copied out
   } tiles.clear(); faces.finish(); scene.userData.roofs = sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; frontTex.value = drop(t); relief.records = records.n; records.a = null; roads = survey.b = survey.r = null; return tris; };
   // The early geometry upload uses a flat material. Send the wall textures
-  // separately so both CPU copies can go before the landmarks are built.
+  // separately so the CPU copies can go before the landmarks are built.
   function uploadTextures(renderer) {
+    renderer.initTexture(signs.tex);
     renderer.initTexture(faces.uniform.value);
     renderer.initTexture(frontTex.value);
   }

@@ -1,5 +1,15 @@
 // Shapes and pictures live on the graphics card. Once they are there, the game's own copy is let go, or London would sit in memory twice.
 import * as THREE from 'three';
+
+export const lean = typeof location !== 'undefined' && !/[?&](film|keep)/.test(location.search);
+
+/** Lettering is drawn once. Keep the source canvas only for film and inspection. */
+export function lettering(canvas) {
+  const texture = new THREE.CanvasTexture(canvas);
+  if (lean) texture.onUpdate = t => { t.image = null; };
+  return texture;
+}
+
 /** Phones and tablets: the largest pictures come in half size there, where the difference is too small to see. */
 export const phone = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || /[?&]phone/.test(location.search));
 /** A shadow map is read from its depth. The colour picture that must come with it is never looked at: keep it to one byte a dot. */

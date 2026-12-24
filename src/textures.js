@@ -1,7 +1,7 @@
 // Use photographs when ready. If the town needs a surface first, draw its fallback
 // and update the same textures when the photograph arrives.
 import * as THREE from 'three';
-import { drop } from './lean.js';
+import { drop, lettering } from './lean.js';
 import { hash, clamp, lerp } from './data.js';
 
 const NS = 256, noise = new Float32Array(NS * NS);
@@ -107,7 +107,7 @@ export function makeSigns(pubs) {
   const F = ['600 37px Georgia, serif', '700 33px "Gill Sans", "Gill Sans Nova", Optima, sans-serif', '500 36px Baskerville, Georgia, serif', '700 31px "Helvetica Neue", Arial, sans-serif', 'italic 600 37px Georgia, serif'];
   for (let i = 0; i < SIGN.shops; i++) { const t = TRADES[i % TRADES.length], s = SUR[Math.floor(hash(i, 51) * SUR.length)], k = hash(i, 52); let n = k < .34 ? `${s} ${t}` : k < .55 ? `${s} & ${SUR[Math.floor(hash(i, 53) * SUR.length)]}` : k < .8 ? t : `${s}’s`; const f = Math.floor(hash(i, 54) * F.length); if (f === 1 || f === 3) n = n.toUpperCase(); put(i, n, F[f]); }
   const max = 680 - SIGN.shops; pubs.slice(0, max).forEach((p, i) => put(SIGN.shops + i, p, i % 3 ? F[0] : F[2]));
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return t;
+  const t = lettering(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return t;
 }
 export function textTexture(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 

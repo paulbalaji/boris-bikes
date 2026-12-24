@@ -25,7 +25,7 @@ import { Horizon } from './horizon.js';
 import { Pace } from './pace.js';
 import { wallSurface } from './facade/surface.js';
 import { settleDown, look as nearGround } from './settle.js';
-import { shedAll, send, phone, sunMap } from './lean.js';
+import { lean, shedAll, send, phone, sunMap } from './lean.js';
 
 const canvas = document.getElementById('view'), root = document.getElementById('ui'), wait = () => new Promise(r => setTimeout(r));
 const Q = { low: { dpr: .8, ms: 0, ao: false, sh: 2048, cars: .6, far: 900 }, medium: { dpr: 1, ms: 4, ao: true, sh: 3072, cars: .85, far: 1300 }, high: { dpr: 1.5, ms: 4, ao: true, sh: 4096, cars: 1, far: 2000 } };
@@ -145,7 +145,7 @@ async function boot() {
   if (/[?&]film/.test(location.search)) (await import('./film.js')).start(window.LDN);
 }
 /** Shaders are most of the wait on a first visit. So the loading screen only waits for what the opening flight can see; the rest is compiled in the background during the ride, and each thing appears once the graphics card is ready for it. */
-const lean = !/[?&](film|keep)/.test(location.search), waiting = new Set(); let warmed = null, release; const allWarm = new Promise(r => release = r);
+const waiting = new Set(); let warmed = null, release; const allWarm = new Promise(r => release = r);
 const kindOf = o => { const a = o.geometry?.attributes || {}; return [o.isInstancedMesh, o.isBatchedMesh, o.isSkinnedMesh, !!o.instanceColor, !!o._colorsTexture, o.receiveShadow, a.color?.itemSize, !!a.uv, !!a.uv1, !!a.tangent, !!a.normal, o.type].join(); }, few = L => ({ traverse: f => L.forEach(f), traverseVisible() {} }), matsOf = o => o.material ? [].concat(o.material) : [];
 /** If the graphics card is still busy with the opening's materials after this long, the ride starts with plain stand-ins, and each real one appears as soon as it is ready. */
 const PATIENCE = 3500, made = m => { if (window.UNMADE?.(m)) return false; const P = renderer.properties.get(m).programs; return !P || [...P.values()].every(q => q.isReady()); };
