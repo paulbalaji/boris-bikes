@@ -64,7 +64,23 @@ const T = {
     });
     out.push(['Changing graphics while riding', error]);
     await p.keyboard.press('Escape'); await w(300);
-    await tab('Ride'); for (const [t, k] of [['Midday', 'time'], ['Golden hour', 'time'], ['Night', 'time'], ['Morning', 'time'], ['Rain', 'rain'], ['Dry', 'rain'], ['None', 'city'], ['Light', 'city'], ['Busy', 'city'], ['Low', 'quality'], ['Medium', 'quality'], ['High', 'quality'], ['Auto', 'quality']]) { const b = await ev(k => String(LDN.ui.saved[k]), k); await hit(`.row button:text-is("${t}")`); await w(60); out.push([`${t} setting`, (await ev(([k, b, t]) => (String(LDN.ui.saved[k]) !== b || t === 'Morning') && [...document.querySelectorAll('.row button')].find(e => e.textContent === t).getAttribute('aria-pressed') === 'true', [k, b, t])) ? '' : 'did not change']); } await p.locator('.row input').fill('0.3'); await ck('Sound slider', () => LDN.ui.saved.vol === .3);
+    await tab('Ride');
+    await ck('Pause stops drawing and resize wakes the scene', async () => {
+      const { finish, clock } = LDN;
+      const until = performance.now() + 15000;
+      let last = finish.then, skipped = 0;
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        skipped = last === finish.then ? skipped + 1 : 0;
+        last = finish.then;
+        if (skipped < 5) continue;
+        dispatchEvent(new Event('resize'));
+        await new Promise(requestAnimationFrame);
+        return LDN.mode === 'pause' && LDN.clock === clock && finish.then > last;
+      }
+      return false;
+    });
+    for (const [t, k] of [['Midday', 'time'], ['Golden hour', 'time'], ['Night', 'time'], ['Morning', 'time'], ['Rain', 'rain'], ['Dry', 'rain'], ['None', 'city'], ['Light', 'city'], ['Busy', 'city'], ['Low', 'quality'], ['Medium', 'quality'], ['High', 'quality'], ['Auto', 'quality']]) { const b = await ev(k => String(LDN.ui.saved[k]), k); await hit(`.row button:text-is("${t}")`); await w(60); out.push([`${t} setting`, (await ev(([k, b, t]) => (String(LDN.ui.saved[k]) !== b || t === 'Morning') && [...document.querySelectorAll('.row button')].find(e => e.textContent === t).getAttribute('aria-pressed') === 'true', [k, b, t])) ? '' : 'did not change']); } await p.locator('.row input').fill('0.3'); await ck('Sound slider', () => LDN.ui.saved.vol === .3);
     await ck('Rain leaves the shade map in place', () => {
       const { sky } = LDN;
       sky.town.sun(sky.dir, true);
