@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { zip } from './zip.mjs';
 import { gunzipSync } from 'node:zlib';
 import { readPack } from '../src/data.js';
+import { Streets } from '../src/streets.js';
 import { pack } from './pack.mjs';
 import { openLists } from '../src/road/open.js';
 
@@ -23,6 +24,20 @@ for (const name of ['ground', 'buildings', 'streets']) {
   assert.deepEqual(built.head, source.head);
   console.log(name, Object.keys(source.head.sections).length, 'sections match');
 }
+
+// Every street shares one length table. Check both ends of each edge and
+// the bends in between, independent of how the table is indexed.
+const streets = new Streets(pack('streets'), null, [], pack('ground'));
+for (let e = 0; e < streets.n; e++) {
+  const p = streets.pts.of(e);
+  let distance = 0;
+  for (let k = 0; k < p.length; k += 2) {
+    if (k) distance += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
+    const { x, z } = streets.at(e, distance);
+    assert.ok(Math.hypot(x - p[k], z - p[k + 1]) < 1e-8, `street ${e} point ${k / 2}`);
+  }
+}
+console.log(streets.n, 'street paths match');
 
 const green = JSON.parse(fs.readFileSync('public/data/green.json'));
 const file = `dist/${dirs[0]}/green.z`;

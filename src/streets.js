@@ -11,18 +11,41 @@ export class Streets {
   constructor(pack, ground, walls, gp) {
     this.names = pack.head.names; this.hoods = pack.head.hoods; this.nodes = pack.get('nodes'); this.pts = pack.lines('edge'); const E = pack.get('edges'), n = this.n = E.length / 8;
     this.a = new Int32Array(n); this.b = new Int32Array(n); this.name = new Int32Array(n); this.rank = new Uint8Array(n); this.one = new Uint8Array(n); this.w = new Float32Array(n); this.len = new Float32Array(n); this.speed = new Uint8Array(n); this.adj = Array.from({ length: this.nodes.length / 2 }, () => []); this.grid = new Grid(); this.segs = [];
-    for (let e = 0; e < n; e++) { [this.a[e], this.b[e], this.name[e], this.rank[e], this.one[e]] = E.subarray(e * 8, e * 8 + 5); this.w[e] = E[e * 8 + 5] / 10; this.speed[e] = E[e * 8 + 7]; const p = this.pts.of(e); let s = 0; for (let k = 0; k < p.length / 2 - 1; k++) { const x1 = p[k * 2], z1 = p[k * 2 + 1], x2 = p[k * 2 + 2], z2 = p[k * 2 + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L > 1e-3) { this.grid.add(this.segs.length, x1, z1, x2, z2); this.segs.push([e, x1, z1, x2, z2, L, s]); } s += L; } this.len[e] = s; this.adj[this.a[e]].push(e); this.adj[this.b[e]].push(e); }
+    // Each edge has one fewer segment than points. Keep the original
+    // double precision so repeated samples follow exactly the same lane.
+    this.segmentLength = new Float64Array(this.pts.xy.length / 2 - n);
+    for (let e = 0; e < n; e++) {
+      [this.a[e], this.b[e], this.name[e], this.rank[e], this.one[e]] = E.subarray(e * 8, e * 8 + 5);
+      this.w[e] = E[e * 8 + 5] / 10;
+      this.speed[e] = E[e * 8 + 7];
+      const p = this.pts.of(e), first = this.pts.at[e] - e;
+      let s = 0;
+      for (let k = 0; k < p.length / 2 - 1; k++) {
+        const x1 = p[k * 2], z1 = p[k * 2 + 1], x2 = p[k * 2 + 2], z2 = p[k * 2 + 3];
+        const L = Math.hypot(x2 - x1, z2 - z1);
+        this.segmentLength[first + k] = L;
+        if (L > 1e-3) {
+          this.grid.add(this.segs.length, x1, z1, x2, z2);
+          this.segs.push([e, x1, z1, x2, z2, L, s]);
+        }
+        s += L;
+      }
+      this.len[e] = s;
+      this.adj[this.a[e]].push(e);
+      this.adj[this.b[e]].push(e);
+    }
     const W = pack.lines('walk'), wn = pack.get('walkname'); this.wgrid = new Grid(); this.wsegs = []; for (let i = 0; i < W.n; i++) { const p = W.of(i); for (let k = 0; k < p.length / 2 - 1; k++) { this.wgrid.add(this.wsegs.length, p[k * 2], p[k * 2 + 1], p[k * 2 + 2], p[k * 2 + 3]); this.wsegs.push([wn[i], p[k * 2], p[k * 2 + 1], p[k * 2 + 2], p[k * 2 + 3]]); } }
     this.solid = new Grid(12); this.sw = new Float64Array(walls.length + 40000); this.ns = 0; this.posts = new Grid(12); const wall = this.wall = (a, b, c, d) => { const n = this.ns++; this.solid.add(n, a, b, c, d); if (n * 4 + 4 > this.sw.length) { const o = this.sw; this.sw = new Float64Array(Math.ceil(o.length * 1.25) >> 2 << 2); this.sw.set(o); } const w = this.sw, q = n * 4; w[q] = a; w[q + 1] = b; w[q + 2] = c; w[q + 3] = d; }; for (let i = 0; i < walls.length; i += 4) wall(walls[i], walls[i + 1], walls[i + 2], walls[i + 3]);
     for (const k of ['bank', 'parapet', 'pondedge']) { const L = gp.lines(k); for (let i = 0; i < L.n; i++) { const p = L.of(i); for (let q = 0; q < p.length / 2 - 1; q++) wall(p[q * 2], p[q * 2 + 1], p[q * 2 + 2], p[q * 2 + 3]); } }
     this.g = ground; this.rasters = new Map(); const s = pack.get('signals'); this.sig = new Map(); for (let i = 0; i < s.length; i += 4) { const e = s[i + 3]; if (!this.sig.has(e)) this.sig.set(e, []); this.sig.get(e).push([s[i], s[i + 1], s[i + 2]]); } for (const [e, L] of this.sig) this.sig.set(e, L.map(([x, z, y]) => ({ s: this.along(e, x, z), g: greenGroup(y) })));
   }
-  along(e, x, z) { const p = this.pts.of(e); let s = 0, best = 0, bd = 1e9; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, L = Math.hypot(dx, dz) || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = s + t * L; } s += L; } return best; }
+  along(e, x, z) { const p = this.pts.of(e); let s = 0, best = 0, bd = 1e9; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, L = this.segmentLength[this.pts.at[e] - e + k] || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = s + t * L; } s += L; } return best; }
   at(e, s, o = {}) {
     const { at, xy } = this.pts, end = at[e + 1] - 1;
     for (let i = at[e]; i < end; i++) {
-      const k = i * 2, dx = xy[k + 2] - xy[k], dz = xy[k + 3] - xy[k + 1], L = Math.hypot(dx, dz);
+      const L = this.segmentLength[i - e];
       if (s <= L || i === end - 1) {
+        const k = i * 2, dx = xy[k + 2] - xy[k], dz = xy[k + 3] - xy[k + 1];
         const t = L ? Math.min(1.2, s / L) : 0;
         o.x = xy[k] + dx * t; o.z = xy[k + 1] + dz * t;
         o.dx = L ? dx / L : 1; o.dz = L ? dz / L : 0;
