@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { Crowd, THREE } from '../src/kit.js';
 import { Still } from '../src/still.js';
+import { settleDown, look } from '../src/settle.js';
 import { Between } from '../src/film/town.js';
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50);
@@ -34,3 +35,30 @@ new Still(scene, 'post', []).fill(crowd, [{ ...at(-12), lx: .01 }]);
 assert.ok(!view.intersectsObject(box));
 assert.ok(box.boundingSphere.radius > box.geometry.boundingSphere.radius);
 console.log('crowd bounds, uploads and film interpolation match');
+
+// Turning around must reveal the previous frame's hidden ground. A square
+// casting a shadow must still reach the sun's pass when behind the rider.
+const ground = new THREE.Group();
+scene.add(ground);
+const tiles = [-5, 5, -2300].map(z => {
+  const m = new THREE.Mesh(part.geo, part.mat);
+  m.position.z = z;
+  ground.add(m);
+  return m;
+});
+settleDown(scene, ground, []);
+camera.far = 5000;
+camera.updateProjectionMatrix();
+function visible(yaw, low = false) {
+  camera.rotation.y = yaw;
+  camera.updateMatrixWorld();
+  look(0, 0, 0, low);
+  scene.onBeforeRender(null, scene, camera);
+  return tiles.map(m => m.parent.visible);
+}
+assert.deepEqual(visible(0), [true, false, true]);
+assert.deepEqual(visible(Math.PI), [false, true, false]);
+assert.deepEqual(visible(0, true), [true, false, false]);
+tiles[1].castShadow = true;
+assert.deepEqual(visible(0), [true, true, true]);
+console.log('ground visibility and offscreen shadows match');
