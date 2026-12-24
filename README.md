@@ -21,7 +21,7 @@ It is a static site: install with `npm ci`, build with `npm run build`, publish 
 
 Let browsers revalidate `index.html` on each visit. The files in `assets/` and the `data-*` folder have versioned paths and can be cached long term. Publish them before the new page. Keep the previous build available for open tabs and roll back by restoring its page.
 
-The build zips the map, models and code because some hosts serve files as they are. The map packer (`tools/zip.mjs`) stores steps between neighbouring values. The game (`src/data.js`) puts the original bits back. The data folder changes as a unit when the packer or data changes. After adding something that loads at the start, run `node tools/first.mjs` with the dev server going: it refreshes the list of models and textures fetched while the town is built. `SITE=dist node tools/test.mjs keys` tests the built copy.
+The build zips the map, models and code because some hosts serve files as they are. The map packer (`tools/zip.mjs`) stores steps between neighbouring values. It uses integer grid steps for coordinates that convert back to the exact original float. The game (`src/data.js`) restores the original bits. The data folder changes as a unit when the data or either file changes. After adding something that loads at the start, run `node tools/first.mjs` with the dev server going: it refreshes the list of models and textures fetched while the town is built. `SITE=dist node tools/test.mjs keys` tests the built copy.
 
 `W` pedals, `Shift` sprints, `A` and `D` steer, `S` brakes, `M` opens the map. The rest is under Keys in the menu.
 

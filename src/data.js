@@ -27,13 +27,24 @@ export function readPack(buf, url) {
 
 // Undo the byte planes and zigzag deltas from tools/zip.mjs, including float bit patterns.
 export const bits = { ...TYPES, int16: Uint16Array, int32: Uint32Array, float32: Uint32Array };
+export const gridLimit = 1 << 23;
 const unzig = v => (v >>> 1) ^ -(v & 1);
 function unshuffle(buf, head, base) {
-  for (const [type, off, len, step] of Object.values(head.sections)) {
+  for (const [type, off, len, step, mode] of Object.values(head.sections)) {
     if (!step) continue;
     const at = base + off, Type = bits[type], width = Type.BYTES_PER_ELEMENT;
-    const values = new Type(buf.buffer, buf.byteOffset + at, len);
     const bytes = new Uint8Array(buf.subarray(at, at + len * width));
+    if (width === 1 || mode === 'bytes') {
+      // One delta stream per byte of a fixed-size row.
+      const out = buf.subarray(at, at + bytes.length);
+      const count = bytes.length / step;
+      for (let j = 0; j < step; j++) {
+        let v = 0;
+        for (let i = 0; i < count; i++) out[i * step + j] = v += bytes[j * count + i];
+      }
+      continue;
+    }
+    const values = new Type(buf.buffer, buf.byteOffset + at, len);
     // Keep the byte count out of the inner loop on the large index and coordinate sections.
     if (width === 4) {
       const b = len, c = len * 2, d = len * 3;
@@ -41,17 +52,18 @@ function unshuffle(buf, head, base) {
         const v = bytes[i] | bytes[b + i] << 8 | bytes[c + i] << 16 | bytes[d + i] << 24;
         values[i] = unzig(v) + (i < step ? 0 : values[i - step]);
       }
-    } else if (width === 2) {
+      if (mode) {
+        // Small signed integers are OSM grid coordinates. Leave all other bits intact.
+        const xy = new Float32Array(values.buffer, values.byteOffset, len);
+        for (let i = 0; i < len; i++) {
+          const n = values[i] | 0;
+          if (Math.abs(n) < gridLimit) xy[i] = n * mode[i % 2];
+        }
+      }
+    } else {
       for (let i = 0; i < len; i++) {
         const v = bytes[i] | bytes[len + i] << 8;
         values[i] = unzig(v) + (i < step ? 0 : values[i - step]);
-      }
-    } else {
-      // Byte records (trees and plants) have one delta stream per field.
-      const count = len / step;
-      for (let j = 0; j < step; j++) {
-        let v = 0;
-        for (let i = 0; i < count; i++) values[i * step + j] = v += bytes[j * count + i];
       }
     }
   }
@@ -63,7 +75,8 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 export const angleTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
-const LAT0 = 51.5080, LON0 = -0.1281, KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111260;
+const LAT0 = 51.5080, LON0 = -0.1281;
+export const KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111260;
 export const unproject = (x, z) => [LAT0 - z / KZ, LON0 + x / KX];
 export const project = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
 

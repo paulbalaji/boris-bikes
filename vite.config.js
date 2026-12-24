@@ -7,7 +7,7 @@ import { HOLD } from './tools/hold.mjs';
 import { COUNT } from './tools/count.mjs';
 // The data folder changes as a unit when the source data or packer changes.
 const prints = d => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap(e => e.isDirectory() ? prints(`${d}/${e.name}`) : e.name[0] === '.' ? [] : [`${d}/${e.name} ` + createHash('sha256').update(readFileSync(`${d}/${e.name}`)).digest('hex')]);
-const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data'), readFileSync('tools/zip.mjs', 'utf8')].join('\n')).digest('hex').slice(0, 10);
+const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data'), readFileSync('tools/zip.mjs', 'utf8'), readFileSync('src/data.js', 'utf8')].join('\n')).digest('hex').slice(0, 10);
 /** The game's code travels zipped as well, and the page opens it: a few lines in the page fetch it, ask for the map, and start the game. An import map gives the unzipped copy to the other parts that ask for it. If any of that fails, the plain file is used. */
 const START = (app, data) => `(async () => { ${COUNT}
   ${HOLD}
