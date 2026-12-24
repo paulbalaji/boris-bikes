@@ -18,7 +18,7 @@ const bot = () => { window.BOT = {
     return { done, t: +t.toFixed(1), stuck: bumps, where: where.slice(0, 4).join(' '), left: Math.round(Math.hypot(end[0] - B.pos.x, end[1] - B.pos.z)) }; },
   // Landing already clears the vehicles. Start the same traffic and light cycle
   // whether this ride follows another one, runs alone or waits longer for shaders.
-  startTraffic() { LDN.traffic.k = 1; LDN.clock = 0; },
+  startTraffic() { LDN.traffic.k = 1; LDN.traffic.rest = 0; LDN.traffic.people.ring = 0; LDN.clock = 0; },
   street(x, z, r = 60) { const g = LDN.streets.nearest(x, z, r, 6); if (g) LDN.bike.place(g.x, g.z, Math.atan2(g.dx, -g.dz)); return g; },
   shown: s => { const e = document.querySelector(s); return !!e && !e.classList.contains('off'); }, }; };
 const T = {
