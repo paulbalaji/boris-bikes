@@ -52,8 +52,10 @@ const T = {
     // Low skips every other shadow pass during a ride. Enter it on both frame parities.
     const error = await ev(async () => {
       const gl = LDN.renderer.getContext();
-      for (const level of ['high', 'low', 'low', 'high', 'low', LDN.ui.saved.quality]) {
+      for (const level of ['high', 'low', 'low', 'high', 'low', 'auto', 'medium', LDN.ui.saved.quality]) {
         LDN.A.quality(level);
+        const samples = { auto: 2, low: 0, medium: 4, high: 4 }[level];
+        if (LDN.finish.rt.samples !== samples) return level + ' requested ' + LDN.finish.rt.samples + ' samples';
         await new Promise(requestAnimationFrame);
         const code = gl.getError();
         if (code !== gl.NO_ERROR) return level + ' WebGL error ' + code;

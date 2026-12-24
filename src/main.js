@@ -34,16 +34,23 @@ const I = { steer: 0, go: false, brake: false, brakeHeld: 0, sprint: false, skid
 
 const A = {
   map() { mode === 'aloft' ? A.resume() : mode === 'ride' && rise(); }, pause(tab) { if (mode === 'photo') photo(false); if (mode === 'ride' || mode === 'docked') { back = mode; mode = 'pause'; ui.riding(false); ui.receipt(null); root.classList.remove('bare'); ui.open(typeof tab === 'string' ? tab : undefined); } }, resume() { if (mode === 'pause') { mode = back; ui.close(); if (back === 'docked') ui.receipt(game.receipt); else ui.riding(true); canvas.focus(); } else if (mode === 'aloft') descend(); },
-  land(x, z, yaw) { const g = (yaw !== undefined && streets.nearest(x, z, 70, 5, yaw * Math.PI / 180)) || streets.nearest(x, z, 260, 6) || streets.nearest(x, z, 600, 7); if (!g) return; put(g, yaw); descend(); }, weather() { sky.set(ui.saved.time, +ui.saved.rain); }, traffic(k) { traffic.density = +k * q.cars; if (!+k) traffic.clear(); }, quality(k) { quality(k === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high') : k); auto = k === 'auto'; pace.top = finish.level; pace.reset(); pace.tried = pace.stay = false; }, volume(v) { sound.volume(v); }, dockCount: () => props.docks.length, photo(on) { photo(on); }, snap() { if (mode === 'photo') want = true; }, livery(id) { bike.dress(id); },
+  land(x, z, yaw) { const g = (yaw !== undefined && streets.nearest(x, z, 70, 5, yaw * Math.PI / 180)) || streets.nearest(x, z, 260, 6) || streets.nearest(x, z, 600, 7); if (!g) return; put(g, yaw); descend(); }, weather() { sky.set(ui.saved.time, +ui.saved.rain); }, traffic(k) { traffic.density = +k * q.cars; if (!+k) traffic.clear(); },
+  quality(k) {
+    auto = k === 'auto';
+    quality(auto ? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high') : k);
+    pace.top = finish.level;
+    pace.reset();
+    pace.tried = pace.stay = false;
+  },
+  volume(v) { sound.volume(v); }, dockCount: () => props.docks.length, photo(on) { photo(on); }, snap() { if (mode === 'photo') want = true; }, livery(id) { bike.dress(id); },
   hire() { if (mode !== 'docked' && !(mode === 'pause' && game.docked)) return; if (!game.docked.in) return; const { q: g, yaw } = game.undock(); ui.receipt(null); mode = 'ride'; let a = yaw * 180 / Math.PI + 90; put(g, a); bike.rider(true); fly = { t: 0, d: 1.1, from: cam0() }; ui.riding(true); canvas.focus(); },
   race() { if (mode === 'docked') A.hire(); const j = game.random(); if (j) { ui.toast('Race to ' + j.dock.name, 'Dock there before the time runs out.', `Gold: ${Math.floor(j.par / 60)}:${String(j.par % 60).padStart(2, '0')}`, 4000); } return j; },
   job(id) { if (game.docked) { game.docked.slot.p.state.light = 0; game.docked = null; bike.rider(true); } ui.receipt(null); const p = game.start(id); if (!p) return; const g = streets.nearest(p.x, p.z, 90, 6); if (mode === 'pause') { mode = 'ride'; ui.close(); } put(g, p.to ? Math.atan2(p.to[0] - g.x, -(p.to[1] - g.z)) * 180 / Math.PI : undefined); fly = { t: 0, d: 1.6, from: cam0(), down: true }; ui.riding(true); ui.toast(game.job.j.name, game.job.j.go, '', 7000); canvas.focus(); }, key(k) { act(k); }, hold(k, v) { K[k] = !!v; },
 };
 let roads, plaques, back = 'ride', auto = true, fly = null, frames = 0; const pace = new Pace();
 
-function quality(k, self) {
-  const ms = q?.ms;
-  q = self ? { ...Q[k], ms } : Q[k];
+function quality(k) {
+  q = Q[k];
   const d = Math.min(devicePixelRatio, q.dpr), w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(d);
   renderer.setSize(w, h, false);
@@ -51,7 +58,9 @@ function quality(k, self) {
   camera.updateProjectionMatrix();
   finish.ao = q.ao;
   finish.level = { low: 0, medium: 1, high: 2 }[k];
-  finish.resize(Math.max(2, Math.round(w * d)), Math.max(2, Math.round(h * d)), q.ms);
+  // Keep multisampling through Auto steps and resizes. Wet roads read the
+  // previous resolved frame while the new one is drawn into the samples.
+  finish.resize(Math.max(2, Math.round(w * d)), Math.max(2, Math.round(h * d)), auto ? 2 : q.ms);
   const s = sky.sun.shadow, sh = phone ? Math.min(2048, q.sh) : q.sh;
   if (s.mapSize.x !== sh || !s.map) {
     s.mapSize.set(sh, sh);
@@ -198,7 +207,7 @@ function render(raw, dt) {
   if (mode === 'aloft') { ui.mapEl.style.opacity = fly ? 0 : 1; ui.mapEl.style.pointerEvents = fly ? 'none' : ''; if (!fly) ui.layout(camera); } roads.visible = mode === 'aloft' && !fly; if (mode === 'ride') { tW += dt; if (tW > .3) { tW = 0; const [fx, fz] = bike.fwd(); W = streets.where(p.x, p.z, fx, fz); } const q = plaques?.update(dt, p.x, p.z); if (q && !fly && Math.abs(bike.v) < 3.2 && !ui.saved.plaques.includes(q.id)) { ui.saved.plaques.push(q.id); ui.save(); ui.toast(q.name, q.text && q.text !== q.name ? q.text : 'A plaque on the wall marks this place.', `${ui.saved.plaques.length} of ${plaques.list.length} plaques read`, 7000); } ui.tick(bike, W); tD += dt; if (tD > .066 && !fly) { tD = 0; ui.dial(bike); } tS += dt; if (tS > .4 && !fly) { tS = 0; see(); } } sound.update(dt, bike, traffic.near ?? 99, mode === 'ride' || mode === 'docked', traffic.siren, life.flap, mode); if (mode === 'photo') { tS += dt; if (tS > .15) { tS = 0; game.seen = game.subjects(camera); } ui.tags(game.seen || [], camera, ui.saved.album); }
   if (dry) return; renderer.info.reset(); renderer.shadowMap.autoUpdate = finish.level > 0 || !!(frames & 1) || mode !== 'ride' || sky.sun.shadow.needsUpdate; finish.render(scene, camera, sky.exposure * (horizon?.lift || 1)); if (want) { want = false; ui.snapped(game.snap(camera, canvas)); }
   // step down if this machine cannot keep up
-  if (mode === 'ride' && !document.hidden) { frames++; const d = auto ? pace.frame(raw * 1000, finish.level, !waiting.size && !world.busy) : 0; if (d) quality(['low', 'medium', 'high'][finish.level + d], true); }
+  if (mode === 'ride' && !document.hidden) { frames++; const d = auto ? pace.frame(raw * 1000, finish.level, !waiting.size && !world.busy) : 0; if (d) quality(['low', 'medium', 'high'][finish.level + d]); }
 }
 function see() {
   const p = bike.pos; for (const s of SIGHTS) if (!ui.saved.found.includes(s[0])) { const [x, z] = project(s[1], s[2]); if (Math.hypot(x - p.x, z - p.z) < s[3]) { ui.saved.found.push(s[0]); ui.save(); ui.marks(); sound.found(); if (s[0] === 'Elizabeth Tower') setTimeout(() => sound.chime(), 700); ui.toast(s[0], s[4], `${ui.saved.found.length} of ${SIGHTS.length} sights`); break; } }
