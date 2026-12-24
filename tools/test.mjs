@@ -63,6 +63,42 @@ const T = {
     out.push(['Changing graphics while riding', error]);
     await p.keyboard.press('Escape'); await w(300);
     await tab('Ride'); for (const [t, k] of [['Midday', 'time'], ['Golden hour', 'time'], ['Night', 'time'], ['Morning', 'time'], ['Rain', 'rain'], ['Dry', 'rain'], ['None', 'city'], ['Light', 'city'], ['Busy', 'city'], ['Low', 'quality'], ['Medium', 'quality'], ['High', 'quality'], ['Auto', 'quality']]) { const b = await ev(k => String(LDN.ui.saved[k]), k); await hit(`.row button:text-is("${t}")`); await w(60); out.push([`${t} setting`, (await ev(([k, b, t]) => (String(LDN.ui.saved[k]) !== b || t === 'Morning') && [...document.querySelectorAll('.row button')].find(e => e.textContent === t).getAttribute('aria-pressed') === 'true', [k, b, t])) ? '' : 'did not change']); } await p.locator('.row input').fill('0.3'); await ck('Sound slider', () => LDN.ui.saved.vol === .3);
+    await ck('Rain leaves the shade map in place', () => {
+      const { sky } = LDN;
+      sky.town.sun(sky.dir, true);
+      const dry = sky.sun.intensity;
+      sky.set(sky.key, 1);
+      const wet = sky.sun.intensity;
+      sky.set(sky.key, 0);
+      return wet < dry && sky.sun.intensity === dry && sky.town.job === null;
+    });
+    // A second time change can interrupt the first while the bounce pass is running.
+    await ck('Changing the sun twice restores the same light', () => {
+      const { sky, renderer } = LDN, town = sky.town, gl = renderer.getContext();
+      const sample = () => {
+        // Read a column through all twelve slices.
+        const pixels = new Uint8Array(town.H * 4);
+        town.keep(() => {
+          renderer.setRenderTarget(town.rt, 2);
+          gl.readPixels(Math.floor(town.W / 2), 0, 1, town.H, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        });
+        return pixels;
+      };
+      town.sun(sky.dir, true);
+      const first = sample(), textures = renderer.info.memory.textures;
+      const other = sky.dir.clone();
+      other.x *= -1;
+      town.sun(other, true);
+      const second = sample();
+      town.sun(sky.dir);
+      for (let i = 0; i < 18; i++) town.tick();
+      const partial = sample();
+      town.sun(other, true);
+      const restored = sample();
+      town.sun(sky.dir, true);
+      return first.some((v, i) => v !== second[i]) && second.every((v, i) => v === partial[i] && v === restored[i])
+        && renderer.info.memory.textures === textures && gl.getError() === gl.NO_ERROR;
+    });
     for (const [t, sel, n] of [['Jobs', '.jobs li', 12], ['Album', '.album li', 40], ['Sights', '.sights li', 40], ['Bike', '.liv li', 8], ['Controls', '.keys li', 17], ['Credits', '.cred li', 4]]) { await tab(t); await ck(`${t} tab`, ([sel, n]) => document.querySelectorAll(sel).length >= n, [sel, n]); } await ck('Credit links open in a new tab', () => [...document.querySelectorAll('.card a')].every(a => a.target === '_blank' && /^https:/.test(a.href))); await tab('Album'); await p.locator('.album button').first().click(); await p.waitForFunction(() => LDN.ui.viewer?.ready > 5, null, { timeout: 9000 }).catch(() => {}); await ck('A model turns on its stand', () => LDN.ui.viewer?.ready > 5); await hit('.back'); await ck('Back to the album', () => !!document.querySelector('.album')); await ev(() => { LDN.ui.saved.liveries.push('green'); }); await tab('Bike'); await hit('.liv button:has-text("Racing green")'); await ck('Paint the bike', () => LDN.ui.saved.livery === 'green' && LDN.bike.livery === 'green'); await tab('Jobs'); await p.locator('.jobs button').nth(0).click(); await w(2200); await ck('Start the startup tour', () => LDN.mode === 'ride' && !!LDN.game.job?.tour && /startup tour/.test(document.querySelector('.goal').textContent)); await ev(() => LDN.A.pause('jobs')); await w(500); await p.locator('.jobs button').nth(2).click(); await w(2200); await ck('Start a job', () => LDN.mode === 'ride' && LDN.game.job?.j.id === 'supper'); await ev(() => { LDN.game.stop(); const d = LDN.props.docks[5], s = d.slots[0].b; BOT.street(s.x, s.z, 80); }); await p.waitForFunction(() => LDN.dock, null, { timeout: 6000 }).catch(() => {}); await hit('.hint').catch(() => {}); await w(1700); await ck('Tapping the dock prompt', () => LDN.mode === 'docked'); await hit('.receipt button:has-text("Hire this bike")'); await w(1300); await ck('Hire this bike', () => LDN.mode === 'ride'); await p.waitForFunction(() => LDN.dock, null, { timeout: 6000 }).catch(() => {}); await p.keyboard.press('KeyE'); await w(1800); await hit('.receipt button:has-text("Race")'); await w(1300); await ck('Race to a dock', () => LDN.game.job?.dock && LDN.mode === 'ride'); await ev(() => { LDN.game.stop(); const d = LDN.props.docks[5], s = d.slots[0].b; BOT.street(s.x, s.z, 80); }); await p.waitForFunction(() => LDN.dock, null, { timeout: 6000 }).catch(() => {}); await p.keyboard.press('KeyE'); await w(1800); await hit('.receipt button:has-text("Jobs")'); await w(200); await ck('Jobs from the receipt', () => LDN.mode === 'pause' && !!document.querySelector('.jobs')); await hit('.card header button'); await w(200); await ck('Ride on returns to the dock', () => LDN.mode === 'docked' && BOT.shown('.receipt')); return out;
   },
   async touch(p) { const out = [], c = await p.context().newCDPSession(p), w = ms => p.waitForTimeout(ms), ck = async (n, f) => out.push([n, (await p.evaluate(f)) ? '' : 'nothing happened']), t = (type, pts) => c.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }); await p.evaluate(() => { LDN.A.traffic(0); LDN.go(51.50385, -.1355, 238); }); await w(400); await ck('Touch buttons are shown', () => getComputedStyle(document.querySelector('.pads')).display !== 'none'); await t('touchStart', [[190, 420]]); await w(1500); await ck('Holding pedals', () => LDN.bike.v > 1.2); await p.evaluate(() => window.y0 = LDN.bike.yaw); await t('touchMove', [[270, 420]]); await w(700); await ck('Sliding steers', () => LDN.bike.yaw > window.y0 + .04); await t('touchEnd', []); await w(200); await ck('Letting go stops pedalling', () => !LDN.I.go); for (const [n, f] of [['Hop', () => LDN.bike.air > 0], ['View', () => LDN.bike.view === 1]]) { await p.tap(`.pads button:has-text("${n}")`); await w(70); await ck(`${n} button`, f); } await p.tap('.top button:has-text("Map")'); await w(1800); await p.evaluate(() => window.h0 = LDN.camera.position.y); await t('touchStart', [[150, 400], [230, 400]]); for (let i = 1; i < 8; i++) await t('touchMove', [[150 - i * 8, 400], [230 + i * 8, 400]]); await t('touchEnd', []); await w(150); await ck('Pinching zooms the map', () => LDN.camera.position.y < window.h0 - 100); await p.tap('.map', { position: { x: 200, y: 500 } }).catch(() => {}); await p.evaluate(() => LDN.mode === 'aloft' && LDN.A.map()); await w(2600); await p.tap('.top button:has-text("Menu")'); await w(300); const fit = await p.evaluate(() => { const bad = []; for (const b of document.querySelectorAll('.card nav button')) { b.click(); } for (const t of ['Ride', 'Jobs', 'Album', 'Sights', 'Bike', 'Controls', 'Credits']) { [...document.querySelectorAll('.card nav button')].find(b => b.textContent.startsWith(t)).click(); const c = document.querySelector('.card'); if (c.scrollWidth > c.clientWidth + 1) bad.push(t); for (const e of c.querySelectorAll('button')) { const r = e.getBoundingClientRect(); if (r.width && r.height < 40) { bad.push(`${t}: small button ${e.textContent.slice(0, 20)}`); break; } } } return bad; }); out.push(['Every tab fits a phone', fit.join('; ')]); return out; },

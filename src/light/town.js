@@ -22,19 +22,22 @@ export class Town {
     // heights and wall colours, drawn flat from above, tallest last
     const draw = f => { const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { alpha: false }); g.fillStyle = f(-1); g.fillRect(0, 0, W, H); for (const i of order) { g.fillStyle = f(i); g.beginPath(); for (let q = rings[i]; q < rings[i + 1]; q++) { const p = ring.of(q); for (let k = 0; k < p.length; k += 2) k ? g.lineTo((p[k] - x0) / RES, (p[k + 1] - z0) / RES) : g.moveTo((p[0] - x0) / RES, (p[1] - z0) / RES); g.closePath(); } g.fill('evenodd'); } const t = new THREE.CanvasTexture(c); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     const tH = draw(i => { const v = i < 0 ? 0 : Math.round(Math.sqrt(Math.min(1, (h[i] - rh[i] * .4) / WALL_H)) * 255); return `rgb(${v},${v},${v})`; }), tC = draw(i => { if (i < 0) return 'rgb(92,91,90)'; const c = col[i], q = c >= 0 ? [c >> 16, c >> 8 & 255, c & 255] : COL[mat[i]] || COL[3]; return `rgb(${q.join()})`; });
-    // the map may not be read while one of its layers is written, so work happens in flat copies
-    const sz = { value: new THREE.Vector2(W, H) }, flat = () => new THREE.WebGLRenderTarget(W, H, { depthBuffer: false }), A = this.a = flat(), B = this.b = flat(), E = this.e = flat(), copy = this.copy = this.mat({ sz, a: { value: null } }, 'uniform sampler2D a; void main() { gl_FragColor = texture2D(a, u); }'); this.put = (t, layer, y0, y1) => { copy.uniforms.a.value = t.texture; this.pass(copy, this.rt, layer, y0, y1); };
-    this.pass(this.mat({ sz, a: { value: tH }, b: { value: tC } }, 'uniform sampler2D a, b; void main() { gl_FragColor = vec4(texture2D(b, u).rgb, texture2D(a, u).r); }'), E); this.put(E, 4); const tW = { value: E.texture };
-    const HH = `uniform sampler2D tW; float hh(vec2 q) { float a = texture2D(tW, q).a; return a * a * ${WALL_H.toFixed(1)}; }
+    // Read walls from layer 4 while drawing sky and sunlight into separate targets.
+    const sz = { value: new THREE.Vector2(W, H) };
+    const A = this.a = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
+    const B = this.b = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, format: THREE.RGFormat }); // sunlight and shade height
+    const copy = this.copy = this.mat({ sz, a: { value: null } }, 'uniform sampler2D a; void main() { gl_FragColor = texture2D(a, u); }'); this.put = (t, layer, y0, y1) => { copy.uniforms.a.value = t.texture; this.pass(copy, this.rt, layer, y0, y1); };
+    this.pass(this.mat({ sz, a: { value: tH }, b: { value: tC } }, 'uniform sampler2D a, b; void main() { gl_FragColor = vec4(texture2D(b, u).rgb, texture2D(a, u).r); }'), this.rt, 4); const tW = { value: this.rt.texture };
+    const HH = `uniform highp sampler2DArray tW; float hh(vec2 q) { float a = texture(tW, vec3(q, 4.)).a; return a * a * ${WALL_H.toFixed(1)}; }
       vec2 way(vec2 q) { if (hh(q) < 2.5) return q; float b = 9.; vec2 o = q; for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) { vec2 e = vec2(i, j); float l = length(e); if (l < b && hh(q + e / sz) < 2.5) { b = l; o = q + e / sz; } } return o; }`; // a spot inside a building borrows the nearest open ground
     const sky = this.mat({ sz, tW, eye: { value: 1.5 } }, `uniform float eye; void main() { vec2 q = way(u); float own = hh(q), y = max(eye, own + .5); float up = 0., side = 0.; vec2 dir = vec2(0.); for (int k = 0; k < 16; k++) { float an = (float(k) + .5) / 16. * 6.2831853; vec2 d = vec2(cos(an), sin(an)); float t = 0., l = 2.2; for (int i = 0; i < 13; i++) { t = max(t, (hh(q + d * l / ${RES.toFixed(1)} / sz) - y) / l); l *= 1.37; }
         float el = atan(t), s = sin(el), b = 1. - (el + s * cos(el)) / 1.5707963; up += 1. - s * s; side += b; dir += d * b; } gl_FragColor = vec4(up / 16., side / 16., dir / 16. * .5 + .5); }`, HH);
     this.pass(sky, A); this.canopy(A, trees); this.put(A, 0); sky.uniforms.eye.value = 14; this.pass(sky, A); this.put(A, 1);
     // where the sun gets to: for each spot, the height below which the walls are in shade
-    this.mSun = this.mat({ sz, tW, sun: { value: new THREE.Vector4() } }, `uniform vec4 sun; void main() { vec2 q = way(u); float s = 0., l = 1.5; for (int i = 0; i < 48; i++) { s = max(s, hh(q + sun.xz * l / ${RES.toFixed(1)} / sz) - l * sun.w); l += 2.2 + l * .012; } gl_FragColor = vec4(vec3(1. - smoothstep(.3, 2.5, s)), s / ${SUN_H}.); }`, HH);
+    this.mSun = this.mat({ sz, tW, sun: { value: new THREE.Vector4() } }, `uniform vec4 sun; void main() { vec2 q = way(u); float s = 0., l = 1.5; for (int i = 0; i < 48; i++) { s = max(s, hh(q + sun.xz * l / ${RES.toFixed(1)} / sz) - l * sun.w); l += 2.2 + l * .012; } gl_FragColor = vec4(1. - smoothstep(.3, 2.5, s), s / ${SUN_H}., 0., 1.); }`, HH);
     // light thrown back by sunny walls and paving
-    this.mBounce = this.mat({ sz, tW, tS: { value: B.texture }, sun: this.mSun.uniforms.sun }, `uniform vec4 sun; uniform sampler2D tS; void main() { vec2 q = way(u); vec3 c = vec3(0.); vec4 me = texture2D(tS, q); float g = me.r, gw = 1.; for (int k = 0; k < 12; k++) { float an = (float(k) + .5) / 12. * 6.2831853, l = 2.6, face; vec2 d = vec2(cos(an), sin(an)), p = q; face = max(dot(-d, sun.xz), 0.); for (int i = 0; i < 9; i++) { vec2 o = p; p = q + d * l / ${RES.toFixed(1)} / sz; float h = hh(p); if (h > 3.) { float s = texture2D(tS, o).a * ${SUN_H}., lit = clamp((min(h, 26.) - s) / max(l * 1.1, 6.), 0., 1.); vec3 a = texture2D(tW, p).rgb; c += a * a * face * lit * .62; break; } g += texture2D(tS, p).r / (1. + l * .1); gw += 1. / (1. + l * .1); l *= 1.45; } }
-      c = c / 12. * 1.9 + vec3(.20, .19, .175) * g / gw * max(sun.y, 0.) * .85; gl_FragColor = vec4(sqrt(clamp(c, 0., 1.)), me.a); }`, HH);
+    this.mBounce = this.mat({ sz, tW, tS: { value: B.texture }, sun: this.mSun.uniforms.sun }, `uniform vec4 sun; uniform sampler2D tS; void main() { vec2 q = way(u); vec3 c = vec3(0.); vec4 me = texture2D(tS, q); float g = me.r, gw = 1.; for (int k = 0; k < 12; k++) { float an = (float(k) + .5) / 12. * 6.2831853, l = 2.6, face; vec2 d = vec2(cos(an), sin(an)), p = q; face = max(dot(-d, sun.xz), 0.); for (int i = 0; i < 9; i++) { vec2 o = p; p = q + d * l / ${RES.toFixed(1)} / sz; float h = hh(p); if (h > 3.) { float s = texture2D(tS, o).g * ${SUN_H}., lit = clamp((min(h, 26.) - s) / max(l * 1.1, 6.), 0., 1.); vec3 a = texture(tW, vec3(p, 4.)).rgb; c += a * a * face * lit * .62; break; } g += texture2D(tS, p).r / (1. + l * .1); gw += 1. / (1. + l * .1); l *= 1.45; } }
+      c = c / 12. * 1.9 + vec3(.20, .19, .175) * g / gw * max(sun.y, 0.) * .85; gl_FragColor = vec4(sqrt(clamp(c, 0., 1.)), me.g); }`, HH);
     this.lampLight(lamps, order, ring, rings, use, streets); tH.dispose(); tC.dispose();
     // plain walls of every building, for the far shadows
     let m = 0; for (const i of order) for (let q = rings[i]; q < rings[i + 1]; q++) m += ring.of(q).length / 2; const p = new Float32Array(m * 6), ix = new Uint32Array(m * 6); let v = 0, t = 0; for (const i of order) for (let q = rings[i]; q < rings[i + 1]; q++) { const a = ring.of(q), N = a.length / 2, y = h[i] - rh[i] * .4, b = v; for (let k = 0; k < N; k++) { p.set([a[k * 2], mh[i], a[k * 2 + 1], a[k * 2], y, a[k * 2 + 1]], v * 3); const e = b + (k + 1) % N * 2; ix.set([v, e, v + 1, v + 1, e, e + 1], t); v += 2; t += 6; } }
@@ -58,7 +61,20 @@ export class Town {
   }
   /** The sun moved: work out shade and bounce again. now = all at once (loading), otherwise a slice per tick(). */
   sun(dir, now) { const l = Math.hypot(dir.x, dir.z); this.mSun.uniforms.sun.value.set(dir.x / l, dir.y, dir.z / l, dir.y / l); this.job = 0; if (now) while (this.job !== null) this.tick(); }
-  tick() { if (this.job === null) return; const N = 12, j = this.job++, k = j % N, y0 = Math.floor(this.H * k / N), y1 = Math.floor(this.H * (k + 1) / N); this.keep(() => { if (j < N) this.pass(this.mSun, this.b, 0, y0, y1); else if (j < N * 2) this.pass(this.mBounce, this.a, 0, y0, y1); else { this.put(this.a, 2); this.job = null; } }); }
+  tick() {
+    if (this.job === null) return;
+    const N = 12, j = this.job++, k = j % N, y0 = Math.floor(this.H * k / N), y1 = Math.floor(this.H * (k + 1) / N);
+    this.keep(() => {
+      if (j < N) this.pass(this.mSun, this.b, 0, y0, y1);
+      else if (j < N * 2) this.pass(this.mBounce, this.a, 0, y0, y1);
+      else {
+        this.put(this.a, 2);
+        this.job = null;
+        // Three allocates the targets again on the next draw. Film shots change the sun often.
+        if (!/[?&]film/.test(location.search)) { this.a.dispose(); this.b.dispose(); }
+      }
+    });
+  }
 }
 
 /** Shadows of buildings far from the rider: one wide map, drawn again only after a good stretch of road. */
