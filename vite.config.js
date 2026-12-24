@@ -39,7 +39,7 @@ function freshData() {
 }
 // Relative paths, so the build can be hosted from any folder.
 export default defineConfig({
-  base: './', server: { port: 5199, strictPort: true }, build: { chunkSizeWarningLimit: 1200, rollupOptions: { output: { entryFileNames: 'assets/app-[hash].js', assetFileNames: 'assets/app-[hash][extname]' } } },
+  base: './', server: { port: 5199, strictPort: true }, build: { chunkSizeWarningLimit: 1200, reportCompressedSize: false, rolldownOptions: { output: { entryFileNames: 'assets/app-[hash].js', assetFileNames: 'assets/app-[hash][extname]' } } },
   // Link previews need the full web address of the picture. Set SITE_URL (such as https://example.com) when building.
   plugins: [freshData(), { name: 'plain-tags', enforce: 'post', transformIndexHtml: h => { const site = (process.env.SITE_URL || '').trim().replace(/\/+$/, ''); h = h.replace(/ crossorigin(?=[ >])/g, ''); return site ? h.replace(/(<meta property="og:image" content=")[^"]*"/, `$1${site}/share.jpg"`).replace('</head>', `<meta property="og:url" content="${site}/">\n</head>`) : h; } }],
 });

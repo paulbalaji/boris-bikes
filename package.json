@@ -24,6 +24,6 @@
     "playwright-core": "^1.66.1",
     "sharp": "^0.35.6",
     "three-mesh-bvh": "^0.10.1",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
