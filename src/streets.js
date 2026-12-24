@@ -1,5 +1,4 @@
 // The street network: where you are, what it is called, what is solid, and what surface is under the wheel.
-import { hash } from './data.js';
 import { KERB } from './ground.js';
 const C = 24, key = (i, j) => i * 73856 + j;
 class Grid { constructor(c = C) { this.c = c; this.m = new Map(); } cell(x, z) { return this.m.get(key(Math.floor(x / this.c), Math.floor(z / this.c))); }
@@ -19,7 +18,20 @@ export class Streets {
     this.g = ground; this.rasters = new Map(); const s = pack.get('signals'); this.sig = new Map(); for (let i = 0; i < s.length; i += 4) { const e = s[i + 3]; if (!this.sig.has(e)) this.sig.set(e, []); this.sig.get(e).push([s[i], s[i + 1], s[i + 2]]); } for (const [e, L] of this.sig) this.sig.set(e, L.map(([x, z, y]) => ({ s: this.along(e, x, z), g: greenGroup(y) })));
   }
   along(e, x, z) { const p = this.pts.of(e); let s = 0, best = 0, bd = 1e9; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, L = Math.hypot(dx, dz) || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = s + t * L; } s += L; } return best; }
-  at(e, s, o = {}) { const p = this.pts.of(e), n = p.length / 2; for (let k = 0; k < n - 1; k++) { const dx = p[k * 2 + 2] - p[k * 2], dz = p[k * 2 + 3] - p[k * 2 + 1], L = Math.hypot(dx, dz); if (s <= L || k === n - 2) { const t = L ? Math.min(1.2, s / L) : 0; o.x = p[k * 2] + dx * t; o.z = p[k * 2 + 1] + dz * t; o.dx = L ? dx / L : 1; o.dz = L ? dz / L : 0; return o; } s -= L; } return o; }
+  at(e, s, o = {}) {
+    const { at, xy } = this.pts, end = at[e + 1] - 1;
+    for (let i = at[e]; i < end; i++) {
+      const k = i * 2, dx = xy[k + 2] - xy[k], dz = xy[k + 3] - xy[k + 1], L = Math.hypot(dx, dz);
+      if (s <= L || i === end - 1) {
+        const t = L ? Math.min(1.2, s / L) : 0;
+        o.x = xy[k] + dx * t; o.z = xy[k + 1] + dz * t;
+        o.dx = L ? dx / L : 1; o.dz = L ? dz / L : 0;
+        return o;
+      }
+      s -= L;
+    }
+    return o;
+  }
   nearest(x, z, r = 30, max = 7, yaw) { let b = null, bd = r; for (const i of this.grid.near(x, z, r)) { const g = this.segs[i]; if (this.rank[g[0]] > max || (yaw !== undefined && this.one[g[0]] && Math.sin(yaw) * (g[3] - g[1]) - Math.cos(yaw) * (g[4] - g[2]) < 0)) continue; const dx = g[3] - g[1], dz = g[4] - g[2], t = Math.max(0, Math.min(1, ((x - g[1]) * dx + (z - g[2]) * dz) / (g[5] * g[5]))), px = g[1] + dx * t, pz = g[2] + dz * t, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; b = { e: g[0], s: g[6] + t * g[5], x: px, z: pz, dx: dx / g[5], dz: dz / g[5], d }; } } return b; }
   where(x, z, fx, fz) {
     let nm = 0, bd = 26; for (const i of this.grid.near(x, z, 26)) { const g = this.segs[i], q = this.name[g[0]]; if (!q) continue; const d = Math.max(0, seg(x, z, g[1], g[2], g[3], g[4]) - this.w[g[0]] / 2 + .5); if (d < bd) { bd = d; nm = q; } } for (const i of this.wgrid.near(x, z, 14)) { const g = this.wsegs[i], d = seg(x, z, g[1], g[2], g[3], g[4]) - .5; if (d < bd - .3 && d < 10) { bd = d; nm = g[0]; } }
@@ -34,8 +46,36 @@ export class Streets {
   tight() { this.sw = this.sw.slice(0, this.ns * 4 + 4000); for (const g of [this.grid, this.wgrid, this.solid, this.posts]) g.tight(); }
   /** Slim round things (posts, trees, stalls): pushes p out and says where it touched. */
   bumpPosts(p, r) { for (const q of this.posts.near(p.x, p.z, r)) { const dx = p.x - q[0], dz = p.z - q[1], d = Math.hypot(dx, dz), m = r + q[2]; if (d < m && d > 1e-4) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); return { hit: m - d, nx: dx / d, nz: dz / d }; } } return null; }
-  resolve(p, r) { let hit = 0, nx = 0, nz = 0; for (let k = 0; k < 2; k++) for (const i of this.solid.near(p.x, p.z, r)) { const w = this.sw, o = i * 4, g0 = w[o], g1 = w[o + 1], dx = w[o + 2] - g0, dz = w[o + 3] - g1, L = dx * dx + dz * dz; if (L < 1e-6) continue; const t = Math.max(0, Math.min(1, ((p.x - g0) * dx + (p.z - g1) * dz) / L)), qx = p.x - g0 - dx * t, qz = p.z - g1 - dz * t, d = Math.hypot(qx, qz); if (d < r && d > 1e-5) { p.x += qx / d * (r - d); p.z += qz / d * (r - d); hit = Math.max(hit, r - d); nx = qx / d; nz = qz / d; } } return hit ? { hit, nx, nz } : null; }
-  clear(x1, z1, x2, z2) { const n = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 8), seen = new Set(), c = (a, b, p, q, x, z) => (p - a) * (z - b) - (q - b) * (x - a); for (let k = 0; k <= n; k++) for (const i of this.solid.near(x1 + (x2 - x1) * k / n, z1 + (z2 - z1) * k / n, 5)) { if (seen.has(i)) continue; seen.add(i); const w = this.side(i); if (c(x1, z1, x2, z2, w[0], w[1]) * c(x1, z1, x2, z2, w[2], w[3]) < 0 && c(w[0], w[1], w[2], w[3], x1, z1) * c(w[0], w[1], w[2], w[3], x2, z2) < 0) return false; } return true; }
+  resolve(p, r) {
+    let hit = 0, nx = 0, nz = 0;
+    const w = this.sw;
+    for (let k = 0; k < 2; k++) {
+      for (const i of this.solid.near(p.x, p.z, r)) {
+        const o = i * 4, g0 = w[o], g1 = w[o + 1], dx = w[o + 2] - g0, dz = w[o + 3] - g1, L = dx * dx + dz * dz;
+        if (L < 1e-6) continue;
+        const t = Math.max(0, Math.min(1, ((p.x - g0) * dx + (p.z - g1) * dz) / L)), qx = p.x - g0 - dx * t, qz = p.z - g1 - dz * t;
+        if (Math.abs(qx) >= r || Math.abs(qz) >= r) continue;
+        const d = Math.hypot(qx, qz);
+        if (d < r && d > 1e-5) {
+          p.x += qx / d * (r - d); p.z += qz / d * (r - d);
+          hit = Math.max(hit, r - d); nx = qx / d; nz = qz / d;
+        }
+      }
+      if (!hit) return null;
+    }
+    return { hit, nx, nz };
+  }
+  clear(x1, z1, x2, z2) {
+    const n = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 8), w = this.sw;
+    const c = (a, b, p, q, x, z) => (p - a) * (z - b) - (q - b) * (x - a);
+    for (let k = 0; k <= n; k++) {
+      for (const i of this.solid.near(x1 + (x2 - x1) * k / n, z1 + (z2 - z1) * k / n, 5)) {
+        const o = i * 4, a = w[o], b = w[o + 1], p = w[o + 2], q = w[o + 3];
+        if (c(x1, z1, x2, z2, a, b) * c(x1, z1, x2, z2, p, q) < 0 && c(a, b, p, q, x1, z1) * c(a, b, p, q, x2, z2) < 0) return false;
+      }
+    }
+    return true;
+  }
   surface(x, z) { // 0 road, 1 pavement, 2 grass, 3 gravel, -1 nothing
     const T = this.g.tile, tx = Math.floor(x / T), tz = Math.floor(z / T), k = tx + ',' + tz; let r = this.rasters.get(k);
     if (r === undefined) { const t = this.g.tiles.get(k); r = null; if (t) { const c = new OffscreenCanvas(512, 512), g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); const { V, I } = this.g; [1, 2, 3, 0].forEach(q => { const [vo, , io, n] = t.layers[q]; g.fillStyle = g.strokeStyle = `rgb(${(q + 1) * 40},0,0)`; g.beginPath(); const X = i => (V[(vo + i) * 2] - 2000) / 50, Z = i => (V[(vo + i) * 2 + 1] - 2000) / 50; for (let i = io; i < io + n; i += 3) { g.moveTo(X(I[i]), Z(I[i])); g.lineTo(X(I[i + 1]), Z(I[i + 1])); g.lineTo(X(I[i + 2]), Z(I[i + 2])); g.closePath(); } g.fill(); }); const d = g.getImageData(0, 0, 512, 512).data; r = new Int8Array(262144); for (let i = 0; i < 262144; i++) r[i] = Math.round(d[i * 4] / 40) - 1; } this.rasters.set(k, r); if (this.rasters.size > 14) this.rasters.delete(this.rasters.keys().next().value); }
