@@ -211,17 +211,21 @@ export function wallMat(T, signTex, frontTex, faces) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, surfaces(T), { tSign: { value: signTex }, tFront: frontTex, tFaces: faces, tRooms: { value: rooms() } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 aUv;
-      attribute float aFace;
+      attribute uint aFace;
       uniform highp usampler2D tFaces;
+      uvec4 faceTexel(int i) { return texelFetch(tFaces, ivec2(i & 2047, i >> 11), 0); }
       varying vec2 vP; flat varying vec3 vW; flat varying vec4 vS; flat varying vec2 vId; flat varying vec3 vC; varying vec3 vWp; flat varying vec3 vWn;
       vec4 bytes(uint x) { return vec4((uvec4(x) >> uvec4(0, 8, 16, 24)) & 255u); }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        int i = int(aFace);
-        ivec2 at = ivec2((i & 1023) * 2, i >> 10);
-        uvec4 face = texelFetch(tFaces, at, 0);
-        uvec4 detail = texelFetch(tFaces, at + ivec2(1, 0), 0);
-        vP = aUv; vW = uintBitsToFloat(face.xyz); vS = bytes(face.w);
+        int i = int(aFace >> 2u), corner = int(aFace & 3u);
+        if (corner == 3) {
+          uvec4 extra = faceTexel(i);
+          i = int(extra.x);
+          vP = uintBitsToFloat(extra.yz);
+        }
+        uvec4 face = faceTexel(i), detail = faceTexel(i + 1);
+        vW = uintBitsToFloat(face.xyz); vS = bytes(face.w);
+        if (corner < 3) vP = corner == 2 ? position.xz : vec2(corner == 0 ? 0. : vW.x, position.y);
         vId = vec2(detail.x & 65535u, detail.x >> 16);
         vC = uintBitsToFloat(detail.yzw);
         vWp = position; vWn = normal;`);

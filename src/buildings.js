@@ -20,24 +20,44 @@ const TILE = 256;
 // corner. Store one pair of integer texels per run and point the vertices at it.
 class Faces {
   constructor() {
-    this.count = 0;
+    this.texels = 0;
+    this.last = -1;
     this.bits = new Uint32Array(1 << 20);
     this.floats = new Float32Array(this.bits.buffer);
     this.uniform = { value: null };
+  }
+  reserve(n) {
+    const start = this.texels;
+    this.texels += n;
+    if (this.texels * 4 > this.bits.length) {
+      const next = new Uint32Array(this.bits.length * 2);
+      next.set(this.bits);
+      this.bits = next;
+      this.floats = new Float32Array(next.buffer);
+    }
+    return start;
+  }
+  // The low two bits select the UVs for this corner. Most walls span their
+  // full width and flat roofs use world coordinates. Keep other UVs verbatim.
+  corner(b, x, y, z, u, v) {
+    const face = this.add(b);
+    if (v === y && u === 0) return face * 4;
+    if (v === y && u === b.W) return face * 4 + 1;
+    if (u === x && v === z) return face * 4 + 2;
+    const i = this.reserve(1) * 4;
+    this.bits[i] = face;
+    this.floats[i + 1] = u;
+    this.floats[i + 2] = v;
+    return i + 3;
   }
   add(b) {
     const material = (b.mat & 255) | (b.use & 255) << 8 | (b.lm & 255) << 16 | b.gf << 24;
     const sign = (b.sign & 65535) | b.seed << 16;
     const colour = (b.r & 255) | (b.g & 255) << 8 | (b.b & 255) << 16;
-    const i = this.count * 8;
-    if (i && this.w === b.W && this.h === b.H && this.y === b.y0 &&
-        this.material === material && this.sign === sign && this.colour === colour) return this.count - 1;
-    if (i === this.bits.length) {
-      const next = new Uint32Array(i * 2);
-      next.set(this.bits);
-      this.bits = next;
-      this.floats = new Float32Array(next.buffer);
-    }
+    if (this.last >= 0 && this.w === b.W && this.h === b.H && this.y === b.y0 &&
+        this.material === material && this.sign === sign && this.colour === colour) return this.last;
+    this.last = this.reserve(2);
+    const i = this.last * 4;
     this.floats[i] = this.w = b.W;
     this.floats[i + 1] = this.h = b.H;
     this.floats[i + 2] = this.y = b.y0;
@@ -49,10 +69,10 @@ class Faces {
     this.floats[i + 5] = (b.r & 255) / 255;
     this.floats[i + 6] = (b.g & 255) / 255;
     this.floats[i + 7] = (b.b & 255) / 255;
-    return this.count++;
+    return this.last;
   }
   finish() {
-    const height = Math.max(1, Math.ceil(this.count / 1024));
+    const height = Math.max(1, Math.ceil(this.texels / 2048));
     const data = this.bits.subarray(0, height * 8192);
     const texture = new THREE.DataTexture(data, 2048, height, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
     texture.needsUpdate = true;
@@ -74,11 +94,11 @@ class Buf {
     this.ix[this.count++] = b;
     this.ix[this.count++] = c;
   }
-  alloc() { const o = this.p && this, c = this.cap, mk = (T, k, a) => { const b = new T(c * k); if (a) b.set(a); return b; }; this.p = mk(Float32Array, 3, o?.p); this.nr = mk(Int8Array, 4, o?.nr); this.uv = mk(Float32Array, 2, o?.uv); this.face = mk(Float32Array, 1, o?.face); }
+  alloc() { const o = this.p && this, c = this.cap, mk = (T, k, a) => { const b = new T(c * k); if (a) b.set(a); return b; }; this.p = mk(Float32Array, 3, o?.p); this.nr = mk(Int8Array, 4, o?.nr); this.face = mk(Uint32Array, 1, o?.face); }
   v(x, y, z, nx, ny, nz, u, v, B) {
-    if (this.n === this.cap) { this.cap *= 2; this.alloc(); } const i = this.n++, a = i * 3, b = i * 4, d = i * 2;
-    this.p[a] = x; this.p[a + 1] = y; this.p[a + 2] = z; this.nr[b] = nx * 127; this.nr[b + 1] = ny * 127; this.nr[b + 2] = nz * 127; this.uv[d] = u; this.uv[d + 1] = v;
-    this.face[i] = this.faces.add(B);
+    if (this.n === this.cap) { this.cap *= 2; this.alloc(); } const i = this.n++, a = i * 3, b = i * 4;
+    this.p[a] = x; this.p[a + 1] = y; this.p[a + 2] = z; this.nr[b] = nx * 127; this.nr[b + 1] = ny * 127; this.nr[b + 2] = nz * 127;
+    this.face[i] = this.faces.corner(B, x, y, z, u, v);
     return i;
   }
 }
@@ -280,7 +300,7 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ?
     if (s > 0) { o.triangle(id[0], id[1], id[2]); if (p[3]) o.triangle(id[0], id[2], id[3]); } else { o.triangle(id[0], id[2], id[1]); if (p[3]) o.triangle(id[0], id[3], id[2]); }
   }
   const flush = () => { let tris = 0; for (const [key, { o }] of tiles) {
-    const g = new THREE.BufferGeometry(), c = o.n, at = (nm, a, s, norm) => g.setAttribute(nm, new THREE.BufferAttribute(a.slice(0, c * s), s, norm)); at('position', o.p, 3); at('normal', o.nr, 4, true); at('aUv', o.uv, 2); at('aFace', o.face, 1); g.setIndex(new THREE.BufferAttribute(o.ix.subarray(0, o.count), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); tris += o.count / 3;
+    const g = new THREE.BufferGeometry(), c = o.n, at = (nm, a, s, norm) => g.setAttribute(nm, new THREE.BufferAttribute(a.slice(0, c * s), s, norm)); at('position', o.p, 3); at('normal', o.nr, 4, true); at('aFace', o.face, 1); g.setIndex(new THREE.BufferAttribute(o.ix.subarray(0, o.count), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); tris += o.count / 3;
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = key; group.add(mesh); tiles.delete(key); // its long working lists go before the next is copied out
   } tiles.clear(); faces.finish(); scene.userData.roofs = sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; frontTex.value = drop(t); relief.records = records.n; records.a = null; roads = survey.b = survey.r = null; return tris; };
   // The early geometry upload uses a flat material. Send the wall textures
