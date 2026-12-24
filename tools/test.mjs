@@ -69,6 +69,23 @@ const T = {
       return '';
     });
     out.push(['Changing graphics while riding', error]);
+    await ck('Auto refreshes rainy night shadows after a light change and every fourth frame', async () => {
+      const { A, sky, renderer, ui } = LDN;
+      const frame = async () => {
+        await new Promise(requestAnimationFrame);
+        return renderer.shadowMap.autoUpdate;
+      };
+      A.quality('auto');
+      sky.set('night', 1);
+      const first = await frame();
+      let updates = 0;
+      for (let i = 0; i < 8; i++) if (await frame()) updates++;
+      A.quality('high');
+      const manual = await frame() && await frame();
+      A.weather();
+      A.quality(ui.saved.quality);
+      return first && updates === 2 && manual && renderer.getContext().getError() === 0;
+    });
     await p.keyboard.press('Escape'); await w(300);
     await tab('Ride');
     await ck('Pause stops drawing and resize wakes the scene', async () => {

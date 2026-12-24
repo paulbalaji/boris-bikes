@@ -62,7 +62,10 @@ export class Sky {
     this.dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     this.u.dir.value.copy(this.dir);
     // Rain changes the light's strength. Only a new angle changes the shade map.
-    if (!previous?.equals(this.dir)) this.town?.sun(this.dir);
+    if (!previous?.equals(this.dir)) {
+      this.sun.shadow.needsUpdate = true;
+      this.town?.sun(this.dir);
+    }
     const g = c => { const q = new THREE.Color(c), l = q.r * .3 + q.g * .59 + q.b * .11; return q.lerp(new THREE.Color(l, l * 1.01, l * 1.04), wet * .85); };
     this.u.zen.value.copy(g(t.zen)).lerp(g(t.hor), wet * .55).multiplyScalar(lerp(1, .72, wet)); this.u.hor.value.copy(g(t.hor)).multiplyScalar(lerp(1, .74, wet)); this.u.glow.value.set(t.glow); this.u.sunC.value.set(t.sun); this.u.cov.value = t.cloud; this.u.grey.value = wet;
     this.sun.color.set(t.sun); this.sun.intensity = t.si * lerp(1, .03, wet); this.hemi.color.copy(this.u.zen.value).lerp(this.u.hor.value, .5); this.hemi.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(.7), t.night ? 0 : .6); this.hemi.intensity = t.night > .5 ? .3 : .12; this.scene.fog.color.copy(this.u.hor.value).lerp(this.u.zen.value, .12); this.fog = t.fog * lerp(1, 2, wet); this.scene.fog.density = this.fog; this.exposure = t.exp * lerp(1, 1.6, wet * (1 - t.night));
