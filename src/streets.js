@@ -35,7 +35,9 @@ export class Streets {
       this.adj[this.b[e]].push(e);
     }
     const W = pack.lines('walk'), wn = pack.get('walkname'); this.wgrid = new Grid(); this.wsegs = []; for (let i = 0; i < W.n; i++) { const p = W.of(i); for (let k = 0; k < p.length / 2 - 1; k++) { this.wgrid.add(this.wsegs.length, p[k * 2], p[k * 2 + 1], p[k * 2 + 2], p[k * 2 + 3]); this.wsegs.push([wn[i], p[k * 2], p[k * 2 + 1], p[k * 2 + 2], p[k * 2 + 3]]); } }
-    this.solid = new Grid(12); this.sw = new Float64Array(walls.length + 40000); this.ns = 0; this.posts = new Grid(12); const wall = this.wall = (a, b, c, d) => { const n = this.ns++; this.solid.add(n, a, b, c, d); if (n * 4 + 4 > this.sw.length) { const o = this.sw; this.sw = new Float64Array(Math.ceil(o.length * 1.25) >> 2 << 2); this.sw.set(o); } const w = this.sw, q = n * 4; w[q] = a; w[q + 1] = b; w[q + 2] = c; w[q + 3] = d; }; for (let i = 0; i < walls.length; i += 4) wall(walls[i], walls[i + 1], walls[i + 2], walls[i + 3]);
+    // Each post occupies three numbers (x, z, radius). Grid cells hold offsets into this array.
+    this.posts = new Grid(12); this.postData = [];
+    this.solid = new Grid(12); this.sw = new Float64Array(walls.length + 40000); this.ns = 0; const wall = this.wall = (a, b, c, d) => { const n = this.ns++; this.solid.add(n, a, b, c, d); if (n * 4 + 4 > this.sw.length) { const o = this.sw; this.sw = new Float64Array(Math.ceil(o.length * 1.25) >> 2 << 2); this.sw.set(o); } const w = this.sw, q = n * 4; w[q] = a; w[q + 1] = b; w[q + 2] = c; w[q + 3] = d; }; for (let i = 0; i < walls.length; i += 4) wall(walls[i], walls[i + 1], walls[i + 2], walls[i + 3]);
     for (const k of ['bank', 'parapet', 'pondedge']) { const L = gp.lines(k); for (let i = 0; i < L.n; i++) { const p = L.of(i); for (let q = 0; q < p.length / 2 - 1; q++) wall(p[q * 2], p[q * 2 + 1], p[q * 2 + 2], p[q * 2 + 3]); } }
     this.g = ground; this.rasters = new Map(); const s = pack.get('signals'); this.sig = new Map(); for (let i = 0; i < s.length; i += 4) { const e = s[i + 3]; if (!this.sig.has(e)) this.sig.set(e, []); this.sig.get(e).push([s[i], s[i + 1], s[i + 2]]); } for (const [e, L] of this.sig) this.sig.set(e, L.map(([x, z, y]) => ({ s: this.along(e, x, z), g: greenGroup(y) })));
   }
@@ -62,13 +64,28 @@ export class Streets {
     let h = '', hd = 1e9; for (const q of this.hoods) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < hd) { hd = d; h = q[2]; } } return { street: nm ? this.names[nm - 1] : '', cross: cross ? this.names[cross - 1] : '', hood: h };
   }
   touches(e, nm) { for (const v of [this.a[e], this.b[e]]) for (const q of this.adj[v]) if (this.name[q] === nm) return true; return false; }
-  post(x, z, r) { this.posts.add([x, z, r], x - r, z - r, x + r, z + r); }
+  post(x, z, r) {
+    this.posts.add(this.postData.length, x - r, z - r, x + r, z + r);
+    this.postData.push(x, z, r);
+  }
   /** One wall, as [x, z, x, z]. */
   side(i) { const w = this.sw, o = i * 4; return [w[o], w[o + 1], w[o + 2], w[o + 3]]; }
   /** Everything is in place: the lists give back the room they kept for growing. */
   tight() { this.sw = this.sw.slice(0, this.ns * 4 + 4000); for (const g of [this.grid, this.wgrid, this.solid, this.posts]) g.tight(); }
   /** Slim round things (posts, trees, stalls): pushes p out and says where it touched. */
-  bumpPosts(p, r) { for (const q of this.posts.near(p.x, p.z, r)) { const dx = p.x - q[0], dz = p.z - q[1], d = Math.hypot(dx, dz), m = r + q[2]; if (d < m && d > 1e-4) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); return { hit: m - d, nx: dx / d, nz: dz / d }; } } return null; }
+  bumpPosts(p, r) {
+    const data = this.postData;
+    for (const i of this.posts.near(p.x, p.z, r)) {
+      const dx = p.x - data[i], dz = p.z - data[i + 1], m = r + data[i + 2];
+      if (Math.abs(dx) >= m || Math.abs(dz) >= m) continue;
+      const d = Math.hypot(dx, dz);
+      if (d < m && d > 1e-4) {
+        p.x += dx / d * (m - d); p.z += dz / d * (m - d);
+        return { hit: m - d, nx: dx / d, nz: dz / d };
+      }
+    }
+    return null;
+  }
   resolve(p, r) {
     let hit = 0, nx = 0, nz = 0;
     const w = this.sw;
