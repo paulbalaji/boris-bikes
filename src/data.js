@@ -1,13 +1,6 @@
 // Reads the packed world files written by tools/build_map.py
-import { asset } from './net.js';
+import { asset, fromBase64 } from './net.js';
 const TYPES = { float32: Float32Array, uint32: Uint32Array, int32: Int32Array, uint16: Uint16Array, int16: Int16Array, uint8: Uint8Array };
-
-export function fromBase64(s) {
-  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
-  const b = atob(s), a = new Uint8Array(b.length);
-  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
-  return a;
-}
 
 export async function loadPack(url, onBytes) {
   const res = await asset(url);

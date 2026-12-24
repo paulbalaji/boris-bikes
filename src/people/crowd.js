@@ -1,7 +1,7 @@
 // Draws every person in one go: all characters share one set of points, one stack of pictures and one shader. Bones live in a texture, one row a person.
-import { json } from '../net.js';
+import { json, fromBase64 as b64 } from '../net.js';
 import * as THREE from 'three'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { U, hash } from '../data.js'; import { NB } from './pose.js';
-const T = 512, W = NB * 3 + 13, PAL = NB * 3 + 2, b64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+const T = 512, W = NB * 3 + 13, PAL = NB * 3 + 2;
 const pixels = async (s, h) => { const bm = await createImageBitmap(new Blob([b64(s)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(T, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0); bm.close(); return g.getImageData(0, 0, T, h).data; };
 export async function loadBody(id) { // one file -> plain arrays, unpacked away from the drawing thread where it can be
   const j = await json(`./data/people/${id}.json`); await MeshoptDecoder.ready; const v = new Uint8Array(j.n * 24), n = j.idx[0] + j.idx[1] + j.idx[2], i = new Uint8Array(n * 4); MeshoptDecoder.decodeGltfBuffer(v, j.n, 24, b64(j.v), 'ATTRIBUTES'); MeshoptDecoder.decodeGltfBuffer(i, n, 4, b64(j.i), 'TRIANGLES'); const [a, x] = await Promise.all([pixels(j.a, T), pixels(j.x, T * 4)]); return { id, as: j.as, J: j.J, fing: j.fing, eyes: j.eyes, H: j.H, lo: j.lo, span: j.span, n: j.n, idx: j.idx, v, i: new Uint32Array(i.buffer), a, x };

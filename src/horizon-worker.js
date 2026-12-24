@@ -1,9 +1,9 @@
 // Runs beside the game: unpacks the files of tools/horizon.py, paints the ground maps and lays out roofs, trees, lamps and cars. No three.js here.
-import { json } from './net.js';
+import { json, fromBase64 } from './net.js';
 import { rimAt } from './outline.js';
 const TY = { uint8: Uint8Array, uint16: Uint16Array }, hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 async function load(url) {
-  const j = await json(url); let b; if (Uint8Array.fromBase64) b = Uint8Array.fromBase64(j.data); else { const s = atob(j.data); b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); } j.data = null;
+  const j = await json(url), b = fromBase64(j.data); j.data = null;
   const buf = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); j.get = k => { const [t, o, n] = j.sections[k]; return new TY[t](buf, o, n); }; return j;
 }
 function lines(f, k) { // polylines in metres, one flat array and a table of starts

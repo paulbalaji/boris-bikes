@@ -9,6 +9,13 @@ async function request(url) {
   return r;
 }
 
+export function fromBase64(s) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
+  const b = atob(s), a = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a;
+}
+
 export async function asset(url) {
   const pending = early.get(url);
   early.delete(url);

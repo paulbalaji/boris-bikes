@@ -1,6 +1,6 @@
 // The town's greenery, started by props.js: loads the leaf pictures, grows every kind of tree and plant, and puts them where place.js decided.
-import { json } from '../net.js';
-import { hash, fromBase64, loadPack } from '../data.js';
+import { json, fromBase64 } from '../net.js';
+import { hash, loadPack } from '../data.js';
 import { KERB } from '../ground.js';
 import { Grid } from '../streets.js';
 import { CAT } from '../models/index.js';

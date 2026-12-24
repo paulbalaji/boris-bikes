@@ -1,6 +1,6 @@
 // The model workshop's toolbox: shapes, shared materials, and the runtime that draws models one at a time or in crowds.
 // A model file exports `meta` and `build(k, detail)`; see docs/MODELS.md.
-import { json } from './net.js';
+import { json, fromBase64 as b64 } from './net.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as S from './shapes.js';
@@ -226,7 +226,7 @@ export function decal(geo, w, h, draw, o = {}) {
 }
 
 // ---------- scans: real-world models shipped as packed files, loaded when first needed
-export const scans = new Map(); const b64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+export const scans = new Map();
 /** Loads public/data/m/<id>.json made by tools/scan.mjs. Resolves to [{geo, mat, tag}] ready for a model's `extra` list.
  *  o.color(x, y, z, color) repaints each vertex (color holds the scanned one); o.rough, o.metal set the finish. */
 export const LAZY = { on: false }; // while true, scans refuse to load, so the first screen stays small

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { readPack } from '../src/data.js';
 import { pack } from './pack.mjs';
+import { openLists } from '../src/road/open.js';
 
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const dirs = fs.readdirSync('dist').filter(n => n.startsWith('data-'));
@@ -27,3 +28,12 @@ for (const key of ['trees', 'plants']) {
   assert.ok(bytes(built.get(key)).equals(Buffer.from(green[key], 'base64')), key);
 }
 console.log('greenery rows match');
+
+// Two benches in one group can share a square. For later groups the last
+// object in layout order wins, even when the benches were added more recently.
+const layout = { bench: [], things: { bin: [{ x: 1.8, z: 0 }] } };
+const things = { bench: [[.1, 0, 0], [.2, 0, 0]], lamp: [[.2, 0, 0], [1.8, 0, 0]], post: [[.3, 0, 0]] };
+openLists({ open: { things } }, layout);
+assert.deepEqual(layout.bench.map(o => o.x), [.1, .2]);
+assert.deepEqual(layout.things.lamp.map(o => o.x), [.2]);
+assert.equal(layout.things.post.length, 0);
