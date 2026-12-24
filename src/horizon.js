@@ -1,7 +1,7 @@
 // London beyond the ride area, out to the hills: ground, 500 000 roofs, trees, lamps and headlights. Laid out by horizon-worker.js from the files of tools/horizon.py.
 // On the street only the tallest towers are drawn. Everything else appears when the camera leaves the ground. See docs/HORIZON.md
 import * as THREE from 'three';
-import { phone, plainColour } from './lean.js';
+import { drop, lean, phone, plainColour, releaseArray, shed } from './lean.js';
 import { U, clamp, lerp } from './data.js';
 import { marks } from './horizon-marks.js';
 import { RIDE, CUTS, rimAt } from './outline.js';
@@ -118,9 +118,34 @@ export class Horizon {
     const f32 = (a, n) => new THREE.Float32BufferAttribute(a, n); this.box = { position: f32(P, 3), normal: f32(N, 3), face: f32(F, 1) };
     const ball = d => { const g = new THREE.IcosahedronGeometry(1, d), m = new Map(), p = [], ix = [], a = g.attributes.position; for (let i = 0; i < a.count; i++) { const k = [a.getX(i), a.getY(i), a.getZ(i)].map(v => v.toFixed(3)).join(); if (!m.has(k)) { m.set(k, p.length / 3); p.push(a.getX(i), a.getY(i), a.getZ(i)); } ix.push(m.get(k)); } return { position: f32(p, 3), index: new THREE.BufferAttribute(new Uint16Array(ix), 1) }; }; this.balls = [ball(1), ball(0), ball(2)]; { const P = [], N = [], bx = (x0, x1, y0, y1, w, t = 0) => { const v = (x, y, z) => [y > y0 ? x - Math.sign(x - (x0 + x1) / 2) * t : x, y, z * (y > y0 && t ? .86 : 1)], q = (n, ...c) => { for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...c[i]); N.push(...n); } }; q([0, 1, 0], v(x0, y1, -w), v(x0, y1, w), v(x1, y1, w), v(x1, y1, -w)); q([0, 0, 1], v(x0, y0, w), v(x1, y0, w), v(x1, y1, w), v(x0, y1, w)); q([0, 0, -1], v(x1, y0, -w), v(x0, y0, -w), v(x0, y1, -w), v(x1, y1, -w)); q([1, 0, 0], v(x1, y0, w), v(x1, y0, -w), v(x1, y1, -w), v(x1, y1, w)); q([-1, 0, 0], v(x0, y0, -w), v(x0, y0, w), v(x0, y1, w), v(x0, y1, -w)); }; bx(-2.2, 2.2, .2, .82, .9); bx(-1.7, 1.05, .82, 1.45, .82, .45); this.auto = { position: f32(P, 3), normal: f32(N, 3) }; }
   }
-  geo(base, inst, r) { const g = new THREE.InstancedBufferGeometry(); for (const k in base) k === 'index' ? g.setIndex(base[k]) : g.setAttribute(k, base[k]); for (const k in inst) g.setAttribute(k, new THREE.InstancedBufferAttribute(inst[k], 4)); if (!base.normal) g.setAttribute('normal', base.position); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 60, 0), r); return g; }
+  geo(base, inst, r, keep = false) {
+    const g = new THREE.InstancedBufferGeometry();
+    for (const k in base) k === 'index' ? g.setIndex(base[k]) : g.setAttribute(k, base[k]);
+    for (const k in inst) {
+      const a = new THREE.InstancedBufferAttribute(inst[k], 4);
+      if (lean && !keep) a.onUpload(releaseArray);
+      g.setAttribute(k, a);
+    }
+    if (!base.normal) g.setAttribute('normal', base.position);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 60, 0), r);
+    return g;
+  }
   add(g, m, x = 0, z = 0, to = this.air) { const o = new THREE.Mesh(g, m); o.position.set(x, 0, z); o.matrixAutoUpdate = false; o.updateMatrix(); o.updateMatrixWorld(true); to.add(o); return o; }
-  points(a, n, m, x = 0, z = 0, r = 0) { const g = new THREE.BufferGeometry(); g.setAttribute('iA', new THREE.BufferAttribute(a, n)); g.setAttribute('position', new THREE.BufferAttribute(a, n)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), r || 1e6); const o = new THREE.Points(g, m); o.position.set(x, 0, z); o.matrixAutoUpdate = false; o.updateMatrix(); o.frustumCulled = !!r; o.renderOrder = 6; this.air.add(o); return o; }
+  points(a, n, m, x = 0, z = 0, r = 0) {
+    const g = new THREE.BufferGeometry(), positions = new THREE.BufferAttribute(a, n);
+    if (lean) positions.onUpload(releaseArray);
+    g.setAttribute('iA', positions);
+    g.setAttribute('position', positions);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), r || 1e6);
+    const o = new THREE.Points(g, m);
+    o.position.set(x, 0, z);
+    o.matrixAutoUpdate = false;
+    o.updateMatrix();
+    o.frustumCulled = !!r;
+    o.renderOrder = 6;
+    this.air.add(o);
+    return o;
+  }
   water(ground) { // the river sheet lies just under the one of the ride area and shares its look
     const sheet = (b, y, m, order = 0) => { const g = new THREE.PlaneGeometry(b[2] - b[0], b[3] - b[1]).rotateX(-Math.PI / 2); g.translate((b[0] + b[2]) / 2, y, (b[1] + b[3]) / 2); const o = this.add(g, m); o.renderOrder = order; o.receiveShadow = false; return o; };
     this.river = sheet(FINE, RIVER, ground?.water || this.mWall, 0); this.glow = sheet(RIDE, .3, this.mGlow, 5); this.streaks = sheet(FINE, -5.12, this.mRiver, 5);
@@ -134,7 +159,19 @@ export class Horizon {
   // ---- arrival of the parts, a few milliseconds at a time
   start() {
     this.started = true; const base = new URL(this.base, location.href).href; let own = false, heard = false;
-    const get = m => { heard = true; if (m.kind === 'done') for (const r of this.scene.userData.roofs || []) this.queue.push({ kind: 'bits', ...r }); if (m.kind === 'error') { console.warn('horizon: ' + m.message); this.ok(false); } else this.queue.push(m); };
+    const get = m => {
+      heard = true;
+      if (m.kind === 'error') {
+        console.warn('horizon: ' + m.message);
+        this.ok(false);
+        return;
+      }
+      if (m.kind === 'done') {
+        for (const r of this.scene.userData.roofs || []) this.queue.push({ kind: 'bits', ...r });
+        if (lean) this.scene.userData.roofs = null;
+      }
+      this.queue.push(m);
+    };
     const alone = () => { if (own || heard) return; own = true; this.worker?.terminate(); this.worker = null; import('./horizon-worker.js').then(m => m.here(base, get)).catch(e => { console.warn('horizon: ' + e.message); this.ok(false); }); }; // no workers here: the page does it itself
     try { const w = this.worker = new Worker(new URL('./horizon-worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { if (!own) get(e.data); }; w.onerror = e => { e.preventDefault?.(); if (heard) this.ok(false); else alone(); }; w.postMessage({ base }); } catch { alone(); }
   }
@@ -144,14 +181,15 @@ export class Horizon {
   }
   tile(o, q, n, kind) { o.receiveShadow = true; o.userData = { n, cull: true, x: q.x, z: q.z, r: q.size * .71, far: !!q.far, kind }; o.frustumCulled = false; o.geometry.instanceCount = 0; this.tiles.push(o); this.fresh.push(o); return o; }
   place(q) {
-    if (q.kind === 'land') { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.n, 4, true)); g.setIndex(new THREE.BufferAttribute(q.i, 1)); this.land = this.add(g, this.mGround); this.land.frustumCulled = false; this.land.receiveShadow = true; }
+    if (q.kind === 'land') { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.n, 4, true)); g.setIndex(new THREE.BufferAttribute(q.i, 1)); this.land = this.add(lean ? shed(g) : g, this.mGround); this.land.frustumCulled = false; this.land.receiveShadow = true; }
     else if (q.kind === 'tall') { const g = this.geo(this.box, { iA: q.a, iB: q.b }, 1e6); this.tall = this.add(g, this.mRoof, 0, 0, this.group); this.tall.frustumCulled = false; this.tall.receiveShadow = true; this.tall.userData = { all: q.a.length / 4, high: q.high }; }
     else if (q.kind === 'roofs') this.tile(this.add(this.geo(this.box, { iA: q.a, iB: q.b }, q.size * .75 + 60), this.mRoof, q.x, q.z), q, q.a.length / 4, 'roof');
     else if (q.kind === 'bits') this.tile(this.add(this.geo(this.box, { iA: q.a, iB: q.b }, q.size * .75 + 60), this.mRoof, q.x, q.z), q, q.a.length / 4, 'bits');
-    else if (q.kind === 'trees') { const o = this.tile(this.add(this.geo(this.balls[q.far ? 1 : 0], { iA: q.a }, q.size * .75 + 60), this.mTree, q.x, q.z), q, q.a.length / 4, 'tree'); const ia = o.geometry.attributes.iA, as = b => { const g = this.geo(b, {}, q.size * .75 + 60); g.setAttribute('iA', ia); return g; }; o.userData.lod = q.far ? [as(this.balls[0]), o.geometry, as(this.balls[0])] : [o.geometry, as(this.balls[1]), as(this.balls[2])]; }
-    else if (q.kind === 'walls') { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.n, 3)); const o = this.walls = this.add(g, this.mWall); o.receiveShadow = true; o.frustumCulled = false; }
+    // The street view builds detailed trees from nearby tile positions on demand.
+    else if (q.kind === 'trees') { const o = this.tile(this.add(this.geo(this.balls[q.far ? 1 : 0], { iA: q.a }, q.size * .75 + 60, !q.far), this.mTree, q.x, q.z), q, q.a.length / 4, 'tree'); const ia = o.geometry.attributes.iA, as = b => { const g = this.geo(b, {}, q.size * .75 + 60); g.setAttribute('iA', ia); return g; }; o.userData.lod = q.far ? [as(this.balls[0]), o.geometry, as(this.balls[0])] : [o.geometry, as(this.balls[1]), as(this.balls[2])]; }
+    else if (q.kind === 'walls') { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.n, 3)); const o = this.walls = this.add(lean ? shed(g) : g, this.mWall); o.receiveShadow = true; o.frustumCulled = false; }
     else if (q.kind === 'lamps') { for (let i = 0; i < q.p.length; i += 4) { q.p[i] -= q.x; q.p[i + 2] -= q.z; } this.points(q.p, 4, this.mLamp, q.x, q.z, q.size * .8).userData.lamp = true; }
-    else if (q.kind === 'cars') { const t = new THREE.DataTexture(q.way, q.w, q.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.r?.initTexture(t); this.uWay.value.dispose(); this.uWay.value = t; this.cars = this.points(q.c, 4, this.mCar); }
+    else if (q.kind === 'cars') { const t = new THREE.DataTexture(q.way, q.w, q.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; if (lean) drop(t); this.r?.initTexture(t); this.uWay.value.dispose(); this.uWay.value = t; this.cars = this.points(q.c, 4, this.mCar); }
     else if (q.kind === 'traffic') { const o = this.tile(this.add(this.geo(this.auto, { iA: q.a }, q.r + 80), this.mAuto, 0, 0), { x: q.x, z: q.z, size: q.r / .71 }, q.a.length / 4, 'auto'); o.geometry.boundingSphere.center.set(q.x, 0, q.z); }
     else if (q.kind === 'beacons') { const own = this.marks.beacons, p = new Float32Array(q.p.length + own.length); p.set(q.p); p.set(own, q.p.length); this.beacons = this.points(p, 3, this.mBeacon); }
     else if (q.kind === 'done') { for (const o of this.stand) this.air.remove(o); this.worker?.terminate(); this.done = true; this.shotKey = null; this.ok(true); }

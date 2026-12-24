@@ -20,11 +20,11 @@ export function sunMap(n) { const rt = plainColour(new THREE.WebGLRenderTarget(n
   const span = (a, b) => { const v = a.array, n = a.count * 3; let x0 = Infinity, y0 = x0, z0 = x0, x1 = -x0, y1 = x1, z1 = x1; for (let i = 0; i < n; i += 3) { const x = v[i], y = v[i + 1], z = v[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; } b.min.set(x0, y0, z0); b.max.set(x1, y1, z1); return b; }, B = new THREE.Box3();
   P.computeBoundingBox = function () { const a = plain(this); if (!a) return box.call(this); span(a, this.boundingBox ??= new THREE.Box3()); };
   P.computeBoundingSphere = function () { const a = plain(this); if (!a) return ball.call(this); const s = this.boundingSphere ??= new THREE.Sphere(), c = span(a, B).getCenter(s.center), v = a.array, n = a.count * 3; let m = 0; for (let i = 0; i < n; i += 3) { const x = c.x - v[i], y = c.y - v[i + 1], z = c.z - v[i + 2], d = x * x + y * y + z * z; if (d > m) m = d; } s.radius = Math.sqrt(m); }; }
-const gone = function () { this.array = null; };
+export function releaseArray() { this.array = null; }
 /** Lets go of a shape's numbers as soon as they are drawn for the first time. Not for shapes that change later, or that anything still measures. */
 export function shed(g) {
   if (!g || g.userData.shed || Object.values(g.attributes).some(a => a.usage === THREE.DynamicDrawUsage)) return g; g.userData.shed = true; if (Object.values(g.attributes).some(a => !a.array) || (g.index && !g.index.array)) return g; if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox();
-  for (const a of [...Object.values(g.attributes), g.index]) if (a && a.isBufferAttribute && !a.isInstancedBufferAttribute && !a.isInterleavedBufferAttribute && a.usage === THREE.StaticDrawUsage) a.onUpload(gone); return g;
+  for (const a of [...Object.values(g.attributes), g.index]) if (a && a.isBufferAttribute && !a.isInstancedBufferAttribute && !a.isInterleavedBufferAttribute && a.usage === THREE.StaticDrawUsage) a.onUpload(releaseArray); return g;
 }
 /** The same for a picture made of plain numbers. It may be given new numbers later; those are let go too. */
 export function drop(t) { t.onUpdate = () => { if (t.image?.data) t.image.data = null; if (t.mipmaps?.length) t.mipmaps = []; }; return t; }
@@ -35,7 +35,7 @@ export function shedAll(root) {
     shed(o.geometry);
     // Indexed BatchedMesh still reads array.BYTES_PER_ELEMENT for each draw offset.
     const index = o.geometry.index;
-    if (o.isBatchedMesh && index?.onUploadCallback === gone) index.onUpload(function () { this.array = new this.array.constructor(0); });
+    if (o.isBatchedMesh && index?.onUploadCallback === releaseArray) index.onUpload(function () { this.array = new this.array.constructor(0); });
   });
 }
 let flat;
