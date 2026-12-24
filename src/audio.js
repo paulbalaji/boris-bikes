@@ -16,6 +16,11 @@ export class Sound {
   ping(...a) { this.m?.ping(...a); }
   one(name, gain, o = {}) { this.m?.shot(name, { gain, bus: this.m.bike, ...o }); }
   bell() { this.one('bell', .34, { send: .35 }); }
+  /** What a fox has instead of a bell. */
+  scream() { this.one('vixen' + (this.cry = ((this.cry ?? -1) + 1) % 3), .62, { rate: .97 + Math.random() * .06, send: .6 }); }
+  munch() { this.one('munch', .4, { send: .05 }); }
+  /** One paw put down; k tells the paws apart. */
+  paw(k, v) { this.one('step' + (k % 6), clamp(.02 + v * .006, .02, .08), { rate: 1.7 + (k % 4) * .08, send: .08 }); }
   thud(v = .3) { this.m?.shot('knock', { gain: v * .9, bus: this.m.ui, send: 0 }); }
   /** The bike has news: a bump, a landing, a kerb, a gear. */
   event(e, v = 1) { if (e === 'bump') this.one('crash', clamp(v / 12, .15, .5)); if (e === 'land') { this.one('knock', .34); this.one('gear', .1, { rate: .8 }); } if (e === 'kerb') this.one('knock', clamp(.08 + v * .022, .1, .3), { rate: .9 + (v % 1) * .25 }); if (e === 'gear') this.one('gear', .075, { rate: .92 + (v % 3) * .06, send: .05 }); if (e === 'hop') this.one('gear', .06, { rate: .7 }); }

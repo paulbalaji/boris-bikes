@@ -129,14 +129,19 @@ export function build(k, detail) {
 
 const TAU = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t, ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const frac = v => v - Math.floor(v), rnd = i => frac(Math.sin(i * 127.1 + 3.7) * 43758.5453);
-/** s.speed in metres a second. Under 0.05 it stands and looks about; 1 to 3 is a trot. Paws stay put on the ground up to about 3 m/s. */
+/** Strides a second. g: 0 trot, 1 gallop. */
+export const strides = (v, g = 0) => mix(2.7 * Math.max(1, Math.min(1.8, v / 1.9)), 3.7, g);
+/** Where in the stride each paw comes down at a gallop: the front pair almost together, then the hind pair. */
+const BOUND = { fl: 0, fr: .13, hl: .52, hr: .64 };
+/** s.speed in metres a second. Under 0.05 it stands and looks about; 1 to 3 is a trot. Paws stay put on the ground up to about 3 m/s.
+ *  s.gallop, 0 to 1: a bounding run. s.stride: strides taken so far, for a fox whose speed keeps changing; without it they are counted from t. */
 function animate(J, t, s) {
-  const v = Math.max(0, s.speed ?? 0), m = ease(v / .6), hz = 2.7 * Math.max(1, Math.min(1.8, v / 1.9)), duty = .42, reach = Math.min(.15, v * duty / hz / 2), ph = frac(t * hz);
-  const bob = m * (.006 * Math.cos(ph * 2 * TAU - 2.6 * duty * Math.PI) - .006) + (1 - m) * .0015 * Math.sin(t * 2.6);
-  J.body.position.set(0, bob, 0);
+  const v = Math.max(0, s.speed ?? 0), m = ease(v / .6), g = s.gallop ?? 0, hz = strides(v, g), duty = mix(.42, .3, g), reach = Math.min(mix(.15, .19, g), v * duty / hz / 2), ph = frac(s.stride ?? t * hz);
+  const bob = m * (.006 * Math.cos(ph * 2 * TAU - 2.6 * duty * Math.PI) - .006) * (1 - g) + (1 - m) * .0015 * Math.sin(t * 2.6) + g * .026 * Math.sin(ph * TAU - .9);
+  J.body.position.set(0, bob, 0); J.body.rotation.x = g * .085 * Math.sin(ph * TAU + .5);
   for (const [name, L, side, off, idle] of LEGS) {
-    const p = frac(ph + off), front = L === FRONT; let fz, fy = L.F[0];
-    if (p < duty) fz = mix(-reach, reach, p / duty); else { const q = (p - duty) / (1 - duty); fz = mix(reach, -reach, ease(q)); fy += m * (front ? .052 : .044) * Math.sin(Math.PI * q ** .8); }
+    const p = frac(ph + mix(off, BOUND[name], g)), front = L === FRONT; let fz, fy = L.F[0];
+    if (p < duty) fz = mix(-reach, reach, p / duty); else { const q = (p - duty) / (1 - duty); fz = mix(reach, -reach, ease(q)); fy += m * ((front ? .052 : .044) + g * .03) * Math.sin(Math.PI * q ** .8); }
     const Fz = L.F[1] + fz + (1 - m) * idle, Fy = fy - bob, max = (L.a + L.b) * .9985; let Py = L.P[0], Pz = L.P[1], dy = Fy - Py, dz = Fz - Pz, d = Math.hypot(dy, dz);
     if (d > max) { const u = (d - max) / d; Py += dy * u; Pz += dz * u; dy = Fy - Py; dz = Fz - Pz; d = max; }     // the shoulder gives a little at full stretch
     const o = J[name], lo = J[name + '2']; o.position.set(side * L.x, Py, Pz); const th = ang(dy, dz), yaw = -side * .075 * m;                       // paws close to one line
@@ -148,5 +153,5 @@ function animate(J, t, s) {
   J.head.rotation.set(look[1] + m * (-.04 + .025 * Math.sin(ph * 2 * TAU + .6)), look[0] + m * .10 * Math.sin(t * .7), look[2]);
   const sway = Math.sin(ph * TAU), slow = Math.sin(t * 1.1);
   J.tail.rotation.set(mix(.62, .06, m) + m * .035 * Math.sin(ph * 2 * TAU + 1.5), mix(.10 * slow, .05 * sway, m), 0);
-  if (J.tail2) J.tail2.rotation.set(mix(-.20, -.02, m) + m * .06 * Math.sin(ph * 2 * TAU + .4), mix(.16 * Math.sin(t * 1.1 - .7), .09 * Math.sin(ph * TAU - .9), m), 0);
+  if (J.tail2) J.tail2.rotation.set(mix(-.20, -.02, m) + m * .06 * Math.sin(ph * 2 * TAU + .4) + g * .1 * Math.sin(ph * TAU - .6), mix(.16 * Math.sin(t * 1.1 - .7), .09 * Math.sin(ph * TAU - .9), m), 0);
 }

@@ -36,7 +36,7 @@ export class Ears {
   update(dt, B, on, mode = 'ride') {
     const m = this.m, w = this.w, n = this.now, cam = w.camera; this.t += dt; const wet = U.uWet.value, night = U.uNight.value, clock = U.uTime.value, up = mode === 'aloft' ? 1 : 0, still = mode === 'photo'; m.to(m.town.gain, on ? 1 : up ? .55 : still ? .7 : 0, on ? .15 : .1); // the camera stops the town but not its noise
     if (cam) { const q = cam.quaternion, p = cam.position; this.x = p.x; this.z = p.z; const fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y)), l = Math.hypot(fx, fz) || 1; this.fx = fx / l; this.fz = fz / l; } else { this.x = B.pos.x; this.z = B.pos.z; this.fx = Math.sin(B.yaw); this.fz = -Math.cos(B.yaw); } this.rx = -this.fz; this.rz = this.fx;
-    this.ride(dt, on ? B : null, wet, on); if (!on && !up && !still) return;
+    this.ride(dt, on && !B.afoot ? B : null, wet, on); /* paws have no tyres, hub or chain */ if (!on && !up && !still) return;
     this.scan -= dt; if (this.scan <= 0) { this.scan = .2; this.look(clock, wet, night, up); }
     this.weather(dt, wet, night, up, B); this.voices(dt, B, up); if (!up) this.events(dt, B, clock, wet, night); this.bells(clock);
   }
