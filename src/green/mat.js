@@ -1,6 +1,7 @@
 // The one material that draws everything green: leaves, flowers, bark, pots and soil, so a whole tree or a whole shrub is a single draw call.
 // Vertices carry: uv (place on the leaf sheet), aC (middle of the leaf card, or bark u, v), aT (tint, and how much sky it sees), aG (kind, rank, sway, flutter).
 // kind 0 is a leaf card, 1 to 6 a bark, 7 plain painted stuff (pots, soil, iron), 8 the solid heart of a clipped hedge, painted with leaves so that no gap shows a bare box. Leaf cards are ranked: far away the lower ranks stay and grow, so a crown thins without a jump.
+import { picture } from '../net.js';
 import * as THREE from 'three';
 import { drop } from '../lean.js';
 import { U } from '../data.js';
@@ -12,7 +13,7 @@ export const G = { uEye: { value: new THREE.Vector4(0, 0, 0, 0) }, tLeaf: { valu
 
 // ---------- pictures. A plain colour stands in until they have loaded
 const blank = (rgba, w = 1) => { const t = new THREE.DataTexture(new Uint8Array(w * w * 4).map((_, i) => rgba[i % 4]), w, w); t.needsUpdate = true; return t; };
-async function pixels(name) { const r = await fetch(`./data/${name}.webp`); if (!r.ok) throw new Error(`${name}: ${r.status}`); return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+const pixels = name => picture(`./data/${name}.webp`);
 const read = b => { const c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); return g.getImageData(0, 0, b.width, b.height).data; };
 /** The leaf sheet with its smaller copies made by hand. The graphics card would average them into flat green paper: here every copy keeps the light and dark of the leaves, and as much sky between them as the full picture. */
 export function leafSheet(im) {

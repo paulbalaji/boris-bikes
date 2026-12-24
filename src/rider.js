@@ -1,4 +1,5 @@
 // Rosie as she sees herself: her bare hands on the grips, the black cuffs of her jumper and the sleeves of her mustard jacket (colours from HERO in hero.js). Shapes and pictures are made beforehand: the hand by tools/hero/grip.mjs and grip-bake.mjs, the sleeve by letting cloth fall on an arm, tools/hero/sleeve-bake.mjs. They are made for the right side; the left is its mirror.
+import { json } from './net.js';
 import * as THREE from 'three';
 import { U } from './data.js';
 import { materials, contact } from './kit.js'; import { HERO } from './hero.js';
@@ -8,7 +9,7 @@ const AT = [.3335, 1.0968, 0], attr = (a, n, norm = false) => new THREE.BufferAt
 export const hands = () => { const m = new THREE.Mesh(new THREE.BufferGeometry(), materials().flesh); m.castShadow = m.receiveShadow = true; m.visible = true; return m; };
 /** Two sleeves in the frame of the bike. The mesh has `turn`, the matrix of the bars, and `fold` (left, right: -1 arm stretched .. 1 drawn in), to be set every frame. */
 export function sleeves() { const q = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()); q.turn = new THREE.Matrix4(); q.fold = new THREE.Vector2(); q.castShadow = false; q.receiveShadow = true; q.frustumCulled = false; return q; }
-const get = async n => { const r = await fetch(`./data/hero-${n}.json`); if (!r.ok) throw new Error('hero-' + n + ' ' + r.status); return r.json(); };
+const get = n => json(`./data/hero-${n}.json`);
 /** Fills both meshes. */
 export async function load(H, S) {
   const [g, gc, gn, s, sc, sn] = await Promise.all([get('grip'), image('./data/hero-grip.webp'), relief('./data/hero-grip-n.webp'), get('sleeve'), image('./data/hero-sleeve.webp'), relief('./data/hero-sleeve-n.webp')]); H.geometry = handGeo(g); H.material = handSkin(texture(gc, true), gn); const t = texture(sc, true), y = sn; t.wrapS = y.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; S.geometry = sleeveGeo(s); S.material = wool(t, y, S);

@@ -1,5 +1,6 @@
 // The model workshop's toolbox: shapes, shared materials, and the runtime that draws models one at a time or in crowds.
 // A model file exports `meta` and `build(k, detail)`; see docs/MODELS.md.
+import { json } from './net.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as S from './shapes.js';
@@ -232,7 +233,7 @@ export const LAZY = { on: false }; // while true, scans refuse to load, so the f
 export async function scan(id, o = {}) { if (LAZY.on && !/_far$/.test(id)) throw new Error('later'); const L = await load(id); if (!o.color && o.rough === undefined && o.metal === undefined) return L; return L.map(p => { const q = { ...p, mat: p.mat.clone() }; if (o.rough !== undefined) q.mat.roughness = o.rough; if (o.metal !== undefined) q.mat.metalness = o.metal; if (o.color) { q.geo = p.geo.clone(); const n = p.geo.attributes.position.count, c = new Float32Array(n * 3), k = new THREE.Color(), s = p.geo.attributes.color; for (let i = 0; i < n; i++) { s ? k.fromBufferAttribute(s, i) : k.set(0xffffff); const P = p.geo.attributes.position; o.color(P.getX(i), P.getY(i), P.getZ(i), k, p.tag); k.toArray(c, i * 3); } q.geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); q.mat.vertexColors = true; } return q; }); }
 function load(id) {
   if (!scans.has(id)) scans.set(id, (async () => {
-    const r = await fetch(`./data/m/${id}.json`); if (!r.ok) throw new Error(`scan ${id}: ${r.status}`); const f = await r.json(), out = [];
+    const f = await json(`./data/m/${id}.json`), out = [];
     for (const p of f.parts) {
       const g = new THREE.BufferGeometry(), q = new Uint16Array(b64(p.pos).buffer), n = q.length / 3, P = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) P[i] = p.min[i % 3] + q[i] / 65535 * (p.max[i % 3] - p.min[i % 3]); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b64(p.nrm).buffer), 3, true)); if (p.uv) { const u = new Uint16Array(b64(p.uv).buffer), W = new Float32Array(u.length); for (let i = 0; i < u.length; i++) W[i] = p.uvMin[i % 2] + u[i] / 65535 * (p.uvMax[i % 2] - p.uvMin[i % 2]); g.setAttribute('uv', new THREE.BufferAttribute(W, 2)); } if (p.col) g.setAttribute('color', new THREE.BufferAttribute(b64(p.col), 3, true));
       const ib = b64(p.ix).buffer; g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(ib) : new Uint16Array(ib), 1)); const m = new THREE.MeshStandardMaterial({ roughness: p.rough ?? .85, metalness: p.metal ?? 0, color: p.color ?? 0xffffff, vertexColors: !!p.col, side: p.double ? THREE.DoubleSide : THREE.FrontSide, alphaTest: p.cut ? .4 : 0 });

@@ -1,26 +1,5 @@
-// The data files the first ride asks for, in order. Written by tools/first.mjs.
+// Files to fetch while building the town. Written by tools/first.mjs.
 export default [
- "ground.json",
- "buildings.json",
- "streets.json",
- "extras.json",
- "layout.json",
- "tx-asphalt.webp",
- "tx-asphalt-h.webp",
- "tx-paving.webp",
- "tx-paving-h.webp",
- "tx-ashlar.webp",
- "tx-ashlar-h.webp",
- "tx-grass.webp",
- "tx-grass-h.webp",
- "tx-gravel.webp",
- "tx-gravel-h.webp",
- "tx-bark.webp",
- "tx-bark-h.webp",
- "open.json",
- "wall-brick.webp",
- "wall-stone.webp",
- "wall-wear.webp",
  "m/allies_bench_far.json",
  "m/barts_gatehouse_far.json",
  "m/blackfriar_pub_far.json",
@@ -109,8 +88,5 @@ export default [
  "hero-far.json",
  "hero-play.webp",
  "hero-play-n.webp",
- "hero-hair.webp",
- "sky-morning.webp",
- "shops.webp",
- "riders.webp"
+ "hero-hair.webp"
 ];

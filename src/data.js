@@ -1,10 +1,9 @@
 // Reads the packed world files written by tools/build_map.py
-import { unshuffle } from './net.js';
+import { asset } from './net.js';
 const TYPES = { float32: Float32Array, uint32: Uint32Array, int32: Int32Array, uint16: Uint16Array, int16: Int16Array, uint8: Uint8Array };
 
 export async function loadPack(url, onBytes) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const res = await asset(url);
   const chunks = [];
   const rd = res.body.getReader();
   for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); onBytes?.(value.length); }
@@ -12,14 +11,35 @@ export async function loadPack(url, onBytes) {
   const parts = chunks[0]?.[0] === 76 ? chunks : JSON.parse(await new Blob(chunks).text()).map(s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; });
   const buf = new Uint8Array(parts.reduce((t, p) => t + p.length, 0)); let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
-  const kind = String.fromCharCode(...buf.subarray(0, 4)); if (kind !== 'LDN1' && kind !== 'LDN2') throw new Error(`${url}: not a world file`);
-  const hl = new DataView(buf.buffer).getUint32(4, true);
+  return readPack(buf, url);
+}
+
+export function readPack(buf, url) {
+  const kind = String.fromCharCode(...buf.subarray(0, 4)); if (kind !== 'LDN1' && kind !== 'LDN3') throw new Error(`${url}: not a world file`);
+  const hl = new DataView(buf.buffer, buf.byteOffset).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + hl)));
-  if (kind === 'LDN2') unshuffle(buf, head, 8 + hl);
-  const get = k => { const [t, off, len] = head.sections[k]; return new TYPES[t](buf.buffer, 8 + hl + off, len); };
+  if (kind === 'LDN3') unshuffle(buf, head, 8 + hl);
+  const get = k => { const [t, off, len] = head.sections[k]; return new TYPES[t](buf.buffer, buf.byteOffset + 8 + hl + off, len); };
   // polylines are stored as an offsets table plus one flat xz array
   const lines = k => { const at = get(k + '.at'), xy = get(k + '.xy'); return { n: at.length - 1, at, xy, of: i => xy.subarray(at[i] * 2, at[i + 1] * 2) }; };
   return { head, get, lines };
+}
+
+// Undo the byte planes and zigzag deltas from tools/zip.mjs, including float bit patterns.
+export const bits = { ...TYPES, int16: Uint16Array, int32: Uint32Array, float32: Uint32Array };
+function unshuffle(buf, head, base) {
+  for (const [type, off, len, step] of Object.values(head.sections)) {
+    if (!step) continue;
+    const at = base + off, Type = bits[type], width = Type.BYTES_PER_ELEMENT;
+    const values = new Type(buf.buffer, buf.byteOffset + at, len);
+    const bytes = new Uint8Array(buf.subarray(at, at + len * width));
+    for (let i = 0; i < len; i++) {
+      let zig = bytes[i];
+      for (let j = 1; j < width; j++) zig |= bytes[j * len + i] << (8 * j);
+      const delta = (zig >>> 1) ^ -(zig & 1);
+      values[i] = delta + (i < step ? 0 : values[i - step]);
+    }
+  }
 }
 
 export const hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -29,6 +49,7 @@ export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 export const angleTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 const LAT0 = 51.5080, LON0 = -0.1281, KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111260;
+export const unproject = (x, z) => [LAT0 - z / KZ, LON0 + x / KX];
 export const project = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
 
 // uniforms every shader shares

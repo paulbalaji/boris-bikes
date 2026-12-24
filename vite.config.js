@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { zip } from './tools/zip.mjs';
 import { HOLD } from './tools/hold.mjs';
 import { COUNT } from './tools/count.mjs';
-// Hosts tell browsers to keep files, so every name carries a fingerprint of what is inside: an update is seen at once, and what has not changed is not fetched again.
+// The data folder changes as a unit when the source data or packer changes.
 const prints = d => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap(e => e.isDirectory() ? prints(`${d}/${e.name}`) : e.name[0] === '.' ? [] : [`${d}/${e.name} ` + createHash('sha256').update(readFileSync(`${d}/${e.name}`)).digest('hex')]);
 const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data'), readFileSync('tools/zip.mjs', 'utf8')].join('\n')).digest('hex').slice(0, 10);
 /** The game's code travels zipped as well, and the page opens it: a few lines in the page fetch it, ask for the map, and start the game. An import map gives the unzipped copy to the other parts that ask for it. If any of that fails, the plain file is used. */
@@ -13,10 +13,20 @@ const START = (app, data) => `(async () => { ${COUNT}
   ${HOLD}
   const at = self.APP = new URL('./assets/${app}.js', document.baseURI).href;
   if (!self.DecompressionStream) { document.querySelector('.load p').textContent = 'This browser is too old for the ride. Please update it, or try another one.'; return; }
-  try { const r = await fetch('./assets/${app}.z'); if (!r.ok) throw r.status; const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  try {
+    const code = fetch('./assets/${app}.z', { priority: 'high' });
     for (const n of ['ground', 'buildings', 'streets', 'layout']) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: './${data}/' + n + '.z' }));
+    const r = await code;
+    if (!r.ok) throw r.status;
+    const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     document.head.append(Object.assign(document.createElement('script'), { type: 'importmap', textContent: JSON.stringify({ imports: { [at]: URL.createObjectURL(new Blob([b], { type: 'text/javascript' })) } }) })); } catch (e) { console.warn('zipped start failed', e); }
-  await import(at); })();`;
+  await import(at);
+})().catch(e => {
+  console.error(e);
+  const box = document.querySelector('.load');
+  box.className = 'err';
+  box.querySelector('p').textContent = 'London could not load. Check your connection, then reload the page.';
+});`;
 function start(out, data) {
   const page = `${out}/index.html`, h = readFileSync(page, 'utf8'), tag = /<script type="module" src="\.\/assets\/(app-[\w-]+)\.js"><\/script>\s*/, app = tag.exec(h)[1], js = readFileSync(`${out}/assets/${app}.js`, 'utf8');
   writeFileSync(`${out}/assets/${app}.z`, gzipSync(js.replaceAll('import.meta.url', 'self.APP').replace(/import\(`\.\/([\w-]+\.js)`\)/g, 'import(new URL(`$1`,self.APP).href)'), { level: 9 }));
