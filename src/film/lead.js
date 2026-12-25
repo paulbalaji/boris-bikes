@@ -41,21 +41,28 @@ BONES.forEach(([name], i) => {
 });
 
 export const SEAT = { y: -.22, z: .12, lean: -.12, out: 1.2, pole: -.5, back: .2 }; // how she sits when we look through her eyes
+/** The dark patch under something that stands on the road: the sun's shadow alone leaves tyres hovering. */
+const patch = (() => { let t; return (w, l, k) => { if (!t) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [a, b] of [[0, 1], [.35, .72], [.7, .2], [1, 0]]) r.addColorStop(a, `rgba(0,0,0,${b})`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); t = new THREE.CanvasTexture(c); } const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: 0, transparent: true, opacity: k, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.renderOrder = 3; return m; }; })();
+/** Dark under each tyre, and a little between them. */
+export const contact = () => { const g = new THREE.Group(); for (const [w, l, z, k] of [[.13, .34, .55, .8], [.13, .34, -.56, .8], [.75, 2, 0, .34]]) { const p = patch(w, l, k); p.position.set(0, .008, z); g.add(p); } g.visible = false; return g; };
+/** A value of an act: a number, keys over the shot's time, or a function of it. */
+export const val = (v, t) => typeof v === 'function' ? v(t) : Array.isArray(v) ? track(v)(t) : v || 0;
+
 class Star {
-  async load(scene) { const h = this.h = new Hero(scene); await h.load('film'); this.root = h.root; this.bike = single(await model('boris_bike', 0, false)); scene.add(this.bike); this.at = new THREE.Object3D(); }
+  async load(scene) { const h = this.h = new Hero(scene); await h.load('film'); this.root = h.root; this.bike = single(await model('boris_bike', 0, false)); scene.add(this.bike); this.at = new THREE.Object3D(); this.foot = contact(); scene.add(this.foot); }
   /** Where an action has her and her bike, without touching anything drawn: so the camera and the traffic know it for any moment. */
   where(name, k, o) { const f = o.frame, r = ACTS[name](clamp(k, 0, LENGTH[name]), o), b = r.bike, c = Math.cos(f.yaw), s = Math.sin(f.yaw), out = p => [f.x + c * p.x - s * p.z, f.z + s * p.x + c * p.z], [x, z] = out(b), [hx, hz] = out(r.pose.hip); return { x, z, hx, hz, yaw: f.yaw - (b.yaw || 0), lean: -(b.lean || 0), steer: b.steer || 0, pitch: 0, crank: b.crank || 0, roll: b.roll || 0, v: b.v || 0 }; }
   set(q, t, cam) {
-    const h = this.h, a = q.star; for (const m of this.mine || []) m.visible = false; h.show(true); this.bike.visible = true;
+    const h = this.h, a = q.star; for (const m of this.mine || []) m.visible = false; this.foot.visible = !!q.act?.ground; h.show(true); this.bike.visible = true;
     if (a) { const f = { ...a.o.frame, y: q.y }, c = Math.cos(f.yaw), s = Math.sin(f.yaw), dx = cam.x - f.x, dz = cam.z - f.z; h.put(this.bike, h.play(a.name, a.k, { ...a.o, frame: f, eye: a.o.eye === false ? undefined : [dx * c + dz * s, cam.y - f.y, dz * c - dx * s] })); this.last = null; return; }
-    seat(this.at, q); seat(this.bike, q); this.bike.tick(t, { roll: q.roll, crank: q.crank, steer: q.steer, speed: q.v, brake: 0 }); const b = { root: this.at, v: q.v, crank: q.crank, effort: q.pedal * .8, steer: q.steer / 1.15, lean: q.lean, look: q.act.look || 0, bump: q.bump || 0 }; if (this.last == null || t < this.last) { this.last = t; h.v0 = undefined; h.t = 0; for (let i = 0; i < 60; i++) h.update(1 / 30, b); } else { h.update(t - this.last, b); this.last = t; }
+    seat(this.at, q); seat(this.bike, q); if (q.act.ground) seat(this.foot, { ...q, lean: 0, pitch: 0, bump: 0 }); this.bike.tick(t, { roll: q.roll, crank: q.crank, steer: q.steer, speed: q.v, brake: 0 }); const b = { root: this.at, v: q.v, crank: q.crank, effort: q.pedal * .8, steer: q.steer / 1.15, lean: q.lean, look: val(q.act.look, t), bump: q.bump || 0 }; if (this.last == null || t < this.last) { this.last = t; h.v0 = undefined; h.t = 0; for (let i = 0; i < 60; i++) h.update(1 / 30, b); } else { h.update(t - this.last, b); this.last = t; }
   }
   /** Through her eyes: her own sleeves, hands and knees on the bars. The rest of her stays away from the lens, and she sits a little further back than she does for others, so that her hands come into the picture. */
   see(q, t) {
     const h = this.h; q = { ...q, steer: q.steer * .6 }; h.show(false); if (!this.mine) this.mine = h.L.film.slice(0, 1).map(m => { const g = m.geometry, S = g.attributes.skinIndex, W = g.attributes.skinWeight; if (!g.index || !S) return null; const ok = i => { let a = 0, b = 0; for (let k = 0; k < 4; k++) { const x = W.getComponent(i, k); b += x; if (limbs.has(S.getComponent(i, k))) a += x; } return a > .5 * b; }, I = g.index.array, out = []; for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]); if (!out.length) return null; const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(out); const o = new THREE.SkinnedMesh(n, m.material); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.root.add(o); o.bind(h.skel, new THREE.Matrix4()); return o; }).filter(Boolean);
     for (const m of this.mine) m.visible = true; this.root.visible = true; this.bike.visible = true; seat(this.at, q); seat(this.bike, q); this.bike.tick(t, { roll: q.roll, crank: q.crank, steer: q.steer, speed: q.v, brake: 0 }); this.root.position.copy(this.at.position); this.root.quaternion.copy(this.at.quaternion); const P = ride({ t, v: q.v, crank: q.crank, effort: q.pedal * .6, steer: q.steer, lean: q.lean, bump: 0, bell: ramp(t, ...(q.ring || [1e8, 1e9])) }); const V = SEAT; P.hip.y += V.y; P.hip.z += V.z; P.chest.setFromEuler(new THREE.Euler(V.lean, 0, 0, 'YXZ')); for (const k of ['handL', 'handR']) { const m = k === 'handL' ? -1 : 1; P[k].pole.set(m * V.out, V.pole, V.back); } solve(h.body, P); this.last = null; return true;
   }
-  hide() { for (const m of this.mine || []) m.visible = false; this.h.show(false); this.bike.visible = false; this.last = null; }
+  hide() { for (const m of this.mine || []) m.visible = false; this.h.show(false); this.bike.visible = this.foot.visible = false; this.last = null; }
 }
 
 export async function cast(L) {

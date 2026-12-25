@@ -2,11 +2,11 @@
 /** One London day: the films behind the first screen. fine: there is an AV1 copy too; at: where it starts (metres, as in the game) and which way it faces (degrees from north). */
 export const DAY = [
   { id: 'westminster', fine: 1, hour: '8:10', place: 'Westminster Bridge', at: [480, 782, 270] },
-  { id: 'mall', hour: '13:00', place: 'The Mall', at: [-600, 510, 236] },
-  { id: 'stpauls', hour: '18:40', place: 'St Paul’s', at: [1840, -652, 80] },
-  { id: 'tower', hour: '19:50', place: 'Tower Bridge', at: [3660, 262] },
-  { id: 'albert', hour: '20:30', place: 'Albert Bridge', at: [-2660, 2910] },
-  { id: 'soho', hour: '22:15', place: 'Shaftesbury Avenue', at: [-370, -355] },
+  { id: 'mall', fine: 1, hour: '13:00', place: 'The Mall', at: [-600, 510, 236] },
+  { id: 'stpauls', fine: 1, hour: '18:40', place: 'St Paul’s', at: [1840, -652, 80] },
+  { id: 'tower', fine: 1, hour: '19:50', place: 'Tower Bridge', at: [3660, 262] },
+  { id: 'albert', fine: 1, hour: '20:30', place: 'Albert Bridge', at: [-2660, 2910] },
+  { id: 'soho', fine: 1, hour: '22:15', place: 'Shaftesbury Avenue', at: [-370, -355] },
 ];
 /** Where the ride across the map stops. at: its share of the way is in route.json. */
 export const STOPS = [
