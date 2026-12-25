@@ -20,9 +20,9 @@ export class Voice {
   /** Off, hold a key to talk, or the microphone always open. */
   set(how) { this.saved.voice = how; this.trouble = ''; if (!how) return this.close(); this.open(); return this.listen(); }
   open() { if (this.c) { if (this.c.state === 'suspended') this.c.resume(); return; } this.c = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' }); const l = this.c.createDynamicsCompressor(); l.threshold.value = -12; this.main = this.c.createGain(); this.main.connect(l).connect(this.c.destination); }
-  close() { this.hold = this.talking = false; this.loud = 0; for (const id of [...this.said.keys()]) this.forget(id); this.shut(); this.c?.close(); this.c = null; }
+  close() { this.hold = false; for (const id of [...this.said.keys()]) this.forget(id); this.shut(); this.c?.close(); this.c = null; }
   /** Lets go of the microphone, and of anything said that has not been sent. */
-  shut() { this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; if (this.enc?.state !== 'closed') this.enc?.close(); this.enc = this.asking = null; this.out.length = 0; }
+  shut() { this.talking = false; this.loud = 0; this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; if (this.enc?.state !== 'closed') this.enc?.close(); this.enc = this.asking = null; this.out.length = 0; }
 
   /** Asks for the microphone, once. */
   listen() {
