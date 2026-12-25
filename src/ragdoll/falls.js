@@ -41,13 +41,14 @@ const stand = (p, x, z) => {
 const holder = (i) => (i > 27 ? I.head : i === 22 || i === 26 || i === 27 ? I.handR : I.handL);
 
 export class Falls {
-  /** J: the Jolt module; clips: getups.json; streets: surface(), solid, side() and posts are used; most: how many people at once. */
-  constructor(J, clips, streets, { most = 4, kerb = 0.12 } = {}) {
+  /** J: the Jolt module; clips: getups.json; streets: surface(), solid, side() and posts are used; most: how many people at once; cast: every body in the crowd, made ready one a picture while nobody is down. */
+  constructor(J, clips, streets, { most = 4, kerb = 0.12, cast = [] } = {}) {
     this.w = new World(J, { dt: DT });
     this.clips = readClips(clips);
     this.s = streets;
     this.most = most;
     this.kerb = kerb;
+    this.cast = [...cast];
     this.L = [];
     this.rigs = new Map();
     this.o = [0, 0];
@@ -154,6 +155,11 @@ export class Falls {
     this.thump = 0;
     if (!this.L.length) {
       if (this.floor) this.sweep();
+      const b = this.cast.pop();
+      if (b) {
+        b.skin ||= skinOf(b.raw);
+        b.raw.v = null; // nobody needs its points again
+      }
       return;
     }
     const near = (x, z, r) => this.L.some((F) => Math.hypot(F.p.x - x, F.p.z - z) < r),
