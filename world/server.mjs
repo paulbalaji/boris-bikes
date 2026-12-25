@@ -19,7 +19,9 @@ const NAMES = 1e6, COATS = 12;
 const riders = new Set(), byCode = new Map(); let next = 1, active = [];
 /** The word in an invitation link. It comes from a secret that only the rider's own page knows, so it stays the same if the line drops, and nobody else can take it over. */
 const codeOf = key => createHash('sha256').update('rider ' + key).digest('base64url').replace(/[-_]/g, '').slice(0, 10);
-const say = (r, m) => { if (r.ws.readyState === 1) r.ws.send(JSON.stringify(m)); };
+/** Lets go of what crowd() holds back for a rider. Everything but the pedestrians goes out at once, and takes them along. */
+const loose = r => { if (r.kept) { r.kept = 0; r.line.uncork(); } };
+const say = (r, m) => { if (r.ws.readyState === 1) { r.ws.send(JSON.stringify(m)); loose(r); } };
 const tag = new Tag(say);
 /** What the server itself knows about a rider and puts into the first byte of their place. */
 const marks = (r, now) => (r.calm || now < r.safe ? SAFE : 0) | (r.round?.it === r ? IT : 0) | (r.round ? PLAYS : 0);
@@ -51,16 +53,17 @@ function hello(r, m) {
 /** Passes a voice on to those close by who want to hear any. Nothing of it is kept. Whoever is off the street (at a dock, say) is not drawn for the others, who could neither see nor mute them: they do not talk or listen either. */
 function speak(r, data, now) {
   if (!r.at || r.at.off || !r.ears || now - r.seen > QUIET || data.length < 4) return; let b; for (const o of active) {
-    if (o === r || o.at.off || !o.ears || !o.met.has(r) || apart(o.at, r.at) > HEARD || o.ws.bufferedAmount > 16384) continue; if (!o.voices.has(r) && o.voices.size >= VOICES) { for (const [q, t] of o.voices) if (now - t > 1000) o.voices.delete(q); if (o.voices.size >= VOICES) continue; } o.voices.set(r, now);
-    if (!b) { b = Buffer.alloc(data.length + 4); b[0] = VOICE; b.writeUInt32LE(r.id, 1); data.copy(b, 5, 1); } o.ws.send(b);
+    if (o === r || o.at.off || !o.ears || !o.met.has(r) || apart(o.at, r.at) > HEARD || o.ws.bufferedAmount - o.kept > 16384) continue; if (!o.voices.has(r) && o.voices.size >= VOICES) { for (const [q, t] of o.voices) if (now - t > 1000) o.voices.delete(q); if (o.voices.size >= VOICES) continue; } o.voices.set(r, now);
+    if (!b) { b = Buffer.alloc(data.length + 4); b[0] = VOICE; b.writeUInt32LE(r.id, 1); data.copy(b, 5, 1); } o.ws.send(b); loose(o);
   }
 }
 
-/** Passes on what a rider's game says about the pedestrians it moves, to the riders who can see that rider. */
+/** Passes on what a rider's game says about the pedestrians it moves, to the riders who can see that rider. Their lines hold it until the next tick (kept: how many bytes),
+ *  so that it leaves in one piece with the riders' places: one write for each of them, not one for every message. The game shows pedestrians 420 ms late anyway. */
 function crowd(r, data, now) {
   if (!isPeople(data)) return r.ws.close(1008, 'bad people'); if (!r.at || now - r.seen > QUIET) return; r.street = Math.min(4, (r.street ?? 4) + (now - (r.crowd || now)) / 1000 * STREET); r.crowd = now; if (r.street < 1) return; r.street--;
   const x = data.readFloatLE(12), z = data.readFloatLE(16); if (!(Math.hypot(x - r.at.x, z - r.at.z) < 60)) return; // only round themselves; NaN fails this too
-  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of active) if (o !== r && o.people && o.met.has(r) && o.ws.bufferedAmount < 32768) o.ws.send(b);
+  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of active) if (o !== r && o.people && o.met.has(r) && o.ws.bufferedAmount - o.kept < 32768) { if (!o.kept) o.line.cork(); o.kept += b.length; o.ws.send(b); }
 }
 /** One rider has knocked somebody over: the others see it too. */
 function fall(r, m, now) {
@@ -68,7 +71,7 @@ function fall(r, m, now) {
   const q = { t: 'fall', by: r.id }; for (const k of FALL) q[k] = m[k]; for (const o of active) if (o !== r && o.people && o.met.has(r)) say(o, q);
 }
 
-function leave(r) { if (r.gone) return; r.gone = true; riders.delete(r); for (const o of riders) o.voices.delete(r); if (byCode.get(r.code) === r) byCode.delete(r.code); }
+function leave(r) { if (r.gone) return; r.gone = true; loose(r); riders.delete(r); for (const o of riders) o.voices.delete(r); if (byCode.get(r.code) === r) byCode.delete(r.code); }
 
 function heard(r, data, binary) {
   const now = Date.now(); r.room = Math.min(60, r.room + (now - r.last) * .045); r.last = now; if (r.room < 1) return r.ws.close(1008, 'too much'); r.room--; // 45 messages a second for long; the game sends 10, 5 about pedestrians, and 17 more while its rider talks
@@ -83,7 +86,7 @@ function heard(r, data, binary) {
   if (m?.t === 'hello') return hello(r, m);
   if (!r.code || !m) return;
   if (m.t === 'ears') r.ears = !!m.on;
-  if (m.t === 'map' && now - (r.asked || 0) > 900 && r.ws.bufferedAmount < 32768) { r.asked = now; r.ws.send(map(now)); }
+  if (m.t === 'map' && now - (r.asked || 0) > 900 && r.ws.bufferedAmount - r.kept < 32768) { r.asked = now; r.ws.send(map(now)); loose(r); }
   if (m.t === 'name' && now - (r.named || 0) > 250) { r.named = now; r.name = nameIn(m.name); for (const o of riders) if (o.met.has(r)) say(o, { t: 'name', id: r.id, name: r.name }); }
   if (m.t === 'fall') fall(r, m, now);
   if (m.t === 'calm') r.calm = !!m.on;
@@ -95,14 +98,14 @@ function heard(r, data, binary) {
 function tick() {
   const now = Date.now(); active = []; const cells = new Map(), cell = (x, z) => Math.floor(x / LOSE) * 4096 + Math.floor(z / LOSE);
   for (const r of riders) if (r.at && now - r.seen < QUIET) { active.push(r); const k = cell(r.at.x, r.at.z); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(r); }
-  for (const r of riders) {
-    if (!r.code || !r.at || r.ws.bufferedAmount > 32768) continue; // a line that cannot keep up misses a few
+  for (const r of riders) try {
+    if (!r.code || !r.at || r.ws.bufferedAmount - r.kept > 32768) continue; // a line that cannot keep up misses a few
     const L = []; if (now - r.seen < QUIET) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(cell(r.at.x + i * LOSE, r.at.z + j * LOSE)) || []) { if (o === r) continue; const d = apart(o.at, r.at); if (d < (r.met.has(o) ? LOSE : NEAR)) L.push([r.met.has(o) ? d - 20 : d, o]); }
     if (L.length > CROWD) { L.sort((a, b) => a[0] - b[0]); L.length = CROWD; }
     const met = new Set(L.map(q => q[1])); for (const o of met) if (!r.met.has(o)) say(r, { t: 'meet', id: o.id, name: o.name, coat: o.coat }); for (const o of r.met) if (!met.has(o)) say(r, { t: 'part', id: o.id }); r.met = met;
     if (!met.size && now - r.told < 2000) continue; r.told = now;
     const b = Buffer.alloc(HEAD + met.size * EACH), d = new DataView(b.buffer, b.byteOffset, b.length); head(d, met.size, active.length, now, marks(r, now)); let o = HEAD; for (const q of met) { d.setUint32(o, q.id, true); q.raw.copy(b, o + 4); b[o + 4] |= marks(q, now); o += EACH; } r.ws.send(b);
-  }
+  } finally { loose(r); }
 }
 
 // ---- the game's files
@@ -127,7 +130,7 @@ server.on('upgrade', (q, s, h) => {
   wss.handleUpgrade(q, s, h, ws => {
     ws.on('error', () => {}); // first of all: even a line that is being turned away can still send nonsense, and nobody listening would end the server for everybody
     if (riders.size >= MOST + 5) return ws.close(4002, 'London is full');
-    const r = { ws, id: next++, code: '', name: 0, coat: 0, at: null, raw: null, seen: 0, met: new Set(), told: 0, ears: false, voices: new Map(), calm: false, safe: 0, round: null, room: 60, last: Date.now(), since: Date.now(), alive: true }; riders.add(r);
+    const r = { ws, line: s, kept: 0, id: next++, code: '', name: 0, coat: 0, at: null, raw: null, seen: 0, met: new Set(), told: 0, ears: false, voices: new Map(), calm: false, safe: 0, round: null, room: 60, last: Date.now(), since: Date.now(), alive: true }; riders.add(r);
     ws.on('message', (d, b) => { if (!r.gone) heard(r, d, b); }); ws.on('pong', () => { r.alive = true; }); ws.on('close', () => leave(r)); setTimeout(() => { if (!r.code) ws.close(1008, 'no hello'); }, 10000).unref();
   });
 });
