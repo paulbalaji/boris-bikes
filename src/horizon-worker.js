@@ -1,9 +1,9 @@
 // Runs beside the game: unpacks the files of tools/horizon.py, paints the ground maps and lays out roofs, trees, lamps and cars. No three.js here.
-import './net.js';
+import { json, fromBase64 } from './net.js';
 import { rimAt } from './outline.js';
 const TY = { uint8: Uint8Array, uint16: Uint16Array }, hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 async function load(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const j = await r.json(); let b; if (Uint8Array.fromBase64) b = Uint8Array.fromBase64(j.data); else { const s = atob(j.data); b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); } j.data = null;
+  const j = await json(url), b = fromBase64(j.data); j.data = null;
   const buf = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); j.get = k => { const [t, o, n] = j.sections[k]; return new TY[t](buf, o, n); }; return j;
 }
 function lines(f, k) { // polylines in metres, one flat array and a table of starts
@@ -27,7 +27,7 @@ async function run(base) {
   const inRide = (x, z, m = 0) => rimAt(x, z) > -m, inBend = (x, z) => x > R[0] && x < R[2] && z > R[1] && z < R[3], inFine = (x, z) => x > F[0] && x < F[2] && z > F[1] && z < F[3];
   const roads = lines(M, 'road'), rails = lines(M, 'rail'), areas = lines(M, 'area'), near = boxes(NB); let far = boxes(FB);
   // where horizon-marks.js stands a landmark: x, z, radius, how high the plain boxes there may still be
-  for (const [x, z, r, top] of [[-1140, 2918, 105, 0], [9098, 563, 178, 0], [-10496, -5415, 165, 0], [-3417, 777, 46, 0], [7733, -3410, 150, 0], [7974, -3370, 26, 0], [7821, -4716, 72, 0], [1365, -5229, 128, 0], [4275, -10714, 125, 0], [8, 2555, 20, 0], [-192, -9598, 118, 12], [7523, 341, 42, 201], [125, -2560, 132, 14], [3685, 9327, 45, 0], [2869, 10892, 45, 0], [-2562, -2335, 12, 9], [-951, -6758, 30, 14]]) for (const o of [near, far]) for (let d = 0; d < o.length; d += 8) if (Math.hypot(o[d] - x, o[d + 1] - z) < r) { o[d + 6] = Math.min(o[d + 6], top); if (!top) o[d + 3] = o[d + 4] = 0; }
+  for (const [x, z, r, top] of [[-1140, 2918, 105, 0], [9098, 563, 178, 0], [-10496, -5415, 165, 0], [-3417, 777, 46, 0], [7733, -3410, 150, 0], [7974, -3370, 26, 0], [7821, -4716, 72, 0], [1365, -5229, 128, 0], [4275, -10714, 125, 0], [8, 2555, 20, 0], [-192, -9598, 118, 12], [7523, 341, 42, 201], [125, -2560, 132, 14], [3685, 9327, 45, 0], [2869, 10892, 45, 0], [-2562, -2335, 12, 9], [-951, -6758, 30, 14]]) for (const o of [near, far]) for (let d = 0; d < o.length; d += 8) if ((o[d] - x) ** 2 + (o[d + 1] - z) ** 2 < r * r) { o[d + 6] = Math.min(o[d + 6], top); if (!top) o[d + 3] = o[d + 4] = 0; }
   terrain(); const width = c => 4 + (c >> 5) * 2.4;
   const corner = (o, d, sc, add = 0) => { const c = Math.cos(o[d + 2]), s = Math.sin(o[d + 2]), l = (o[d + 3] + add) / 2 * sc, w = (o[d + 4] + add) / 2 * sc; return [c * l - s * w, s * l + c * w, c * l + s * w, s * l - c * w]; };
 

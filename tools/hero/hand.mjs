@@ -1,5 +1,5 @@
 // Her left hand and wrist, in the hand's own axes: a along the fingers, b towards the thumb, c up from the back. Fingers stand apart so each can bend.
-import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, along, noise } from './sdf.mjs'; import { FINGERS, HAND, V3 } from '../../src/hero/rig.js';
+import { clamp, lerp, sstep, gau, smin, smax, ell, cap, along } from './sdf.mjs'; import { FINGERS, V3 } from '../../src/hero/rig.js';
 const F = Object.entries(FINGERS), R = { thumb: [1.12, .93, .92, .72], index: [.86, .8, .7, .56], middle: [.88, .82, .72, .58], ring: [.84, .77, .68, .55], little: [.74, .66, .58, .47] };
 const nails = {}, B = {}; for (const [n, P] of F) { const d = V3.norm(V3.sub(P[3], P[2])), up0 = n === 'thumb' ? V3.norm([.1, .55, .8]) : [0, 0, 1], up = V3.norm(V3.add(up0, d, -V3.dot(up0, d))), s = V3.cross(d, up); B[n] = { d, up, s }; nails[n] = { at: V3.add(V3.add(P[3], d, -.42), up, R[n][3] * .8), w: R[n][3] * .8, l: n === 'little' ? .5 : n === 'thumb' ? .72 : .62 }; }
 export function sdf(a, b, c) {

@@ -60,15 +60,22 @@ export class Finish {
   }
   resize(w, h, samples) {
     for (const t of this.all || []) t.dispose(); const a = this.all = [], T = (w, h, o) => { const t = new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { depthBuffer: false, type: HF, ...o }); a.push(t); return t; }, W = w >> 1, H = h >> 1, near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
-    this.rt = T(w, h, { samples, depthBuffer: true }); this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.z = T(W, H, { ...near, type: THREE.FloatType, format: THREE.RedFormat }); this.a = T(W, H, near); this.a2 = T(W, H, near); this.mir = T(W, H); this.str = T(W, H); this.out = T(w, h, { type: THREE.UnsignedByteType }); this.eye = [T(1, 1, near), T(1, 1, near)]; this.fresh = true; this.dn = []; this.up = []; for (let i = 0, x = W, y = H; i < 6; i++, x >>= 1, y >>= 1) { this.dn.push(T(x, y)); if (i < 5) this.up.push(T(x, y)); } this.size.set(w, h); this.half = new THREE.Vector2(W, H);
+    this.rt = T(w, h, { samples, depthBuffer: true }); this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.z = T(W, H, { ...near, type: THREE.FloatType, format: THREE.RedFormat }); this.a2 = T(W, H, near); this.str = T(W, H); this.out = T(w, h, { type: THREE.UnsignedByteType }); this.eye = [T(1, 1, near), T(1, 1, near)]; this.fresh = true; this.dn = []; this.up = []; for (let i = 0, x = W, y = H; i < 6; i++, x >>= 1, y >>= 1) { this.dn.push(T(x, y)); if (i < 5) this.up.push(T(x, y)); } this.size.set(w, h); this.half = new THREE.Vector2(W, H);
   }
   draw(mat, to) { this.mesh.material = mat; this.r.setRenderTarget(to); this.r.render(this.sc, this.cam); }
   render(scene, camera, ex) {
     LOOK.level = this.level; const r = this.r, nice = this.ao, wet = U.uWet.value > .3; r.setRenderTarget(this.rt); r.clear(); r.render(scene, camera); const t = Math.tan(camera.fov * Math.PI / 360), P = (this.P ??= new THREE.Vector4()).set(t * camera.aspect, t, 0, 0), full = this.level > 1 || this.warm;
     if (nice) {
+      // The blur reads exact texels and the reflections need linear filtering.
+      // Both finish with this half-size target before glow overwrites it.
+      const scratch = this.dn[0];
       let u = this.mZ.uniforms; u.tD.value = this.rt.depthTexture; u.nf.value.set(camera.near, camera.far); this.draw(this.mZ, this.z);
-      u = this.mAO.uniforms; u.tZ.value = this.z.texture; u.P.value.copy(P); u.res.value.copy(this.half); const s = L.lSun.value, d = (this.d ??= new THREE.Vector3()).set(s.x, s.y, s.z).transformDirection(camera.matrixWorldInverse); u.sun.value.set(d.x, d.y, d.z, full ? s.w : 0); this.draw(this.mAO, this.a); this.mBlur.uniforms.tA.value = this.a.texture; this.draw(this.mBlur, this.a2);
-      if (wet || this.warm) { u = this.mMir.uniforms; u.tC.value = this.rt.texture; u.tZ.value = this.z.texture; u.P.value.copy(P); u.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse); u.res.value.copy(this.half); this.draw(this.mMir, this.mir); u = this.mStreak.uniforms; u.t.value = this.mir.texture; u.tZ.value = this.z.texture; u.e.value = 1 / 450; this.draw(this.mStreak, this.str); }
+      u = this.mAO.uniforms; u.tZ.value = this.z.texture; u.P.value.copy(P); u.res.value.copy(this.half); const s = L.lSun.value, d = (this.d ??= new THREE.Vector3()).set(s.x, s.y, s.z).transformDirection(camera.matrixWorldInverse); u.sun.value.set(d.x, d.y, d.z, full ? s.w : 0); this.draw(this.mAO, scratch);
+      this.mBlur.uniforms.tA.value = scratch.texture; this.draw(this.mBlur, this.a2);
+      if (wet || this.warm) {
+        u = this.mMir.uniforms; u.tC.value = this.rt.texture; u.tZ.value = this.z.texture; u.P.value.copy(P); u.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse); u.res.value.copy(this.half); this.draw(this.mMir, scratch);
+        u = this.mStreak.uniforms; u.t.value = scratch.texture; u.tZ.value = this.z.texture; u.e.value = 1 / 450; this.draw(this.mStreak, this.str);
+      }
     }
     this.glow(); const now = performance.now(); if (nice) { const e = this.mEye.uniforms, dt = Math.min(.1, (now - (this.then || 0)) / 1000); e.t.value = this.dn[4].texture; e.old.value = this.eye[0].texture; e.k.value = this.fresh ? 1 : 1 - Math.exp(-dt * 1.6); e.key.value = this.look.key / ex; this.draw(this.mEye, this.eye[1]); this.eye.reverse(); this.fresh = false; } this.then = now;
     const o = this.mOut.uniforms; o.tC.value = this.rt.texture; o.tD.value = this.rt.depthTexture; o.nf.value.set(camera.near, camera.far); o.tA.value = this.a2.texture; o.tB.value = this.up[0].texture; o.tM.value = this.str.texture; o.tE.value = this.eye[0].texture; o.tL.value = this.up[3].texture; o.res.value.copy(this.half); o.ex.value = ex; o.ao.value = nice ? 1 : 0; o.wet.value = U.uWet.value; o.bl.value = this.look.bloom; o.look.value.set(this.look.con, this.look.sat, this.look.cool, this.look.warm || 0);

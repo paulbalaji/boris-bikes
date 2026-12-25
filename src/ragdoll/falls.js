@@ -41,13 +41,14 @@ const stand = (p, x, z) => {
 const holder = (i) => (i > 27 ? I.head : i === 22 || i === 26 || i === 27 ? I.handR : I.handL);
 
 export class Falls {
-  /** J: the Jolt module; clips: getups.json; streets: surface(), solid, side() and posts are used; most: how many people at once. */
-  constructor(J, clips, streets, { most = 4, kerb = 0.12 } = {}) {
+  /** J: the Jolt module; clips: getups.json; streets: surface(), solid, side() and posts are used; most: how many people at once; cast: every body in the crowd, made ready one a picture while nobody is down. */
+  constructor(J, clips, streets, { most = 4, kerb = 0.12, cast = [] } = {}) {
     this.w = new World(J, { dt: DT });
     this.clips = readClips(clips);
     this.s = streets;
     this.most = most;
     this.kerb = kerb;
+    this.cast = [...cast];
     this.L = [];
     this.rigs = new Map();
     this.o = [0, 0];
@@ -154,6 +155,11 @@ export class Falls {
     this.thump = 0;
     if (!this.L.length) {
       if (this.floor) this.sweep();
+      const b = this.cast.pop();
+      if (b) {
+        b.skin ||= skinOf(b.raw);
+        b.raw.v = null; // nobody needs its points again
+      }
       return;
     }
     const near = (x, z, r) => this.L.some((F) => Math.hypot(F.p.x - x, F.p.z - z) < r),
@@ -309,10 +315,11 @@ export class Falls {
       this.sides.set(s, 1);
       box([0.04, TALL / 2, L / 2], [(w[0] + w[2]) / 2 - ox, TALL / 2, (w[1] + w[3]) / 2 - oz], qyaw(Math.atan2(dx, dz)), 0.6);
     }
-    for (const q of S.posts.near(ox + mx, oz + mz, r)) {
-      if (this.sides.has(q)) continue;
-      this.sides.set(q, 1);
-      B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, q[2]) }, pos: [q[0] - ox, 0.6, q[1] - oz], motion: 'static', friction: 0.6 }));
+    const posts = S.postData; // x, z, radius
+    for (const i of S.posts.near(ox + mx, oz + mz, r)) {
+      if (this.sides.has(~i)) continue; // walls and posts are both numbered from 0
+      this.sides.set(~i, 1);
+      B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, posts[i + 2]) }, pos: [posts[i] - ox, 0.6, posts[i + 1] - oz], motion: 'static', friction: 0.6 }));
     }
     return B;
   }

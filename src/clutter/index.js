@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hash } from '../data.js';
 import { compile, FINISH } from '../kit.js';
+import { lettering } from '../lean.js';
 import { Grid } from '../streets.js';
 import { VIEW } from '../still.js';
 import { aged, wear } from './age.js';
@@ -36,9 +37,9 @@ export class Clutter {
   /** Takes one kind out again (tools only). */
   drop(id) { const L = this.lists.get(id); if (!L) return; for (const q of L) q.gone = true; this.lists.delete(id); this.dirty = true; }
   async load(pause) {
-    const sheet = this.sheet = new Sheet(), G = [], used = new Set(Object.keys(KINDS)), t0 = performance.now(); let a = 0, b = 0, c = 0;
+    const sheet = new Sheet(), G = [], used = new Set(Object.keys(KINDS)), t0 = performance.now(); let a = 0, b = 0, c = 0;
     for (const id of used) for (let v = 0; v < KINDS[id].n; v++) { const K = KINDS[id], mod = far => ({ meta: { id, kind: 'street' }, build: k => K.build(k, far, v) }), near = await compile(mod(false), 0), far = await compile(mod(true), 1), ink = near.list.filter(p => p.slot === 'extra'), r = { id, v, a: pack(near), b: pack(far), c: ink.length ? sheet.geo(ink) : null }; a += r.a.attributes.position.count; b += r.b.attributes.position.count; c += r.c?.attributes.position.count || 0; G.push(r); if (pause && v % 3 === 0) await pause(); }
-    const t = new THREE.CanvasTexture(sheet.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const ink = new THREE.MeshStandardMaterial({ map: t, roughness: .62, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const t = lettering(sheet.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const ink = new THREE.MeshStandardMaterial({ map: t, roughness: .62, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const make = (n, count, m, name) => { const q = new THREE.BatchedMesh(n, count, 0, m); q.name = 'clutter:' + name; q.frustumCulled = false; q.sortObjects = false; q.receiveShadow = true; this.scene.add(q); return q; };
     this.a = make(NEAR, a, aged(), 'near'); this.a.castShadow = true; this.b = make(FAR, b, aged(), 'far'); this.c = make(INK, c, ink, 'ink');
     this.geo = new Map(); for (const r of G) { const o = { a: this.a.addGeometry(r.a), b: this.b.addGeometry(r.b), c: r.c ? this.c.addGeometry(r.c) : -1 }; this.geo.set(r.id + r.v, o); } for (const [m, n] of [[this.a, NEAR], [this.b, FAR], [this.c, INK]]) { for (let i = 0; i < n; i++) { m.addInstance(0); m.setVisibleAt(i, false); if (m !== this.c) m.setColorAt(i, white); } m.shown = 0; }

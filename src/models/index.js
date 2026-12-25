@@ -949,17 +949,6 @@ export const CREDITS = [
   ]
  },
  {
-  "id": "tx-yellow-brick",
-  "name": "Yellow Brick",
-  "by": "Rob Tuytel",
-  "licence": "CC0",
-  "url": "https://polyhaven.com/a/yellow_brick",
-  "changed": "single bricks cut out and laid again in Flemish bond, most of the colour removed so that each house can tint them",
-  "usedBy": [
-   "photograph"
-  ]
- },
- {
   "id": "wellington_arch",
   "name": "Wellington Arch",
   "by": "artfletch",

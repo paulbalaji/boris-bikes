@@ -3,7 +3,7 @@
 A red fox (*Vulpes vulpes*) as an alternative to the hire bike. No fares, no docking, no bell.
 
 ## Getting in and out
-At night, by a dock, ring the bell three times within five seconds. The prompt "Reject modernity. Return to fox." stays for fifteen seconds; `E` (or a tap) accepts it, and riding on declines it. After that, Transport appears in the menu under Ride. `E` at any dock, or the menu, puts you back on the bike. A new visit always starts on the bike.
+After dark, by a dock, ring the bell three times within five seconds. The prompt "Reject modernity. Return to fox." stays for fifteen seconds; `E` (or a tap) accepts it, and riding on declines it. After that, Transport appears in the menu under Ride. `E` at any dock, or the menu, puts you back on the bike. A new visit always starts on the bike.
 
 ## How it fits in
 - `src/fox/fox.js` moves the fox, draws it, holds the camera and keeps its progress. It takes over the bike's place in the world (`bike.pos`, `yaw`, `v`, `camYaw`), so the map, traffic, sights, plaques and sound follow it as they follow the bike. While the fox is out, `bike.update` and `bike.pose` are not called, and `bike.afoot` is true for the few places that need to know (`game.js`, `sound/ears.js`).
