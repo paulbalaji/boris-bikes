@@ -1,5 +1,5 @@
 // In front of shops and pubs: tables with cups on them, crates, deliveries, barrels, boards.
-import { slots, sheet, carton, dirt, cup, bottle, pic, move } from './lib.js';
+import { slots, sheet, carton, dirt, cup, bottle, move } from './lib.js';
 const Q = Math.PI / 2;
 /** Cafe chairs, seat at .45, back towards +z. */
 const CHAIR = {

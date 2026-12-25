@@ -1,7 +1,6 @@
 import { startBalance } from './balance.js';
-import { add, clamp, cross, dot, flat, len, lerp, limit, mad, mul, norm, qaxis, qconj, qmul, qnlerp, qrot, qvec, reject, sat, smooth, sub, vdamp, vlerp, yawOf } from './math.js';
+import { add, clamp, cross, dot, flat, len, lerp, limit, mad, mul, norm, qaxis, qmul, qnlerp, qvec, reject, sat, smooth, sub, vdamp, vlerp, yawOf } from './math.js';
 import { I, SIDE } from './rig.js';
-import { dangle } from './react.js';
 import { startGround } from './ground.js';
 export function regainFeet(i) {
   i.lastPose = i.localPose();
@@ -39,7 +38,7 @@ function foresee(i, t, n, s = 1) {
       f = sub(d, a),
       j = len(f);
     if (j > 1e-4) {
-      let y = i.w.ray(a, mul(f, 1 / j), j, 3);
+      let y = i.w.ray(a, mul(f, 1 / j), j);
       if (y)
         return {
           ...y,
@@ -53,11 +52,9 @@ function foresee(i, t, n, s = 1) {
 }
 export function catchWith(i, t, n, { w: s = 1, K: A = 0.75, late: a = 0 } = {}) {
   let p = SIDE[t],
-    c = i.b[p.arm].p,
     l = i.b[I.chest].v,
-    _ = n.catch[t],
-    u = i.rig.armLen;
-  if ((i.weak[p.arm] > 0.6 && (s *= 0.25), _ && _.hit)) {
+    _ = n.catch[t];
+  if (_ && _.hit) {
     let d = _.hit,
       f = reject(i.left(I.chest), d.n),
       j = len(f) > 0.2 ? mul(norm(f), p.s) : [0, 0, 0],
@@ -68,8 +65,7 @@ export function catchWith(i, t, n, { w: s = 1, K: A = 0.75, late: a = 0 } = {}) 
       b = vlerp(b, mad(k, d.n, 0.035 - dot(sub(k, d.p), d.n)), sat(n.wB * 1.15) * 0.9);
       (t === 0) == n.asym > 0 && (s *= 1 - 0.45 * n.wB);
     }
-    let E = len(sub(b, c)),
-      C = i.touching(p.hand, 0.05) || i.touching(p.fore, 0.03);
+    let C = i.touching(p.hand, 0.05) || i.touching(p.fore, 0.03);
     n.contact ??= [0, 0];
     n.contact[t] = C ? n.contact[t] + i.w.dt : Math.max(0, n.contact[t] - i.w.dt * 2);
     let g = s * smooth(a, a + 0.12, n.t) * smooth(0.85, 0.45, d.time),
@@ -90,7 +86,6 @@ export function catchWith(i, t, n, { w: s = 1, K: A = 0.75, late: a = 0 } = {}) 
   return 0;
 }
 export function scanCatches(i, t) {
-  for (let n of t.catch) n && n.hit.vel && (n.hit.p = mad(n.hit.p, n.hit.vel, i.w.dt));
   if ((t.scan--, !(t.scan > 0))) {
     t.scan = 4;
     for (let n = 0; n < 2; n++) {
@@ -98,25 +93,11 @@ export function scanCatches(i, t) {
         A = vlerp(i.b[I.chest].v, i.b[s.arm].v, 0.4),
         a = i.b[s.arm].p,
         p = foresee(i, a, A, 1.1);
-      for (let l of i.w.hazards) {
-        let _ = sub(A, l.v),
-          u = len(_);
-        if (u < 1 || len(sub(l.p, a)) > 8) continue;
-        let d = i.w.ray(a, mul(_, 1 / u), u * 0.7, 2);
-        d &&
-          d.body === l &&
-          (!p || d.t / u < p.time) &&
-          (p = {
-            ...d,
-            time: d.t / u,
-            vel: l.v,
-          });
-      }
       let c = t.catch[n];
       t.catch[n] = p
         ? {
             hit:
-              c && c.hit && !p.vel && len(sub(c.hit.p, p.p)) < 0.6
+              c && c.hit && len(sub(c.hit.p, p.p)) < 0.6
                 ? {
                     ...p,
                     p: vlerp(c.hit.p, p.p, 0.35),
@@ -127,62 +108,6 @@ export function scanCatches(i, t) {
         : null;
     }
   }
-}
-export function gripWith(i, t, n, s, { hold: A = 1.2, K: a = 0.9 } = {}) {
-  let p = SIDE[t],
-    c = i.grip[t],
-    l = i.b[p.hand],
-    _ = () => add(l.p, qrot(l.q, mul(i.handB[t].f, 0.085)));
-  if (c && c.con) {
-    c.t += s;
-    let y = add(c.g.body.p, qrot(c.g.body.q, c.loc)),
-      b = len(sub(y, _())),
-      E = len(sub(y, i.b[p.arm].p));
-    return !n || c.t > c.hold || b > 0.1 || E > i.rig.armLen * 1.28 || i.dead || i.weak[p.arm] > 0.5
-      ? (c.con.remove(),
-        (i.grip[t] = {
-          cool: 0.8,
-        }),
-        false)
-      : (i.reach(t, y, {
-          w: 1,
-          K: 0.55,
-          F: 1,
-          D: 1.2,
-          ext: 0.96,
-        }),
-        true);
-  }
-  if (c) return ((c.cool -= s), c.cool <= 0 && (i.grip[t] = null), false);
-  if (!n || !i.w.grabs.length || i.dead || i.weak[p.arm] > 0.5) return false;
-  let u = i.b[p.arm].p,
-    d = i.b[I.chest].v,
-    f = i.w.nearestGrab(mad(u, d, 0.12), i.rig.armLen * 1.22);
-  if (!f || dot(sub(f.p, i.b[I.chest].p), i.left(I.chest)) * p.s < -0.22) return false;
-  if (
-    (i.reach(t, f.p, {
-      w: 1,
-      K: a,
-      F: 1,
-      ext: 0.985,
-      D: 0.9,
-    }),
-    len(sub(_(), f.p)) < 0.075)
-  ) {
-    let y = _(),
-      b = qrot(qconj(f.g.body.q), sub(f.p, f.g.body.p));
-    i.grip[t] = {
-      g: f.g,
-      loc: b,
-      t: 0,
-      hold: A * i.rng.range(0.7, 1.3),
-      con: i.w.point(f.g.body, l, f.p, y, {
-        freq: 14,
-        damp: 1,
-      }),
-    };
-  }
-  return true;
 }
 export function fall(i, t) {
   let n = i.fallS,
@@ -237,49 +162,44 @@ export function fall(i, t) {
     i.F[jt.calf] = 0.6;
     i.K[jt.toe] = 0.5;
   });
-  let W = n.why === 'weak' || n.why === 'leg' ? (n.why === 'leg' ? 1 : sat(1.15 - 1.6 * $)) * (1 - smooth(0.75, 1.25, n.t)) : 0;
+  let W = n.why === 'weak' ? sat(1.15 - 1.6 * $) * (1 - smooth(0.75, 1.25, n.t)) : 0;
   if (
     ((i.fric = W > 0.3 ? (jt) => (jt === I.footL || jt === I.footR || jt === I.toeL || jt === I.toeR ? 0.35 : 1) : null),
     W > 0.02 &&
       SIDE.forEach((jt, kt) => {
-        let ke = i.legHurt === kt,
-          bn = kt ? L : -L,
-          Me = smooth(0, 0.3, dot(sub(i.b[jt.foot].p, p.p), j)),
-          on = W,
-          Qn = n.why === 'leg' && !ke ? on * smooth(0.18, 0.5, n.t) : on;
-        i.mix(jt.thigh, qmul(qaxis([1, 0, 0], -(0.22 + (ke ? 0.25 : 0) + bn * 0.6 + 1.15 * Me)), qaxis([0, 0, 1], 0.09 * jt.s)), Qn);
-        i.mix(jt.calf, qaxis([1, 0, 0], 1.95 + (ke ? 0.15 : 0)), Qn);
-        i.mix(jt.foot, qaxis([1, 0, 0], 0.45), Qn);
-        i.K[jt.calf] = lerp(i.K[jt.calf], 0.5, Qn);
+        let bn = kt ? L : -L,
+          Me = smooth(0, 0.3, dot(sub(i.b[jt.foot].p, p.p), j));
+        i.mix(jt.thigh, qmul(qaxis([1, 0, 0], -(0.22 + bn * 0.6 + 1.15 * Me)), qaxis([0, 0, 1], 0.09 * jt.s)), W);
+        i.mix(jt.calf, qaxis([1, 0, 0], 1.95), W);
+        i.mix(jt.foot, qaxis([1, 0, 0], 0.45), W);
+        i.K[jt.calf] = lerp(i.K[jt.calf], 0.5, W);
       }),
-    (n.why === 'weak' || n.why === 'leg') && n.t < 0.5 && n.lost !== null)
+    n.why === 'weak' && n.t < 0.5 && n.lost !== null)
   ) {
-    n.tip ??= i.legHurt !== undefined ? norm(mad(j, y, SIDE[i.legHurt].s * 0.38)) : norm(mad(mul(j, 0.8), y, n.asym));
+    n.tip ??= norm(mad(mul(j, 0.8), y, n.asym));
     let jt = Math.sin((Math.PI * n.t) / 0.5);
-    i.trunkForce(mul(n.tip, A * a * (n.why === 'leg' ? sat(1 - dot(i.vel, n.tip) / 1.6) * 0.55 : 0.16) * jt));
+    i.trunkForce(mul(n.tip, A * a * 0.16 * jt));
   }
-  let tt = n.why === 'leg' ? 1 : 0;
   if (n.tip && n.t < 1 && u > 0.3) {
     let jt = -dot(i.up(I.chest), n.tip),
       kt = mul(cross([0, 1, 0], n.tip), (55 * sat(0.35 + jt * 1.6) - 9 * dot(c.w_, cross([0, 1, 0], n.tip))) * smooth(0, 0.15, n.t) * (1 - smooth(0.7, 1, n.t)) * i.tone);
     c.torque(mul(kt, 0.6));
     p.torque(mul(kt, 0.4));
   }
-  let Q = (n.tip ? (0.17 + 0.3 * tt) * smooth(0, 0.2, n.t) * (1 - smooth(0.9, 1.3, n.t)) : 0) + $ * 0.3 - k * 0.06,
+  let Q = (n.tip ? 0.17 * smooth(0, 0.2, n.t) * (1 - smooth(0.9, 1.3, n.t)) : 0) + $ * 0.3 - k * 0.06,
     Z = v * 0.16;
   for (let jt of [I.spine, I.spine1, I.chest]) {
     i.mix(jt, qvec([Q, n.twist * 0.1, Z]), 0.75);
     i.K[jt] = 0.5 + 0.35 * T;
     i.F[jt] = 0.8 + 0.2 * T;
   }
-  let yt = tt * 0.38 * smooth(0, 0.25, n.t) * (1 - smooth(0.75, 1.1, n.t)),
-    ht = qvec([$ * 0.42 - k * 0.3 * (1 - tt * 0.8) + yt, k * 0.3 * Math.sign(n.asym || 1), v * 0.34]);
+  let ht = qvec([$ * 0.42 - k * 0.3, k * 0.3 * Math.sign(n.asym || 1), v * 0.34]);
   i.mix(I.neck, ht, 0.9);
   i.mix(I.head, qvec([$ * 0.3 - k * 0.18, k * 0.2 * Math.sign(n.asym || 1), v * 0.22]), 0.9);
   i.K[I.neck] = 0.95;
   i.K[I.head] = 0.9;
   let wt =
-    ((jt) => (jt === 'air' ? 0 : i.dead ? 0.25 : jt === 'weak' ? lerp(0.72, 0.2, $) : jt === 'leg' ? 0.6 : 0.46))(n.why) *
+    ((jt) => (jt === 'air' ? 0 : i.dead ? 0.25 : jt === 'weak' ? lerp(0.72, 0.2, $) : 0.46))(n.why) *
     (1 - smooth(0.3, 0.95, n.t)) *
     smooth(0.3, 0.55, u) *
     i.tone *
@@ -287,10 +207,9 @@ export function fall(i, t) {
   wt > 0.02 &&
     SIDE.forEach((jt, kt) => {
       if (!(i.touching(jt.foot, 0.04) || i.touching(jt.toe, 0.04))) return;
-      let bn = (1 - i.weak[jt.thigh]) * wt * (n.why === 'leg' && i.legHurt !== kt ? 1.5 * (1 - smooth(0.2, 0.55, n.t)) : 1);
-      i.legTorque(kt, [0, A * a * bn * 0.5, 0], [i.b[jt.foot].p[0], _, i.b[jt.foot].p[2]]);
+      i.legTorque(kt, [0, A * a * wt * 0.5, 0], [i.b[jt.foot].p[0], _, i.b[jt.foot].p[2]]);
     });
-  let Rt = n.why === 'lost' && n.t > 0.3 && !i.held && u > 0.45 && i.vel[1] > -0.9 && SIDE.some((jt) => i.touching(jt.foot, 0.04));
+  let Rt = n.why === 'lost' && n.t > 0.3 && u > 0.45 && i.vel[1] > -0.9 && SIDE.some((jt) => i.touching(jt.foot, 0.04));
   if (((n.prop = clamp((n.prop || 0) + (Rt ? t : -t * 0.5), 0, 0.3)), n.prop > 0.02 && !i.dead)) {
     let jt = smooth(0.03, 0.22, n.prop);
     SIDE.forEach((kt, ke) => {
@@ -321,47 +240,12 @@ export function fall(i, t) {
       i.K[kt.calf] = 0.42;
     });
   }
-  let xe = 0;
   for (let jt = 0; jt < 2; jt++)
-    xe +=
-      n.why !== 'air' &&
-      n.t < 2 &&
-      gripWith(i, jt, true, t, {
-        hold: n.hung > 0.05 ? 2.6 : 0.75,
-      })
-        ? 1
-        : catchWith(i, jt, n, {
-            w: (1 - M) * i.tone,
-            K: 0.8,
-            late: n.arms0 > 0.4 ? 0.02 : n.late * (1 + 0.5 * (jt === (n.asym > 0 ? 1 : 0))),
-          });
-  if (
-    (i.legHurt !== undefined && !i.dead
-      ? i.nurse(
-          0.85,
-          n.why === 'leg' && n.t < 0.42
-            ? {}
-            : {
-                only: dot(i.left(I.chest), n.dir) > 0 ? 1 : 0,
-              },
-        )
-      : (xe < 0.3 || n.why === 'weak') &&
-        i.nurse(0.8, {
-          only: n.why === 'weak' ? (n.asym > 0 ? 0 : 1) : undefined,
-        }),
-    n.why === 'blast' && n.t < 0.55 && !i.dead)
-  ) {
-    let jt = smooth(0.03, 0.12, n.t) * (1 - smooth(0.35, 0.55, n.t));
-    SIDE.forEach((kt, ke) => {
-      let bn = i.b[I.head];
-      i.reach(ke, add(bn.c, add(mul(i.fwd(I.head), 0.15), mul(i.left(I.head), (0.05 + 0.04 * n.asym) * kt.s))), {
-        w: jt * (ke === (n.asym > 0 ? 0 : 1) ? 0.95 : 0.7),
-        K: 1.1,
-        F: 1.1,
-        pole: qrot(i.cq, [0.4 * kt.s, -0.5, 0.7]),
-      });
+    catchWith(i, jt, n, {
+      w: (1 - M) * i.tone,
+      K: 0.8,
+      late: n.arms0 > 0.4 ? 0.02 : n.late * (1 + 0.5 * (jt === (n.asym > 0 ? 1 : 0))),
     });
-  }
   let rn = len(flat(i.vel));
   if (n.why === 'trip' && k > 0.5 && !i.dead) {
     n.go ??= rn > 2.6 ? 1 : 0;
@@ -388,18 +272,14 @@ export function fall(i, t) {
         i.K[on.calf] = lerp(i.K[on.calf], 0.8, Me);
         for (let Qn of [on.arm, on.fore]) i.K[Qn] *= 1 - 0.45 * Me;
       });
-      i.fric = (on) => 0.4;
+      i.fric = () => 0.4;
       i.roll = i.t;
     }
   }
-  let Mt = i.held ? dangle(i, t) : 0;
-  if (i.held && Mt < 0.5 && n.t > 0.4 && !i.dead && u > 0.72 && i.up(I.chest)[1] > 0.75 && SIDE.some((jt) => i.touching(jt.foot, 0.04)) && len(i.vel) < 1.6) return regainFeet(i);
   if (
-    !i.held &&
     n.why === 'lost' &&
     n.t > 0.22 &&
     !i.dead &&
-    !i.wounds.length &&
     (i.regain || 0) < 2 &&
     u > 0.66 &&
     i.up(I.chest)[1] > 0.62 &&
@@ -435,11 +315,7 @@ export function fall(i, t) {
     }
     len(i.vel) > 0.25 && i.trunkForce(mul(flat(i.vel), -A * 3 * kt * jt));
   }
-  if (
-    $e &&
-    ie &&
-    ((n.hung = (n.hung || 0) + t), n.hung > (n.hang ?? 0.35) && len(i.vel) < 0.9 && !i.dead && n.why !== 'leg' && n.why !== 'weak' && (i.saves = (i.saves || 0) + 1) < 4)
-  )
+  if ($e && ie && ((n.hung = (n.hung || 0) + t), n.hung > (n.hang ?? 0.35) && len(i.vel) < 0.9 && !i.dead && n.why !== 'weak' && (i.saves = (i.saves || 0) + 1) < 4))
     return regainFeet(i);
   ie && !$e && (n.landed += t);
   (n.landed > 0.06 || u < 0.26) && startGround(i);

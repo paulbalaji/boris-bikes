@@ -10,15 +10,8 @@ export const meta = {
   replaces: [41176],
 };
 
-/** A shared material with warm floodlights that come up after dark; glsl sets float f from kP (place) and kN (facing). */
-const floodMats = {}; function flood(src, key, glsl) {
-  if (floodMats[key]) return floodMats[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
-  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
-  return floodMats[key] = m;
-}
-
 export function build(k, detail) {
-  const { box, cyl, lathe, plate, wallWith, prism, put, copy, mirror, merge, shade, hash, card, around, archPts, skin, rod } = k;
+  const { box, cyl, lathe, plate, wallWith, prism, put, copy, mirror, merge, shade, hash, card, around, archPts, skin, rod, flood } = k;
   const far = detail > 0, PI = Math.PI;
   const S0 = 0xcbc3b1, S1 = 0xd5cebe, S2 = 0xbfb7a5, S3 = 0xa8a090, DARK = 0x6f685a, LEAD = 0x858d90, LEAD2 = 0x979ea0, SLATE = 0x5a6067, GLASS = 0x20272d, OAK = 0x3a281a;
   const P = { stone: [], plain: [], roof: [], window: [], paint: [], glow: [], gold: [] }, tone = i => [S0, 0xcfc7b6, 0xc6beac, 0xd1cab9][Math.floor(hash(i, 5) * 4)];

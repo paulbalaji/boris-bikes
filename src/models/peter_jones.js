@@ -1,5 +1,6 @@
 // Peter Jones, Sloane Square: the glass front of 1936 that bends out of King's Road, round the corner and along the square.
 // The front is laid out along a path on the plan. Walls are drawn in "wall frames": x to the viewer's right along the wall, y up, z out towards the viewer.
+import { classical, night } from './_walls.js';
 export const meta = {
   id: 'peter_jones', name: 'Peter Jones',
   about: 'Built in the 1930s with one of the first glass curtain walls in Britain. The front bends to follow King\'s Road.',
@@ -8,40 +9,9 @@ export const meta = {
 const Y0 = 5, FH = 3.72, YT = Y0 + 4 * FH, YP = YT + .72, Y5 = 23.9, Y6 = 27.3, CAN = 3.95; // first floor, storey, top of the glass wall, parapet, fifth and sixth floor roofs, canopy
 const WHITE = 0xd9d6cb, PALE = 0xcac7bc, BRONZE = 0x786b58, DARK = 0x2e2a26, GLASS = 0x46555c, SLAB = 0xb9b5aa, ROOF = 0x7d7f7e;
 
-const mats = {};
-/** One of the kit's materials with light added after dark. code: GLSL that adds to totalEmissiveRadiance; vUv2 carries the uv of each corner. */
-function night(k, slot, name, code) {
-  if (mats[name]) return mats[name]; const base = k.materials()[slot], m = mats[name] = new k.THREE.MeshStandardMaterial({ vertexColors: true, roughness: base.roughness, metalness: base.metalness });
-  m.onBeforeCompile = s => { base.onBeforeCompile(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vUv2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUv2 = uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vUv2;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${code}`); };
-  m.customProgramCacheKey = () => 'nt' + name; m.name = name; return m;
-}
-
 export function build(k, detail) {
   const far = !!detail, near = !far, { THREE, box, cyl, lathe, rod, hash } = k;
-  const S = {}, G = {}, C = new Map(), v = new THREE.Vector3(); let mx = new THREE.Matrix4(), seed = 1;
-  const rnd = () => hash(seed++, 31), pick = a => a[Math.floor(rnd() * a.length)], lin = h => { let c = C.get(h); if (!c) C.set(h, c = new THREE.Color(h)); return c; };
-  /** Raw quad, anticlockwise from outside. f: brightness, or one per corner. */
-  function quad(slot, a, b, c, d, hex, f = 1, uv) {
-    const o = S[slot] ||= { p: [], c: [], u: [] }, q = lin(hex), P = [a, b, c, d].map(p => v.set(p[0], p[1], p[2]).applyMatrix4(mx).toArray()), T = uv || [0, 0, 1, 1], t = [[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]];
-    for (const i of c === d ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) { const m = Array.isArray(f) ? f[i] : f; o.p.push(...P[i]); o.c.push(q.r * m, q.g * m, q.b * m); o.u.push(...t[i]); }
-  }
-  const add = (slot, g) => { for (const q of [g].flat(4)) { const n = q.index ? q.toNonIndexed() : q; n.applyMatrix4(mx); (G[slot] ||= []).push(n); } };
-  const at = (x, y, z, ry, f) => { const old = mx; mx = old.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); f(); mx = old; };
-  /** Work on the wall standing on the line a -> b (a on the viewer's left): x along it, y up, z out towards the viewer. */
-  const wall = (a, b, f) => { const dx = b[0] - a[0], dz = b[1] - a[1]; at(a[0], 0, a[1], Math.atan2(-dz, dx), () => f(Math.hypot(dx, dz))); };
-  const face = (slot, x0, x1, y0, y1, z, hex, f = 1, uv) => quad(slot, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], hex, f, uv);
-  /** Block standing proud of a wall: no back. skip: sides never seen, any of 'l r t b'. */
-  function blk(slot, x0, x1, y0, y1, z0, z1, hex, f = 1, skip = '') {
-    face(slot, x0, x1, y0, y1, z1, hex, f); if (far && z1 - z0 < .3) return;
-    if (!skip.includes('l')) quad(slot, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], hex, f); if (!skip.includes('r')) quad(slot, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], hex, f);
-    if (!skip.includes('t')) quad(slot, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], hex, f); if (!skip.includes('b')) quad(slot, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], hex, f * .8);
-  }
-  /** Moulding: profile [[z,y],...] from below upwards, run along x0..x1, mitred by e0, e1 metres per metre of projection. */
-  const course = (slot, x0, x1, prof, hex, e0 = 0, e1 = 0, f = 1) => { for (let i = 0; i < prof.length - 1; i++) { const [a, c] = prof[i], [b, d] = prof[i + 1]; quad(slot, [x0 - a * e0, c, a], [x1 + a * e1, c, a], [x1 + b * e1, d, b], [x0 - b * e0, d, b], hex, (d === c && b > a ? .8 : 1) * f); } };
-  /** Drops triangles without area, joins everything in one slot. */
-  const tidy = g => { const p = g.attributes.position.array, keep = []; for (let i = 0; i < p.length; i += 9) { const a = p[i + 3] - p[i], b = p[i + 4] - p[i + 1], c = p[i + 5] - p[i + 2], d = p[i + 6] - p[i], e = p[i + 7] - p[i + 1], f = p[i + 8] - p[i + 2]; if ((b * f - c * e) ** 2 + (c * d - a * f) ** 2 + (a * e - b * d) ** 2 > 1e-11) keep.push(i / 9); } if (keep.length * 9 === p.length) return g; for (const [n, q] of Object.entries(g.attributes)) { const w = q.itemSize * 3, o = new Float32Array(keep.length * w); keep.forEach((t, i) => o.set(q.array.subarray(t * w, t * w + w), i * w)); g.setAttribute(n, new THREE.BufferAttribute(o, q.itemSize)); } return g; };
-  const geo = slot => { const o = S[slot], L = [...(G[slot] || [])]; if (o) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.computeVertexNormals(); L.push(g); } return L.length ? tidy(k.merge(L)) : null; };
-  const parts = (...names) => Object.fromEntries(names.map(n => [n, geo(n)]).filter(a => a[1]));
+  const { pick, quad, add, at, wall, face, blk, course, geo, parts, frame } = classical(k, far, 31);
 
   // ---------- the plan: sides of the building as chains of points about 1.25 m apart, each with its outward direction
   const bez = (a, c, b, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [0, 1].map(j => u * u * a[j] + 2 * u * t * c[j] + t * t * b[j]); });
@@ -112,7 +82,7 @@ export function build(k, detail) {
   function canopy(c, i0, i1, out) { // thin slab, lit from below, white light band over it
     along(c, 0, (w, i) => {
       const a = off(c, i, 0), O = [off(c, i, -out), off(c, i + 1, -out)]; // the outer edge in map metres, brought into this frame
-      const inv = mx.clone().invert(), q = O.map(p => { const r = new THREE.Vector3(p[0], 0, p[1]).applyMatrix4(inv); return [r.x, r.z]; }), y = CAN, h = .17;
+      const inv = frame().clone().invert(), q = O.map(p => { const r = new THREE.Vector3(p[0], 0, p[1]).applyMatrix4(inv); return [r.x, r.z]; }), y = CAN, h = .17;
       quad('paint', [0, y, -.12], [w, y, -.12], [q[1][0], y, q[1][1]], [q[0][0], y, q[0][1]], 0xd2cec2, .85); quad('paint', [0, y + h + .06, -1.7], [w, y + h + .06, -1.7], [w, y + h + .06, .04], [0, y + h + .06, .04], DARK); quad('paint', [q[0][0], y + h, q[0][1]], [q[1][0], y + h, q[1][1]], [w, y + h + .06, 0], [0, y + h + .06, 0], 0x8d8e8b); quad('metal', [q[0][0], y, q[0][1]], [q[1][0], y, q[1][1]], [q[1][0], y + h, q[1][1]], [q[0][0], y + h, q[0][1]], BRONZE, 1.15);
       face('paint', 0, w, y + h, Y0 - .3, .03, DARK); face('glow', 0, w, y + h + .12, Y0 - .38, .035, 0xb9b4a4); blk('paint', 0, w, Y0 - .3, Y0, 0, .07, PALE, 1, 'lr');
       if (near && i % 3 === 1) add('glow', spot(.09, 9, w / 2, y - .012, out * .55));

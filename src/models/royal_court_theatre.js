@@ -1,5 +1,6 @@
 // The Royal Court Theatre, east side of Sloane Square: red brick and stone in a free Italian manner, with a lit sign band over the doors.
 // Walls are drawn in "wall frames": x to the viewer's right along the wall, y up, z out towards the viewer.
+import { classical, night, PANES, FLOOD } from './_walls.js';
 export const meta = {
   id: 'royal_court_theatre', name: 'Royal Court Theatre',
   about: 'Opened in 1888. John Osborne\'s Look Back in Anger was first performed here in 1956.',
@@ -8,52 +9,10 @@ export const meta = {
 const BRICK = 0x7c4536, BRICK2 = 0x70463a, STONE = 0xc9c1ae, TRIM = 0xd2cab8, PAINT = 0xb9b7ae, DARK = 0x1c1f22, SLATE = 0x555b61, STOCK = 0x8d7558;
 const Y1 = 4.75, Y2 = 9.15, Y3 = 12.55, YC = 16, YP = 17.7; // first, second and third floors, cornice, parapet
 
-const mats = {};
-/** One of the kit's materials with light added after dark. code: GLSL that adds to totalEmissiveRadiance; vUv2 carries the uv of each corner, kP the place in the model. */
-function night(k, slot, name, code) {
-  if (mats[name]) return mats[name]; const base = k.materials()[slot], m = mats[name] = new k.THREE.MeshStandardMaterial({ vertexColors: true, roughness: base.roughness, metalness: base.metalness });
-  m.onBeforeCompile = s => { base.onBeforeCompile(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vUv2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUv2 = uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vUv2;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${code}`); };
-  m.customProgramCacheKey = () => 'nt' + name; m.name = name; return m;
-}
-const PANES = 'totalEmissiveRadiance += vec3(1., .66, .33) * uNight * vUv2.x * (.3 + .55 * vUv2.y);', FLOOD = w => `totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .76, .47) * uNight * (${w});`;
-
 export function build(k, detail) {
-  const far = !!detail, near = !far, { THREE, box, cyl, lathe, rod, hash } = k;
-  const S = {}, G = {}, C = new Map(), v = new THREE.Vector3(); let mx = new THREE.Matrix4(), seed = 1;
-  const rnd = () => hash(seed++, 31), pick = a => a[Math.floor(rnd() * a.length)], lin = h => { let c = C.get(h); if (!c) C.set(h, c = new THREE.Color(h)); return c; };
-  /** Raw quad, anticlockwise from outside. f: brightness, or one per corner. */
-  function quad(slot, a, b, c, d, hex, f = 1, uv) {
-    const o = S[slot] ||= { p: [], c: [], u: [] }, q = lin(hex), P = [a, b, c, d].map(p => v.set(p[0], p[1], p[2]).applyMatrix4(mx).toArray()), T = uv || [0, 0, 1, 1], t = [[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]];
-    for (const i of c === d ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) { const m = Array.isArray(f) ? f[i] : f; o.p.push(...P[i]); o.c.push(q.r * m, q.g * m, q.b * m); o.u.push(...t[i]); }
-  }
-  const add = (slot, g) => { for (const q of [g].flat(4)) { const n = q.index ? q.toNonIndexed() : q; n.applyMatrix4(mx); (G[slot] ||= []).push(n); } };
-  const at = (x, y, z, ry, f) => { const old = mx; mx = old.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); f(); mx = old; };
-  /** Work on the wall standing on the line a -> b (a on the viewer's left): x along it, y up, z out towards the viewer. */
-  const wall = (a, b, f) => { const dx = b[0] - a[0], dz = b[1] - a[1]; at(a[0], 0, a[1], Math.atan2(-dz, dx), () => f(Math.hypot(dx, dz))); };
-  const face = (slot, x0, x1, y0, y1, z, hex, f = 1, uv) => quad(slot, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], hex, f, uv);
-  /** Block standing proud of a wall: no back. skip: sides never seen, any of 'l r t b'. */
-  function blk(slot, x0, x1, y0, y1, z0, z1, hex, f = 1, skip = '') {
-    face(slot, x0, x1, y0, y1, z1, hex, f); if (far && z1 - z0 < .3) return;
-    if (!skip.includes('l')) quad(slot, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], hex, f); if (!skip.includes('r')) quad(slot, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], hex, f);
-    if (!skip.includes('t')) quad(slot, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], hex, f); if (!skip.includes('b')) quad(slot, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], hex, f * .8);
-  }
-  /** Moulding: profile [[z,y],...] from below upwards, run along x0..x1, mitred by e0, e1 metres per metre of projection. */
-  const course = (slot, x0, x1, prof, hex, e0 = 0, e1 = 0, f = 1) => { for (let i = 0; i < prof.length - 1; i++) { const [a, c] = prof[i], [b, d] = prof[i + 1]; quad(slot, [x0 - a * e0, c, a], [x1 + a * e1, c, a], [x1 + b * e1, d, b], [x0 - b * e0, d, b], hex, (d === c && b > a ? .8 : 1) * f); } };
-  /** Drops triangles without area, joins everything in one slot. */
-  const tidy = g => { const p = g.attributes.position.array, keep = []; for (let i = 0; i < p.length; i += 9) { const a = p[i + 3] - p[i], b = p[i + 4] - p[i + 1], c = p[i + 5] - p[i + 2], d = p[i + 6] - p[i], e = p[i + 7] - p[i + 1], f = p[i + 8] - p[i + 2]; if ((b * f - c * e) ** 2 + (c * d - a * f) ** 2 + (a * e - b * d) ** 2 > 1e-11) keep.push(i / 9); } if (keep.length * 9 === p.length) return g; for (const [n, q] of Object.entries(g.attributes)) { const w = q.itemSize * 3, o = new Float32Array(keep.length * w); keep.forEach((t, i) => o.set(q.array.subarray(t * w, t * w + w), i * w)); g.setAttribute(n, new THREE.BufferAttribute(o, q.itemSize)); } return g; };
-  const geo = slot => { const o = S[slot], L = [...(G[slot] || [])]; if (o) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.computeVertexNormals(); L.push(g); } return L.length ? tidy(k.merge(L)) : null; };
-  const parts = (...names) => Object.fromEntries(names.map(n => [n, geo(n)]).filter(a => a[1]));
-  // --- openings
-  const arc = (w, h, kind, n) => { const r = w / 2, rise = kind === 'round' ? r : kind === 'seg' ? w * .17 : 0; if (!rise) return [[-r, h], [r, h]]; return Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * (1 - i / n), x = kind === 'round' ? Math.cos(a) * r : -r + i / n * w; return [x, h - rise + (kind === 'round' ? Math.sin(a) * r : rise * (1 - (x / r) ** 2))]; }); };
-  const curve = o => arc(o.w, o.h, o.kind, far ? 6 : o.w > 2.6 ? 14 : 10).map(([x, y]) => [x + o.x, y + o.y]);
-  /** Piece of wall x0..x1, y0..y1 with openings {x (centre), y, w, h, kind, d (depth)} side by side. */
-  function panel(slot, x0, x1, y0, y1, z, hex, ops = [], g = [.95, .95, 1, 1]) {
-    let c = x0; for (const o of ops) {
-      const a = o.x - o.w / 2, b = o.x + o.w / 2, d = o.d ?? .25, P = curve(o), ys = P[0][1], h2 = o.rev ?? hex, s2 = o.rslot ?? slot; if (a - c > .005) face(slot, c, a, y0, y1, z, hex, g); if (o.y > y0 + .005) face(slot, a, b, y0, o.y, z, hex, g);
-      for (let i = 0; i < P.length - 1; i++) { const [p, q] = [P[i], P[i + 1]]; if (y1 - Math.min(p[1], q[1]) > .005) quad(slot, [...p, z], [...q, z], [q[0], y1, z], [p[0], y1, z], hex); quad(s2, [...p, z - d], [...q, z - d], [...q, z], [...p, z], h2, .72); }
-      quad(s2, [a, o.y, z], [a, o.y, z - d], [a, ys, z - d], [a, ys, z], h2, .9); quad(s2, [b, o.y, z - d], [b, o.y, z], [b, ys, z], [b, ys, z - d], h2, .9); if (o.y > y0 + .005) quad(s2, [a, o.y, z], [b, o.y, z], [b, o.y, z - d], [a, o.y, z - d], h2); c = b;
-    } if (x1 - c > .005) face(slot, c, x1, y0, y1, z, hex, g);
-  }
+  const far = !!detail, near = !far, { THREE, box, cyl, lathe, rod } = k;
+  const { rnd, quad, add, at, wall, face, blk, course, geo, parts, curve, panel, curveY, hood, keystone, swag, shield, corinthian, rail, dentils } = classical(k, far, 31);
+
   /** Window in an opening: glass that is lit in some rooms, frame, bars nx by ny. meet: the thick rail of a sash, as a share of the height. */
   function sash(o, z, { nx = 2, ny = 4, hex = 0xe3dfd3, meet = .5, on = -1, blind = true, glass = 0x3b464b, thin = .028 } = {}) {
     const a = o.x - o.w / 2, b = o.x + o.w / 2, g = z - (o.d ?? .25), t = .75 + rnd() * .5, P = curve(o), ys = P[0][1], r = rnd(), l = on >= 0 ? on : r < .5 ? .02 : .35 + rnd() * .5, H = o.h, uv = (p, q) => [l, (p - o.y) / H, l, (q - o.y) / H];
@@ -64,29 +23,10 @@ export function build(k, detail) {
     for (let i = 1; i < nx; i++) { const x = a + o.w * i / nx, top = o.kind ? curveY(P, x) : ys; F(x - thin / 2, x + thin / 2, o.y, top, .035); } for (let j = 1; j < ny; j++) { const y = o.y + H * j / ny; if (y < ys - .05) F(a, b, y - thin / 2, y + thin / 2, .035); } if (meet) F(a, b, o.y + H * meet - .035, o.y + H * meet + .035, .08);
     if (o.kind) { if (H * meet < ys - o.y - .3 || !meet) F(a, b, ys - .035, ys + .035, .06); for (let i = 0; i < P.length - 1; i++) { const [p, q] = [P[i], P[i + 1]], sh = ([x, y]) => [o.x + (x - o.x) * .93, ys + (y - ys) * .93 - .005]; quad('tint', [...sh(p), g + .07], [...sh(q), g + .07], [...q, g + .07], [...p, g + .07], hex); } }
   }
-  const curveY = (P, x) => { for (let i = 0; i < P.length - 1; i++) if (x <= P[i + 1][0]) return P[i][1] + (P[i + 1][1] - P[i][1]) * (x - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[0][1]; };
-  /** Raised band following the head of an arched opening, from r0 to r1 outside its edge, standing p proud. */
-  function hood(slot, o, r0, r1, z, p, hex, n = 0, key = 0) {
-    const r = o.w / 2, cy = o.y + o.h - r, m = n || (far ? 6 : 12), pt = (a, q) => [o.x + Math.cos(a) * (r + q), cy + Math.sin(a) * (r + q)];
-    for (let i = 0; i < m; i++) { const A = Math.PI * (1 - i / m), B = Math.PI * (1 - (i + 1) / m), gap = n ? .012 : 0, q = [pt(A - gap, r0), pt(B + gap, r0), pt(B + gap, r1), pt(A - gap, r1)], f = n ? .92 + rnd() * .14 : 1; quad(slot, ...q.map(c => [...c, z + p]), hex, f); if (far) continue; quad(slot, [...q[0], z], [...q[1], z], [...q[1], z + p], [...q[0], z + p], hex, .75 * f); quad(slot, [...q[3], z + p], [...q[2], z + p], [...q[2], z], [...q[3], z], hex, f); }
-    if (key && !far) keystone(slot, o.x, cy + r, key, z, p, hex);
-  }
-  function keystone(slot, x, y, s, z, p, hex) { const c = .13 * s, y0 = y - .05, y1 = y + .42 * s, f = z + p + .08; quad(slot, [x - c, y0, f], [x + c, y0, f], [x + c * 1.5, y1, f + .04], [x - c * 1.5, y1, f + .04], hex, 1.04); quad(slot, [x - c, y0, z], [x - c, y0, f], [x - c * 1.5, y1, f + .04], [x - c * 1.5, y1, z], hex, .85); quad(slot, [x + c, y0, f], [x + c, y0, z], [x + c * 1.5, y1, z], [x + c * 1.5, y1, f + .04], hex, .85); quad(slot, [x - c, y0, z], [x + c, y0, z], [x + c, y0, f], [x - c, y0, f], hex, .7); quad(slot, [x - c * 1.5, y1, f + .04], [x + c * 1.5, y1, f + .04], [x + c * 1.5, y1, z], [x - c * 1.5, y1, z], hex); }
-  // --- carving
-  function swag(slot, x, y, w, z, r, hex) { if (far) return; const m = 9, b = Array.from({ length: m }, (_, i) => { const t = i / (m - 1) * 2 - 1; return { at: [x + t * w / 2, y - w * .24 * (1 - t * t), z + r * .3], r: r * (.5 + .8 * (1 - t * t)) * (i % 2 ? 1.2 : .85) }; }); add(slot, k.body(b, hex, 6)); for (const s of [-1, 1]) add(slot, k.body([{ at: [x + s * w / 2, y + .1, z + .04], r: r * .8 }, { at: [x + s * w / 2, y - .02, z + .05], r }, { at: [x + s * w / 2, y - w * .36, z + .03], r: r * .3 }], hex, 5)); }
-  function shield(slot, x, y, z, s, hex) { if (far) return; const g = [k.put(lathe([[.42, 0], [.4, .08], [.34, .1], [.3, .07], [.2, .15], [0, .2]], hex, 14), { rot: [Math.PI / 2, 0, 0], scale: [1, 1.25, 1] })]; for (const q of [-1, 1]) g.push(k.body([{ at: [q * .12, .62, .06], r: .05 }, { at: [q * .38, .5, .1], r: .09 }, { at: [q * .52, .2, .09], r: .08 }, { at: [q * .44, -.15, .08], r: .06 }, { at: [q * .5, -.42, .08], r: .09 }, { at: [q * .2, -.6, .06], r: .05 }], hex, 5)); add(slot, k.put(g, { at: [x, y, z], scale: s })); }
+
   /** Leaf scrolls running out both ways from the middle, to fill a panel or a pediment. */
   function scrolls(slot, x, y, z, w, h, hex, n = 3) { if (far) return; for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const c = x + s * w / 2 * (i + .75) / (n + .3), r = h * .42 * (1 - i / n * .45), P = []; for (let j = 0; j <= 9; j++) { const a = j / 9 * 5.2 + (i % 2 ? Math.PI : 0), q = r * (1 - j / 9 * .78); P.push({ at: [c + s * Math.cos(a) * q * 1.15, y + Math.sin(a) * q * (i % 2 ? 1 : -1), z + .03], r: r * .17 * (1.15 - j / 12) }); } add(slot, k.body(P, hex, 4)); add(slot, k.put(lathe([[r * .3, 0], [r * .25, .05], [0, .09]], hex, 8), { at: [c, y, z + .02], rot: [Math.PI / 2, 0, 0] })); } }
-  /** Three-quarter column with a leafy capital, axis on the wall face. */
-  function corinthian(slot, x, y, h, r, z, hex) {
-    const n = far ? 8 : 18, ch = r * 2.3, g = [box(r * 2.7, r * .4, r * 2.7, hex, 0, r * .2), lathe([[r * 1.32, r * .4], [r * 1.35, r * .55], [r * 1.12, r * .8], [r * 1.2, r * .95], [r, r * 1.1], [r * .99, h * .35], [r * .86, h - ch], [r * .95, h - ch + .03], [r * .8, h - ch + .08], [r * .85, h - ch * .5], [r * 1.2, h - r * .35]], hex, n), box(r * 2.5, r * .35, r * 2.5, hex, 0, h - r * .17)];
-    if (near) { for (let q = 0; q < 2; q++) for (let i = 0; i < 8; i++) { const a = (i + q * .5) / 8 * 6.283, y0 = h - ch + .06 + q * ch * .3, R = r * (.86 + q * .06); if (Math.cos(a) < -.4) continue; g.push(k.put(k.body([{ at: [0, 0, 0], r: [r * .24, r * .06] }, { at: [0, ch * .28, r * .06], r: [r * .27, r * .06] }, { at: [0, ch * .42, r * .24], r: [r * .15, r * .07] }, { at: [0, ch * .36, r * .36], r: .008 }], hex, 4), { at: [Math.sin(a) * R, y0, Math.cos(a) * R], rot: [0, a, 0] })); } for (const s of [-1, 1]) g.push(k.put(cyl(r * .3, r * .3, r * .22, hex, 9), { at: [s * r * 1.05, h - r * .62, r * 1.05], rot: [Math.PI / 2, 0, -s * .78] })); }
-    add(slot, k.put(g, { at: [x, y, z] }));
-  }
-  /** Row of turned balusters between rails, along x. */
-  function rail(slot, x0, x1, y, h, z, hex, gap = .3) { blk(slot, x0, x1, y, y + h * .16, z - .28, z, hex, 1, 'b'); blk(slot, x0, x1, y + h * .84, y + h, z - .32, z + .03, hex); if (far) { face(slot, x0, x1, y + h * .16, y + h * .84, z - .15, hex, .62); return; } const n = Math.max(1, Math.floor((x1 - x0) / gap)); for (let i = 0; i < n; i++) add(slot, lathe([[.055, 0], [.1, h * .2], [.045, h * .48], [.065, h * .68]], hex, 6, x0 + (i + .5) * (x1 - x0) / n, y + h * .16, z - .14)); }
-  /** Blocks under a cornice. */
-  const dentils = (slot, x0, x1, y0, y1, z, p, w, pitch, hex) => { if (far) return; const n = Math.round((x1 - x0) / pitch); for (let i = 0; i < n; i++) { const x = x0 + (i + .5) * (x1 - x0) / n; blk(slot, x - w / 2, x + w / 2, y0, y1, z, z + p, hex, 1, 't'); } };
+
   const A = [-9.3, -14.1], B = [-6.5, 1.9], L = Math.hypot(2.8, 16), OUT = [3.1, 13.14], MID = 8.12, X = [0, .75, 4.55, 5.2, 11.04, 11.69, 15.49, L]; // piers between the three bays
   const ped = (slot, x, y, w, h, z, d, hex) => { // raking pediment with a sunk field
     quad(slot, [x - w / 2, y, z + .05], [x + w / 2, y, z + .05], [x, y + h, z + .05], [x, y + h, z + .05], hex, .92); const t = .24; for (const s of [-1, 1]) { const o = [x + s * (w / 2 + .25), y], p = [x, y + h + .1], q = (a, z) => [...a, z], up = a => [a[0], a[1] + t], F = (...v) => quad(slot, ...(s < 0 ? v : [v[1], v[0], v[3], v[2]]), hex); F(q(o, z + d), q(p, z + d), q(up(p), z + d + .08), q(up(o), z + d + .08)); F(q(o, z), q(p, z), q(p, z + d), q(o, z + d)); F(q(up(o), z + d + .08), q(up(p), z + d + .08), q(up(p), z - .3), q(up(o), z - .3)); }

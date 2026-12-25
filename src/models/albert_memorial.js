@@ -3,6 +3,7 @@ const C = [.7, -1.9], YAW = .112, SA = Math.sin(YAW), CA = Math.cos(YAW);       
 const world = (x, z) => [+(C[0] + x * CA + z * SA).toFixed(2), +(C[1] - x * SA + z * CA).toFixed(2)];
 const FENCE = 23.4, SQ = r => [[-r, -r], [r, -r], [r, r], [-r, r]].map(p => world(...p));
 
+import { carver } from './_memorial.js';
 export const meta = {
   id: 'albert_memorial', name: 'Albert Memorial',
   about: 'George Gilbert Scott put a gilded Prince Albert under a Gothic canopy, with 169 carved artists round the base.',
@@ -13,40 +14,16 @@ export const meta = {
 const MARBLE = 0xd9d5ca, MARBLE2 = 0xc6c1b4, GRAN = 0xa8a49b, GRAN2 = 0x98948c, STONE = 0xcbbfa6, GOLD = 0xf0c052, RED = 0x7d463b, GREYP = 0x6f7174, LEAD = 0x59666b, BRONZE = 0x6a5638, BLUE = 0x24407a;
 
 // floodlit after dark, brightest under the canopy; the shared material plus warm light from below
-const far0 = d => d > 0 ? .28 : 1, lit = new Map();
+const lit = new Map();
 function flood(k, slot, power) {
   if (!lit.has(slot)) { const a = k.materials()[slot], m = a.clone(); m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1., .84, .6) * uNight * ${power.toFixed(2)} * (.55 - .45 * kN.y) * (.3 + .7 * smoothstep(2., 8., kP.y)) * mix(1., .55, smoothstep(24., 46., kP.y));`); }; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'albmem' + power; m.name = slot; lit.set(slot, m); }
   return lit.get(slot);
 }
 
 export function build(k, detail) {
-  let LOD = far0(detail); const lod = (q, f) => { const was = LOD; LOD *= q; const g = f(); LOD = was; return g; };
   const { THREE, hash, box, cyl, lathe, put, prism, merge, wallWith } = k, far = detail > 0, PI = Math.PI, { sin, cos, abs, max, min, exp, hypot, floor } = Math;
-  const n_ = (a, lo = 5) => max(lo, Math.round(a * LOD)), sub_ = n => LOD < .5 ? 1 : LOD < .8 ? max(1, Math.round(n * .5)) : n, tmp = new THREE.Color(), mix = (a, b, t) => a + (b - a) * t;
+  const { fineness, lod, n_, sub_, tmp, mix, surf, sweep, mould, square, catmull, limb, standRobe, feather, all } = carver(k, detail);
 
-  // ---- surfaces with colour in the folds: f(u, v) -> [x, y, z, brightness]
-  function surf(nu, nv, f, hex, close = true) {
-    const P = [], K = [], I = [], m = close ? nu : nu + 1; tmp.set(hex); const { r, g, b } = tmp;
-    for (let i = 0; i <= nv; i++) for (let j = 0; j < m; j++) { const q = f(j / nu, i / nv), s = q[3] ?? 1; P.push(q[0], q[1], q[2]); K.push(r * s, g * s, b * s); }
-    const same = (a, b) => abs(P[a * 3] - P[b * 3]) + abs(P[a * 3 + 1] - P[b * 3 + 1]) + abs(P[a * 3 + 2] - P[b * 3 + 2]) < 1e-5; // skip the slivers at the poles
-    for (let i = 0; i < nv; i++) for (let j = 0; j < nu; j++) { const a = i * m + j, c = i * m + (j + 1) % m; if (!same(a, c)) I.push(a, c, a + m); if (!same(a + m, c + m)) I.push(c, c + m, a + m); }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); G.setIndex(I); G.computeVertexNormals(); return G.toNonIndexed();
-  }
-  // profile [[r, y], ...] swept round the axis between two angles; crisp profile, smooth round
-  function sweep(prof, seg, hex, a0 = 0, a1 = PI * 2) {
-    const P = [], N = [], push = (p, a, n) => { P.push(sin(a) * p[0], p[1], cos(a) * p[0]); N.push(sin(a) * n[0], n[1], cos(a) * n[0]); };
-    for (let i = 0; i < prof.length - 1; i++) { const p = prof[i], q = prof[i + 1], l = hypot(q[0] - p[0], q[1] - p[1]) || 1, n = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; for (let j = 0; j < seg; j++) { const a = mix(a0, a1, j / seg), b = mix(a0, a1, (j + 1) / seg); push(p, a, n); push(p, b, n); push(q, a, n); push(p, b, n); push(q, b, n); push(q, a, n); } }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return k.paint(G, hex);
-  }
-  // profile [[out, y], ...] run round a plan ring (same turning sense as sweep), mitred at the corners
-  function mould(ring, prof, hex) {
-    const n = ring.length, E = ring.map((p, i) => { const q = ring[(i + 1) % n], l = hypot(q[0] - p[0], q[1] - p[1]); return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; });
-    const M = E.map((e, i) => { const d = E[(i + n - 1) % n], c = 1 + e[0] * d[0] + e[1] * d[1]; return [(e[0] + d[0]) / c, (e[1] + d[1]) / c]; }), at = (i, [o, y]) => { i %= n; return [ring[i][0] + M[i][0] * o, y, ring[i][1] + M[i][1] * o]; }, P = [];
-    for (let s = 0; s < prof.length - 1; s++) for (let i = 0; i < n; i++) { const a = at(i, prof[s]), b = at(i + 1, prof[s]), c = at(i, prof[s + 1]), d = at(i + 1, prof[s + 1]); P.push(...a, ...b, ...c, ...b, ...d, ...c); }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.computeVertexNormals(); return k.paint(G, hex);
-  }
-  const square = a => [[-a, a], [a, a], [a, -a], [-a, -a]];
-  const catmull = (L, t) => { const n = L.length - 1, x = min(n - 1e-6, max(0, t * n)), i = Math.floor(x), f = x - i, a = L[max(0, i - 1)], b = L[i], c = L[i + 1], d = L[min(n, i + 2)]; return b.map((_, q) => { const A = a[q] ?? 0, B = b[q] ?? 0, C2 = c[q] ?? 0, D = d[q] ?? 0; return .5 * (2 * B + (C2 - A) * f + (2 * A - 5 * B + 4 * C2 - D) * f * f + (3 * B - A - 3 * C2 + D) * f * f * f); }); };
   // cloth: rings [y, cx, cz, rx, rz, fold depth], folds sharpen into ridges and shade themselves
   function robe(rings, hex, { seg = 40, sub = 3, folds = 9, seed = 1, twist = .8, cut, least = 8 } = {}) {
     seg = n_(seg, far ? 6 : least); const nv = far ? Math.ceil((rings.length - 1) * .75) : (rings.length - 1) * sub_(sub), amp = far ? .5 : 1;
@@ -56,11 +33,7 @@ export function build(k, detail) {
       const d = (1 - w) * .72 + w2 * .28, f = (1 + (d - .4) * (q[5] || 0) * amp) * (cut ? cut(a, q[0]) : 1); return [q[1] + sin(a) * q[3] * f * end, q[0], q[2] + cos(a) * q[4] * f * end, 1 - min(.5, (1 - d) * (q[5] || 0) * 2.6)];
     }, hex);
   }
-  // round limb through points [x, y, z, r], frames carried along so that it never twists
-  function limb(pts, hex, seg = 9, sub = 4, mod) {
-    seg = n_(seg, 4); const nv = far ? max(2, Math.ceil((pts.length - 1) * .6)) : (pts.length - 1) * sub_(sub), R = [], V = (x, y, z) => new THREE.Vector3(x, y, z); for (let i = 0; i <= nv; i++) R.push(catmull(pts, i / nv)); let nx = null; const F = R.map((q, i) => { const a = R[max(0, i - 1)], b = R[min(nv, i + 1)], t = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (!nx) nx = abs(t.x) < .8 ? V(1, 0, 0) : V(0, 0, 1); nx.addScaledVector(t, -nx.dot(t)).normalize(); return [nx.clone(), t.clone().cross(nx)]; });
-    return surf(seg, nv + 2, (u, v) => { const i = Math.round(v * (nv + 2)) - 1, c = min(nv, max(0, i)), q = R[c], e = i < 0 || i > nv ? 0 : 1, a = u * PI * 2, [x, y] = F[c], m = mod ? mod(a, c / nv) : 1, X = cos(a) * q[3] * e * m, Y = sin(a) * q[3] * e * m; return [q[0] + x.x * X + y.x * Y, q[1] + x.y * X + y.y * Y, q[2] + x.z * X + y.z * Y, mod ? min(1, .3 + m * .7) : 1]; }, hex);
-  }
+
   const blob = (rx, ry, rz, hex, x = 0, y = 0, z = 0, d = null, nu = 14, nv = 9) => surf(n_(nu, nu > 20 ? 7 : 5), n_(nv, nv > 11 ? 5 : 3), (u, v) => { const a = u * PI * 2, b = (v - .5) * PI, X = sin(a) * cos(b), Y = sin(b), Z = cos(a) * cos(b), f = d ? d(a, b, X, Y, Z) : 1; return [x + X * rx * f, y + Y * ry * f, z + Z * rz * f, d ? min(1, .35 + .65 * f) : 1]; }, hex);
   // a head looking along +z, chin near y = -.11
   function head(hex, { hair = 'bun', fine = 1, full = 0 } = {}) {
@@ -75,18 +48,14 @@ export function build(k, detail) {
   function lite(o) { const h = o.hex ?? MARBLE, py = o.py ?? .93, top = py + .5, low = py < .8, rows = low ? [[py - .5, .3, .38, .16], [py, .28, .38, .14], [py + .1, .18, .13, 0], [top - .06, .22, .11, 0], [top, .05, .05, 0]] : [[0, .27, .23, 0], [py, .18, .13, 0], [top - .06, .22, .11, 0], [top, .05, .05, 0]], n = rows.length - 1, g = [surf(5, n, (u, v) => { const q = rows[Math.round(v * n)], a = u * PI * 2; return [sin(a) * q[1], q[0], cos(a) * q[2] + q[3]]; }, h), surf(4, 2, (u, v) => { const a = u * PI * 2, b = v === .5 ? .1 : 0; return [sin(a) * b, top + .02 + v * .3, cos(a) * b + (o.lean ?? 0)]; }, h)]; if (!far) for (const [s, A] of [[-1, o.armR], [1, o.armL]]) if (A) g.push(limb([[s * .17, py + .44, 0, .062], [...A[0], .05], [...A[1], .03]], h, 4, 1)); if (far) for (const A of [o.armR, o.armL]) if (A && A[1][1] > py + .6) g.push(box(.08, .5, .08, h, A[1][0] * .9, A[1][1] - .2, A[1][2])); return g; }
   function human_(o) {
     const h = o.hex ?? MARBLE, m = o.male, P = [], py = o.py ?? .93, dx = o.sway ?? 0, lz = o.lean ?? 0, S = o.seed ?? 1, top = py + .5, w = m ? 1.12 : 1;
-    P.push(robe([[py - .1, 0, 0, .15 * w, .115, 0], [py, 0, 0, .172, .125, 0], [py + .16, dx * .5, lz * .3, (m ? .142 : .125), .1, 0], [py + .33, dx, lz * .7 + .012, .158 * w, m ? .128 : .135, 0], [py + .45, dx, lz - .005, .172 * w, .095, 0], [py + .505, dx, lz - .01, .105 * w, .072, 0], [py + .54, dx, lz, .056, .054, 0], [py + .62, dx, lz + .012, .05, .052, 0]].map(r => { r[5] = o.bare ? 0 : .13; return r; }), h, { seg: o.bare ? 16 : 26, folds: 7, seed: S, twist: 2.4, sub: LOD < .3 ? 1 : 2 }));
-    if (!m && !far && LOD > .23) for (const s of [-1, 1]) P.push(blob(.07, .068, .05, h, dx + s * .066, py + .34, lz * .7 + .092, null, 14, 10)); if (o.bare && m && !far) for (const s of [-1, 1]) P.push(blob(.085, .06, .04, h, dx + s * .08, py + .37, lz * .7 + .105, null, 9, 6));
+    P.push(robe([[py - .1, 0, 0, .15 * w, .115, 0], [py, 0, 0, .172, .125, 0], [py + .16, dx * .5, lz * .3, (m ? .142 : .125), .1, 0], [py + .33, dx, lz * .7 + .012, .158 * w, m ? .128 : .135, 0], [py + .45, dx, lz - .005, .172 * w, .095, 0], [py + .505, dx, lz - .01, .105 * w, .072, 0], [py + .54, dx, lz, .056, .054, 0], [py + .62, dx, lz + .012, .05, .052, 0]].map(r => { r[5] = o.bare ? 0 : .13; return r; }), h, { seg: o.bare ? 16 : 26, folds: 7, seed: S, twist: 2.4, sub: fineness() < .3 ? 1 : 2 }));
+    if (!m && !far && fineness() > .23) for (const s of [-1, 1]) P.push(blob(.07, .068, .05, h, dx + s * .066, py + .34, lz * .7 + .092, null, 14, 10)); if (o.bare && m && !far) for (const s of [-1, 1]) P.push(blob(.085, .06, .04, h, dx + s * .08, py + .37, lz * .7 + .105, null, 9, 6));
     P.push(...put(head(h, { hair: o.hair ?? (m ? 'short' : 'bun') }), { at: [dx, top + .19, lz + .03], rot: [o.nod ?? 0, o.turn ?? 0, 0] }));
-    for (const [s, A] of [[-1, o.armR], [1, o.armL]]) if (A) { const sh = [dx + s * .175 * w, py + .44, lz - .005], r = m ? 1.18 : 1, sl = o.sleeves ? 1.55 : 1, [e, q] = A; P.push(limb([[sh[0] - s * .05, sh[1] - .01, sh[2], .06 * r], [...sh, .06 * r * (sl > 1 ? 1.15 : 1)], [mix(sh[0], e[0], .5), mix(sh[1], e[1], .5), mix(sh[2], e[2], .5), .052 * r * sl], [...e, .042 * r * sl], [mix(e[0], q[0], .4), mix(e[1], q[1], .4), mix(e[2], q[2], .4), .041 * r * (sl > 1 ? 1.7 : 1)], [...q, .027 * r]], h, 9, 2)); if (far || LOD < .23) continue; const l = hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]), d = [0, 1, 2].map(i => (q[i] - e[i]) / l); P.push(limb([[...q, .03], [q[0] + d[0] * .06, q[1] + d[1] * .06, q[2] + d[2] * .06, .042], [q[0] + d[0] * .13, q[1] + d[1] * .13, q[2] + d[2] * .13, .022]], h, 7, 2)); }
-    for (const [s, L] of [[-1, o.legR], [1, o.legL]]) if (L) { const [q, a] = L, hp = [s * .09, py - .03, 0], cv = o.cover ? 1.12 : 1; P.push(limb([[...hp, .1 * cv], [mix(hp[0], q[0], .5), mix(hp[1], q[1], .5), mix(hp[2], q[2], .5), .088 * cv], [...q, .062 * cv], [mix(q[0], a[0], .35), mix(q[1], a[1], .35), mix(q[2], a[2], .35) - .012, .06 * cv], [...a, .036 * cv]], h, 10, 3)); if (far || LOD < .23) continue; const f = o.foot?.[s] ?? [0, -.03, .16]; P.push(limb([[a[0], a[1] - .015, a[2] - .05, .034], [a[0], a[1] - .02, a[2] + .03, .043], [a[0] + f[0], a[1] + f[1], a[2] + f[2], .026]], h, 7, 2)); }
+    for (const [s, A] of [[-1, o.armR], [1, o.armL]]) if (A) { const sh = [dx + s * .175 * w, py + .44, lz - .005], r = m ? 1.18 : 1, sl = o.sleeves ? 1.55 : 1, [e, q] = A; P.push(limb([[sh[0] - s * .05, sh[1] - .01, sh[2], .06 * r], [...sh, .06 * r * (sl > 1 ? 1.15 : 1)], [mix(sh[0], e[0], .5), mix(sh[1], e[1], .5), mix(sh[2], e[2], .5), .052 * r * sl], [...e, .042 * r * sl], [mix(e[0], q[0], .4), mix(e[1], q[1], .4), mix(e[2], q[2], .4), .041 * r * (sl > 1 ? 1.7 : 1)], [...q, .027 * r]], h, 9, 2)); if (far || fineness() < .23) continue; const l = hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]), d = [0, 1, 2].map(i => (q[i] - e[i]) / l); P.push(limb([[...q, .03], [q[0] + d[0] * .06, q[1] + d[1] * .06, q[2] + d[2] * .06, .042], [q[0] + d[0] * .13, q[1] + d[1] * .13, q[2] + d[2] * .13, .022]], h, 7, 2)); }
+    for (const [s, L] of [[-1, o.legR], [1, o.legL]]) if (L) { const [q, a] = L, hp = [s * .09, py - .03, 0], cv = o.cover ? 1.12 : 1; P.push(limb([[...hp, .1 * cv], [mix(hp[0], q[0], .5), mix(hp[1], q[1], .5), mix(hp[2], q[2], .5), .088 * cv], [...q, .062 * cv], [mix(q[0], a[0], .35), mix(q[1], a[1], .35), mix(q[2], a[2], .35) - .012, .06 * cv], [...a, .036 * cv]], h, 10, 3)); if (far || fineness() < .23) continue; const f = o.foot?.[s] ?? [0, -.03, .16]; P.push(limb([[a[0], a[1] - .015, a[2] - .05, .034], [a[0], a[1] - .02, a[2] + .03, .043], [a[0] + f[0], a[1] + f[1], a[2] + f[2], .026]], h, 7, 2)); }
     if (o.skirt) P.push(robe(o.skirt, h, { seg: o.fseg ?? 38, folds: o.folds ?? 11, seed: S + 3, twist: o.twist ?? .7, least: 11 })); return P;
   }
-  const seatRobe = (w = 1, hem = 0) => [[hem, 0, .4, .3 * w, .27, .3], [.12, 0, .38, .26 * w, .25, .26], [.36, 0, .3, .24 * w, .3, .2], [.5, 0, .22, .25 * w, .35, .12], [.57, 0, .12, .24 * w, .3, .1], [.62, 0, .0, .21, .17, .1], [.72, 0, -.02, .17, .125, .1]];
-  const standRobe = (o = {}) => [[0, 0, o.back ?? -.02, .3, .27, .3], [.1, 0, o.back ?? -.02, .26, .23, .3], [.4, 0, 0, .215, .185, .26], [.7, 0, 0, .2, .165, .2], [.95, 0, 0, .185, .14, .14], [1.08, 0, 0, .135, .11, .1], [1.13, 0, 0, .12, .1, 0]];
 
-  // feathers and wings: leading edge given in a flat (out, up) frame, bent back by `sweepBack`
-  function feather(b, d, len, w, nrm, hex, th = .012) { const D = new THREE.Vector3(...d).normalize(), N = new THREE.Vector3(...nrm).normalize(), S = N.clone().cross(D).normalize(), R = far ? [[0, .6], [1, .5]] : [[0, .5], [.6, 1], [1, .12]], m = R.length - 1; return surf(4, m, (u, v) => { const [t, q] = R[Math.round(v * m)], a = u * PI * 2, x = cos(a) * w * q, y = sin(a) * th * (1.2 - t), dip = -t * t * len * .06; return [b[0] + D.x * len * t + S.x * x + N.x * (y + dip), b[1] + D.y * len * t + S.y * x + N.y * (y + dip), b[2] + D.z * len * t + S.z * x + N.z * (y + dip), .86 + .14 * abs(cos(a))]; }, hex); }
   function wing(side, { edge, ang, len, back = .5, hex, n = 15, w = .062 }) {
     const c = cos(back), s = -sin(back), to = (a, b, off = 0) => [side * (a * c - off * s * 0) + side * off * -s, b, a * s + off * c * 1], nrm = [side * -s, 0, c], P = [], L = far ? [[1, 1, 0]] : [[1, 1, 0], [.62, .92, 1], [.34, .85, 2]]; if (far) n = 3;
     for (const [q, ww, i] of L) for (let j = 0; j < n - i; j++) { const t = (j + .5 * (i % 2) + .3) / (n - .4), p = catmull(edge, min(1, t)), a = mix(ang[0], ang[1], t ** 1.15), ln = catmull(len.map(x => [x]), t)[0] * q * (1 + .05 * (hash(j, i) - .5)); P.push(feather(to(p[0], p[1], 0), [side * cos(a) * c, sin(a), cos(a) * s], ln, w * ww * (far ? 3 : 1), nrm, hex, .012 + i * .012)); }
@@ -189,7 +158,7 @@ export function build(k, detail) {
     au.push(blob(.26, .3, .26, GOLD, 0, AP + .45, z + .05, a => 1 + .1 * cos(a * 4), 8, 6), box(.12, 1.5, .12, GOLD, 0, AP + 1.1, z + .05), box(.75, .13, .13, GOLD, 0, AP + 1.35, z + .05), ...(far ? [] : [blob(.13, .17, .13, GOLD, 0, AP + 1.9, z + .05, null, 6, 5)])); P.gold.push(...put(au, ro));
     // glass mosaic on gold: one art enthroned in each gable, two figures below; and the words of dedication
     const tri = [[-gw + .85, .28], [gw - .85, .28], [0, gh - 1.35]], sh = new THREE.ShapeGeometry(new THREE.Shape(tri.map(p => new THREE.Vector2(...p)))).toNonIndexed(), up = (geo, u0, v0, u1, v1) => { const A = geo.attributes.position, U = geo.attributes.uv; for (let j = 0; j < A.count; j++) U.setXY(j, (A.getX(j) - u0) / (u1 - u0), (A.getY(j) - v0) / (v1 - v0)); return k.paint(geo, 0xffffff); };
-    extra.push(k.decal(put(up(sh, -gw, 0, gw, gh), { at: [0, gb, z - .035] }), 512, 512, (c, w, h) => mosaic(c, w, h, i), { rough: .45, glow: .5, key: 'albmem-gable' + i })); put(extra[extra.length - 1].geo, ro); 
+    extra.push(k.decal(put(up(sh, -gw, 0, gw, gh), { at: [0, gb, z - .035] }), 512, 512, (c, w, h) => mosaic(c, w, h, i), { rough: .45, glow: .5, key: 'albmem-gable' + i })); put(extra[extra.length - 1].geo, ro);
     const sp = new THREE.ShapeGeometry(new THREE.Shape([[-edge, 1.6], [-W / 2 - .3, 1.4], ...arc(W + 1.02, 8).slice().reverse(), [W / 2 + .3, 1.4], [edge, 1.6], [edge, YC - YS - .32], [-edge, YC - YS - .32]].filter(p => abs(p[0]) <= edge + .001 && p[1] > 1.3).map(p => new THREE.Vector2(...p)))).toNonIndexed(); extra.push(k.decal(put(up(sp, -edge, 0, edge, YC - YS), { at: [0, YS, z + .012] }), 512, 512, spandrel, { rough: .45, glow: .5, key: 'albmem-spandrel' })); put(extra[extra.length - 1].geo, ro);
     extra.push(k.decal(put(k.card(edge * 2 + .4, .42, 0, 0, 0), { at: [0, 0, 0] }), 1024, 72, (c, w, h) => { c.fillStyle = '#1d3a78'; c.fillRect(0, 0, w, h); c.fillStyle = '#e8bf5c'; c.fillRect(0, 0, w, 5); c.fillRect(0, h - 5, w, 5); c.font = `700 ${i % 2 ? 36 : 42}px ${k.FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(LINES[i], w / 2, h / 2 + 2, w - 24); }, { rough: .4, glow: .5, key: 'albmem-words' + i })); put(extra[extra.length - 1].geo, { at: [0, YC - .52, z + .32] }); put(extra[extra.length - 1].geo, ro); g.push(box(edge * 2 + .4, .46, .28, STONE, 0, YC - .52, z + .16));
     return g;
@@ -236,6 +205,6 @@ export function build(k, detail) {
   // ---------- weather, then onto the map
   const weather = (g, amt = 1) => { const N = g.attributes.normal.array, A = g.attributes.position.array, K = g.attributes.color.array; for (let i = 0; i < N.length; i += 3) { const y = N[i + 1], f = 1 - amt * ((y < 0 ? -y * .3 : y > .6 ? .06 : 0) + .05 * (1 + sin(A[i] * 5 + A[i + 2] * 4)) * max(0, sin(A[i + 1] * .9 + 2))); K[i] *= f; K[i + 1] *= f * .995; K[i + 2] *= f * (1 - .03 * amt); } };
   for (const s of ['stone', 'plain', 'marble']) P[s].forEach(g => weather(g)); const place = L => put(put(L, { rot: [0, YAW, 0] }), { at: [C[0], 0, C[1]] }); for (const s in P) P[s] = place(P[s].flat(4)); for (const e of extra) place([e.geo]);
-  const all = L => merge(L.map(g => g.index ? g.toNonIndexed() : g)); extra.push({ geo: all([...P.plain, ...P.marble]), mat: flood(k, 'plain', .7) }, { geo: all(P.gold), mat: flood(k, 'gold', .75) }, { geo: all([...P.metal, ...P.bronze]), mat: flood(k, 'metal', .5) });
+ extra.push({ geo: all([...P.plain, ...P.marble]), mat: flood(k, 'plain', .7) }, { geo: all(P.gold), mat: flood(k, 'gold', .75) }, { geo: all([...P.metal, ...P.bronze]), mat: flood(k, 'metal', .5) });
   return { parts: { stone: P.stone, paint: [...P.paint, ...P.iron], roof: P.roof, glow: P.glow }, extra };
 }
