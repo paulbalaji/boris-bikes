@@ -1,7 +1,7 @@
 // The small physics world round the people who are down: the ground, walls, posts, cars and the bike near them, and the way from the game's bones to the ragdoll's and back.
 // Its axes are the game's; only the origin moves, so that numbers stay small. Game people face -z when their yaw is 0 and yaw grows to the right; ragdolls face +z and theirs grows to the left.
-import { add, clamp, cross, len, mul, norm, qconj, qmul, qrot, qyaw, sub, toQ, toM } from './math.js';
-import { World } from './world.js';
+import { add, clamp, cross, dot, len, mul, qconj, qmul, qrot, qyaw, sub, toQ, toM } from './math.js';
+import { THROUGH, WALL, World } from './world.js';
 import { I, makeRig, skinOf } from './rig.js';
 import { HIP, fitClips, readClips } from './clips.js';
 import { Ragdoll } from './ragdoll.js';
@@ -13,6 +13,7 @@ const DT = 1 / 240,
   TILE = 6,
   CELL = 0.5,
   TALL = 3, // walls
+  THICK = 0.08,
   KG = [58, 92];
 const UPRIGHT = 0.9; // seconds of standing still before somebody walks on
 // rows of a 3x4 matrix, 12 numbers, as in people/pose.js
@@ -41,13 +42,14 @@ const stand = (p, x, z) => {
 const holder = (i) => (i > 27 ? I.head : i === 22 || i === 26 || i === 27 ? I.handR : I.handL);
 
 export class Falls {
-  /** J: the Jolt module; clips: getups.json; streets: surface(), solid, side() and posts are used; most: how many people at once. */
-  constructor(J, clips, streets, { most = 4, kerb = 0.12 } = {}) {
+  /** J: the Jolt module; clips: getups.json; streets: surface(), solid, side() and posts are used; most: how many people at once; cast: every body in the crowd, made ready one a picture while nobody is down. */
+  constructor(J, clips, streets, { most = 4, kerb = 0.12, cast = [] } = {}) {
     this.w = new World(J, { dt: DT });
     this.clips = readClips(clips);
     this.s = streets;
     this.most = most;
     this.kerb = kerb;
+    this.cast = [...cast];
     this.L = [];
     this.rigs = new Map();
     this.o = [0, 0];
@@ -103,7 +105,6 @@ export class Falls {
       d.read();
       startFall(d, 'air');
     } else startBalance(d);
-    d.reason = 'bike';
     d.alarm = 1;
     const F = { p, d, rig, how, t: 0, still: 0, held: [], m: Array.from({ length: 22 }, () => new Float64Array(12)) };
     this.bones(F);
@@ -154,6 +155,11 @@ export class Falls {
     this.thump = 0;
     if (!this.L.length) {
       if (this.floor) this.sweep();
+      const b = this.cast.pop();
+      if (b) {
+        b.skin ||= skinOf(b.raw);
+        b.raw.v = null; // nobody needs its points again
+      }
       return;
     }
     const near = (x, z, r) => this.L.some((F) => Math.hypot(F.p.x - x, F.p.z - z) < r),
@@ -190,6 +196,7 @@ export class Falls {
     }
     if (n) for (const m of this.movers.values()) m.a = m.z;
     for (const F of this.L) {
+      if (this.sides.size) this.loosen(F);
       const d = F.d,
         up = d.mode === 'anim';
       F.t += dt;
@@ -215,7 +222,20 @@ export class Falls {
     }
     for (const T of this.things) this.where(T);
   }
-  /** Something loose near somebody who falls: it flies, slides and comes to rest until the last of them is up. shape: as in world.js, round the origin of what is drawn; at: { x, y, z, q }. */
+  /** Whatever of F is behind a wall, seen from the hips, may come back through it. A foot can be inside a wall when somebody is hit beside it, or be pressed through, and then the wall would hold it for good. */
+  loosen(F) {
+    const hip = F.d.b[0].read().p;
+    F.d.b.forEach((e, i) => {
+      if (!i) return;
+      const end = add(e.read().p, qrot(e.q, F.rig.parts[i].end)),
+        to = sub(end, hip),
+        far = len(to),
+        w = this.w.ray(hip, mul(to, 1 / far), far, true),
+        out = !!w && (e.out || dot(sub(w.p, end), w.n) > THICK);
+      if (out !== !!e.out) e.layer((e.out = out) ? THROUGH : 2);
+    });
+  }
+  /** Something loose near somebody who falls: it flies, slides and comes to rest until the last of them is up, or until drop(). shape: as in world.js, round the origin of what is drawn; at: { x, y, z, q }. */
   loose(shape, at, v, spin, kg) {
     const T = { ...at, knock: 0 };
     T.b = this.w.add({ shape, pos: [at.x - this.o[0], at.y, at.z - this.o[1]], q: at.q, motion: 'dynamic', layer: 3, mass: kg, friction: 0.45, restitution: 0.15, angDamp: 0.4, ccd: true, maxW: 14 });
@@ -224,6 +244,13 @@ export class Falls {
     T.b.onHit = (o, _, s) => (T.knock = Math.max(T.knock, Math.abs(s)));
     this.things.push(T);
     return T;
+  }
+  /** Takes a loose thing away again, for instance once somebody rides it. */
+  drop(T) {
+    const i = this.things.indexOf(T);
+    if (i < 0) return;
+    this.things.splice(i, 1);
+    this.w.remove(T.b);
   }
   where(T) {
     const { p, q, v } = T.b.read();
@@ -277,7 +304,7 @@ export class Falls {
       Z = j * TILE,
       k = this.kerb,
       B = [],
-      box = (half, pos, q, friction = 0.75) => B.push(this.w.add({ shape: { type: 'box', half }, pos, q, motion: 'static', friction })),
+      box = (half, pos, q, friction = 0.75, layer = 0) => B.push(this.w.add({ shape: { type: 'box', half }, pos, q, motion: 'static', layer, friction })),
       up = new Uint8Array(n * n);
     for (let c = 0; c < n * n; c++) up[c] = S.surface(ox + X + ((c % n) + 0.5) * CELL, oz + Z + (Math.floor(c / n) + 0.5) * CELL) === 0 ? 0 : 1;
     // pavement: as few boxes as will cover it
@@ -307,12 +334,13 @@ export class Falls {
         L = Math.hypot(dx, dz);
       if (L < 0.05) continue;
       this.sides.set(s, 1);
-      box([0.04, TALL / 2, L / 2], [(w[0] + w[2]) / 2 - ox, TALL / 2, (w[1] + w[3]) / 2 - oz], qyaw(Math.atan2(dx, dz)), 0.6);
+      box([THICK / 2, TALL / 2, L / 2], [(w[0] + w[2]) / 2 - ox, TALL / 2, (w[1] + w[3]) / 2 - oz], qyaw(Math.atan2(dx, dz)), 0.6, WALL);
     }
-    for (const q of S.posts.near(ox + mx, oz + mz, r)) {
-      if (this.sides.has(q)) continue;
-      this.sides.set(q, 1);
-      B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, q[2]) }, pos: [q[0] - ox, 0.6, q[1] - oz], motion: 'static', friction: 0.6 }));
+    const posts = S.postData; // x, z, radius
+    for (const i of S.posts.near(ox + mx, oz + mz, r)) {
+      if (this.sides.has(~i)) continue; // walls and posts are both numbered from 0
+      this.sides.set(~i, 1);
+      B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, posts[i + 2]) }, pos: [posts[i] - ox, 0.6, posts[i + 1] - oz], motion: 'static', friction: 0.6 }));
     }
     return B;
   }

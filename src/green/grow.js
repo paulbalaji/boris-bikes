@@ -2,7 +2,7 @@
 //   index order: [coarse wood][leaf cards, most important first][fine wood]. Far away only the front part is drawn.
 import * as THREE from 'three';
 import { hash, clamp, lerp } from '../data.js';
-import { mat, load, TILE, BARK, SOLID, FAR } from './mat.js';
+import { mat, load, TILE, BARK, SOLID, FAR } from './mat.js?stand'; // a second copy, for the album: the street lets go of its pictures once its own renderer has them
 export { TILE, BARK };
 const TAU = Math.PI * 2, V = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, C3 = new THREE.Color();
 /** hex colour -> linear rgb */

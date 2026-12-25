@@ -1,6 +1,7 @@
 // The Ritz, Piccadilly: a Paris block of 1906 on a London corner. Granite arcade over the pavement, Portland stone above, copper mansards, copper lions.
 // Everything stands in one turned joint ("house"): there x runs west along Piccadilly from the Arlington Street corner, z points out to the street.
 // Walls are drawn in "wall frames": x to the viewer's right along the wall, y up, z out towards the viewer.
+import { classical } from './_walls.js';
 export const meta = {
   id: 'ritz_hotel', name: 'The Ritz',
   about: 'Opened in 1906, it was one of the first big steel-framed buildings in London. The arcade was borrowed from the rue de Rivoli in Paris.',
@@ -30,28 +31,13 @@ function panes(k) {
 
 export function build(k, detail) {
   const far = !!detail, near = !far, { THREE, box, cyl, lathe, rod, tube, body, hash } = k;
-  const S = {}, G = {}, C = new Map(), v = new THREE.Vector3(); let mx = new THREE.Matrix4(), seed = 1;
-  const rnd = () => hash(seed++, 23), lin = h => { let c = C.get(h); if (!c) C.set(h, c = new THREE.Color(h)); return c; };
-  /** Raw quad, anticlockwise from outside. f: brightness, or one per corner. */
-  function quad(slot, a, b, c, d, hex, f = 1, uv) {
-    const o = S[slot] ||= { p: [], c: [], u: [] }, q = lin(hex), P = [a, b, c, d].map(p => v.set(p[0], p[1], p[2]).applyMatrix4(mx).toArray()), T = uv || [0, 0, 1, 1], t = [[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]];
-    for (const i of [0, 1, 2, 0, 2, 3]) { const m = Array.isArray(f) ? f[i] : f; o.p.push(...P[i]); o.c.push(q.r * m, q.g * m, q.b * m); o.u.push(...t[i]); }
-  }
-  const add = (slot, g) => { for (const q of [g].flat(4)) { const n = q.index ? q.toNonIndexed() : q; n.applyMatrix4(mx); (G[slot] ||= []).push(n); } };
-  const at = (x, y, z, ry, f) => { const old = mx; mx = old.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); f(); mx = old; };
-  const wall = (a, b, f) => { const dx = b[0] - a[0], dz = b[1] - a[1]; at(a[0], 0, a[1], Math.atan2(-dz, dx), () => f(Math.hypot(dx, dz))); };
-  const face = (slot, x0, x1, y0, y1, z, hex, f = 1, uv) => quad(slot, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], hex, f, uv);
-  /** Block standing proud of a wall: no back. skip: sides never seen, any of 'l r t b'. */
-  function blk(slot, x0, x1, y0, y1, z0, z1, hex, f = 1, skip = '') {
-    face(slot, x0, x1, y0, y1, z1, hex, f); if (far && z1 - z0 < .3) return;
-    if (!skip.includes('l')) quad(slot, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], hex, f); if (!skip.includes('r')) quad(slot, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], hex, f);
-    if (!skip.includes('t')) quad(slot, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], hex, f); if (!skip.includes('b')) quad(slot, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], hex, f * .8);
-  }
+  const { quad, add, at, wall, face, blk, arc, geo } = classical(k, far, 23);
+  let seed = 1;
+  const rnd = () => hash(seed++, 23);
+
   /** Moulding: profile [[z,y],...] from below upwards, run along x0..x1, mitred by e0, e1 metres per metre of projection. */
   const course = (slot, x0, x1, prof, hex, e0 = 0, e1 = 0) => { for (let i = 0; i < prof.length - 1; i++) { const [a, c] = prof[i], [b, d] = prof[i + 1]; quad(slot, [x0 - a * e0, c, a], [x1 + a * e1, c, a], [x1 + b * e1, d, b], [x0 - b * e0, d, b], hex, i ? 1 : .86); } };
 
-  // --- openings
-  const arc = (w, h, kind, n) => { const r = w / 2, rise = kind === 'round' ? r : kind === 'seg' ? w * .17 : 0; if (!rise) return [[-r, h], [r, h]]; return Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * (1 - i / n), x = kind === 'round' ? Math.cos(a) * r : -r + i / n * w; return [x, h - rise + (kind === 'round' ? Math.sin(a) * r : rise * (1 - (x / r) ** 2))]; }); };
   /** Piece of wall x0..x1, y0..y1 with openings {x (centre), y, w, h, kind, d (depth)} side by side. */
   function panel(slot, x0, x1, y0, y1, z, hex, ops = [], back = false) {
     let c = x0, dp = 0; const g = [.93, .93, 1, 1], rear = (p, q, d) => { if (back && q > p) quad(slot, [q, y0, z - d], [p, y0, z - d], [p, y1, z - d], [q, y1, z - d], hex, .9); }; // inner side of the piers
@@ -223,7 +209,7 @@ export function build(k, detail) {
   }
   function entrance(o) {
     casement({ ...o, d: .5 }, 0, 3, true); const c = o.x, a = c - o.w / 2, b = c + o.w / 2; if (near) for (const q of [-.5, 0, .5]) blk('gold', c + q * o.w / 1.6 - .05, c + q * o.w / 1.6 + .05, .3, 3.5, -.5, -.34, GOLD);
-    blk('trim', a - .5, b + .5, 0, .15, 0, 1.3, 0xb7b1a4); blk('trim', a - .1, b + .1, .15, .3, 0, .8, 0xb7b1a4); blk('white', c - .8, c + .8, .14, .165, 0, 2.6, 0x6d1a20); 
+    blk('trim', a - .5, b + .5, 0, .15, 0, 1.3, 0xb7b1a4); blk('trim', a - .1, b + .1, .15, .3, 0, .8, 0xb7b1a4); blk('white', c - .8, c + .8, .14, .165, 0, 2.6, 0x6d1a20);
     // glass and iron marquise hung on two rods
     const w = o.w + 2.2, y = 3.75, z = 2.7; blk('paint', c - w / 2, c + w / 2, y, y + .28, z - .08, z, 0x1b2b26); for (const s of [-1, 1]) blk('paint', c + s * (w / 2 - .04) - .04, c + s * (w / 2 - .04) + .04, y, y + .28, 0, z, 0x1b2b26); quad('shop', [c - w / 2, y + .1, 0], [c + w / 2, y + .1, 0], [c + w / 2, y + .1, z], [c - w / 2, y + .1, z], 0xa98a5c); quad('paint', [c - w / 2, y + .22, z], [c + w / 2, y + .22, z], [c + w / 2, y + .5, 0], [c - w / 2, y + .5, 0], 0x5c7470);
     if (near) { blk('gold', c - w / 2 - .02, c + w / 2 + .02, y + .26, y + .31, z - .1, z + .03, GOLD); for (const s of [-1, 1]) add('paint', rod([c + s * (w / 2 - .4), y + .3, z - .2], [c + s * (w / 2 - .4), 6.2, .1], .025, BLACK, .025, 5)); for (let i = 0; i < 15; i++) add('glow', k.paint(new THREE.OctahedronGeometry(.045, 0), 0xffdf9e, c - w / 2 + .15 + i * (w - .3) / 14, y - .02, z - .04)); for (const s of [-1, 1]) { bracket(c + s * (w / 2 + .1), 2.75, .07); bay(c + s * (w / 2 - .35), .75, 1); } }
@@ -296,10 +282,6 @@ export function build(k, detail) {
   const fx = (B[0] + A[0]) / 2, fz = -5.4; add('white', [cyl(.05, .09, 9, WHITE, 6, fx, YR + 4.5, fz)]); add('gold', k.put(k.spire(.1, 0, .22, GOLD, 4, .02), { at: [fx, YR + 9, fz] }));
   for (let i = 0, m = far ? 3 : 14; i < m; i++) { const f = t => [fx + .06 + t * 3.5, fz + Math.sin(t * 8.5) * .2 * t], [a, b] = [f(i / m), f((i + 1) / m)], y0 = YR + 7, d0 = i / m * .3, d1 = (i + 1) / m * .3; quad('flag', [a[0], y0 - d0, a[1]], [b[0], y0 - d1, b[1]], [b[0], y0 + 1.8 - d1, b[1]], [a[0], y0 + 1.8 - d0, a[1]], 0xffffff, 1, [i / m, 0, (i + 1) / m, 1]); }
 
-  // --- gather
-  /** Drops triangles without area (the closed ends of bodies and lathes). */
-  const tidy = g => { const p = g.attributes.position.array, keep = []; for (let i = 0; i < p.length; i += 9) { const a = p[i + 3] - p[i], b = p[i + 4] - p[i + 1], c = p[i + 5] - p[i + 2], d = p[i + 6] - p[i], e = p[i + 7] - p[i + 1], f = p[i + 8] - p[i + 2]; if ((b * f - c * e) ** 2 + (c * d - a * f) ** 2 + (a * e - b * d) ** 2 > 1e-11) keep.push(i / 9); } if (keep.length * 9 === p.length) return g; for (const [n, q] of Object.entries(g.attributes)) { const w = q.itemSize * 3, o = new Float32Array(keep.length * w); keep.forEach((t, i) => o.set(q.array.subarray(t * w, t * w + w), i * w)); g.setAttribute(n, new THREE.BufferAttribute(o, q.itemSize)); } return g; };
-  const geo = slot => { const o = S[slot], L = [...(G[slot] || [])]; if (o) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.computeVertexNormals(); L.push(g); } return L.length ? tidy(k.merge(L)) : null; };
   const all = a => k.merge(a.map(geo).filter(Boolean)), extra = [];
   extra.push({ geo: geo('stone'), mat: lit(k, 'stone', 'granite', '.05 + .34 * exp(-abs(kP.y - 3.7) / 1.5)') });
   extra.push({ geo: all(['wall']), mat: lit(k, 'stone', 'wall', 'kP.y > 22.6 ? .12 : .62 * exp(-(kP.y - 6.9) / 7.) + .1') });

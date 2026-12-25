@@ -1,16 +1,17 @@
-import { QI, add, cross, dot, len, mad, mul, norm, qfromto, qrot, sat, sub, vlerp } from './math.js';
-export const World = class i {
-  static async create(t, n = {}) {
-    let s = await t(n.wasm || {});
-    return new i(s, n);
-  }
+import { QI, add, cross, dot, len, mad, mul, qfromto, sub, vlerp } from './math.js';
+const RAY = 5; // the layer of the rays that look for ground and things: no body is in it
+/** Two more layers: walls, and the parts of people that walls let through. */
+export const WALL = 6,
+  THROUGH = 7;
+export const World = class {
   constructor(t, { gravity: n = -9.81, dt: s = 1 / 240 } = {}) {
     this.J = t;
     this.dt = s;
     this.g = -n;
+    this.loose = [];
     let A = new t.JoltSettings();
     A.mMaxWorkerThreads = 0;
-    let a = new t.ObjectLayerPairFilterTable(5);
+    let a = new t.ObjectLayerPairFilterTable(8);
     a.EnableCollision(0, 1);
     a.EnableCollision(0, 2);
     a.EnableCollision(1, 1);
@@ -19,20 +20,23 @@ export const World = class i {
     // 3 and 4: loose things, such as a bike that has lost its rider. In 3 people pass through them, in 4 they do not; nobody takes either for the ground.
     for (const k of [3, 4]) for (const o of [0, 1, k]) a.EnableCollision(o, k);
     a.EnableCollision(2, 4);
-    let p = new t.BroadPhaseLayerInterfaceTable(5, 2),
-      c = new t.BroadPhaseLayer(0),
-      l = new t.BroadPhaseLayer(1);
-    p.MapObjectToBroadPhaseLayer(0, c);
+    for (const o of [0, 1, WALL]) a.EnableCollision(o, RAY);
+    for (const o of [2, 3, 4]) a.EnableCollision(o, WALL);
+    for (const o of [0, 1, 2, 4, THROUGH]) a.EnableCollision(o, THROUGH);
+    let p = new t.BroadPhaseLayerInterfaceTable(8, 2),
+      c = this.keep(new t.BroadPhaseLayer(0)),
+      l = this.keep(new t.BroadPhaseLayer(1));
+    for (const k of [0, WALL]) p.MapObjectToBroadPhaseLayer(k, c);
     p.MapObjectToBroadPhaseLayer(1, l);
-    for (const k of [2, 3, 4]) p.MapObjectToBroadPhaseLayer(k, l);
+    for (const k of [2, 3, 4, RAY, THROUGH]) p.MapObjectToBroadPhaseLayer(k, l);
     A.mObjectLayerPairFilter = a;
     A.mBroadPhaseLayerInterface = p;
-    A.mObjectVsBroadPhaseLayerFilter = new t.ObjectVsBroadPhaseLayerFilterTable(p, 2, a, 5);
+    A.mObjectVsBroadPhaseLayerFilter = new t.ObjectVsBroadPhaseLayerFilterTable(p, 2, a, 8);
     this.jolt = new t.JoltInterface(A);
     t.destroy(A);
     this.sys = this.jolt.GetPhysicsSystem();
     this.bi = this.sys.GetBodyInterface();
-    this.sys.SetGravity(new t.Vec3(0, n, 0));
+    this.sys.SetGravity(this.V([0, n, 0]));
     let _ = this.sys.GetPhysicsSettings();
     _.mNumVelocitySteps = 14;
     _.mNumPositionSteps = 4;
@@ -40,17 +44,13 @@ export const World = class i {
     _.mSpeculativeContactDistance = 0.012;
     _.mTimeBeforeSleep = 0.7;
     this.sys.SetPhysicsSettings(_);
-    this.bodies = new Map();
-    this.loose = [];
-    this.hazards = new Set();
-    this.grabs = [];
+    this.bodies = new Map(); // by index
+    this.at = new Map(); // the same by address, as the engine's callbacks name them
     this.groups = 0;
-    this.time = 0;
-    this.contactSink = null;
     this._setupContacts();
-    this._setupRays();
+    this._setupRays(a);
+    this.tidy();
     this._v = new t.Vec3();
-    this._v2 = new t.Vec3();
     this._r = new t.RVec3();
     this._q = new t.Quat(0, 0, 0, 1);
   }
@@ -75,38 +75,40 @@ export const World = class i {
   tv(t) {
     return (this._v.Set(t[0], t[1], t[2]), this._v);
   }
-  tv2(t) {
-    return (this._v2.Set(t[0], t[1], t[2]), this._v2);
-  }
   tr(t) {
     return (this._r.Set(t[0], t[1], t[2]), this._r);
   }
   tq(t) {
     return (this._q.Set(t[0], t[1], t[2], t[3]), this._q);
   }
+  /** The three numbers of one of the engine's own vectors, read from its memory rather than by a call for each. */
+  xyz(t) {
+    const H = this.J.HEAPF32,
+      o = this.J.getPointer(t) >> 2;
+    return [H[o], H[o + 1], H[o + 2]];
+  }
   _setupContacts() {
     let t = this.J,
       n = new t.ContactListenerJS(),
       s = (A, a, p, c, l) => {
-        let _ = t.wrapPointer(A, t.Body),
-          u = t.wrapPointer(a, t.Body),
-          d = this.bodies.get(_.GetID().GetIndex()),
-          f = this.bodies.get(u.GetID().GetIndex());
+        let d = this.at.get(A),
+          f = this.at.get(a);
         if (!d || !f || (!d.sink && !f.sink && !d.onHit && !f.onHit)) return;
+        if (d.sink && d.sink === f.sink) return; // two parts of one person
         let j = t.wrapPointer(p, t.ContactManifold),
           y = t.wrapPointer(c, t.ContactSettings),
-          b = j.get_mWorldSpaceNormal(),
-          E = [b.GetX(), b.GetY(), b.GetZ()],
-          C = j.GetWorldSpaceContactPointOn1(0),
-          g = [C.GetX(), C.GetY(), C.GetZ()],
-          v = j.get_mPenetrationDepth(),
-          k = d.velAt(g),
-          $ = f.velAt(g),
-          x = sub(k, $),
-          S = dot(x, E);
-        d.sink && d.sink.onContact(d, f, g, mul(E, -1), S, x, y, l, v);
-        f.sink && f.sink.onContact(f, d, g, E, S, mul(x, -1), y, l, v);
-        l && (d.onHit && d.onHit(f, g, S), f.onHit && f.onHit(d, g, S));
+          E = this.xyz(j.get_mWorldSpaceNormal());
+        if (!l) {
+          d.sink && d.sink.onContact(d, f, mul(E, -1), y);
+          f.sink && f.sink.onContact(f, d, E, y);
+          return;
+        }
+        let g = this.xyz(j.GetWorldSpaceContactPointOn1(0)),
+          S = dot(sub(d.velAt(g), f.velAt(g)), E);
+        d.sink && d.sink.onContact(d, f, mul(E, -1), y, { p: g, v: S });
+        f.sink && f.sink.onContact(f, d, E, y, { p: g, v: S });
+        d.onHit && d.onHit(f, g, S);
+        f.onHit && f.onHit(d, g, S);
       };
     n.OnContactValidate = () => t.ValidateResult_AcceptAllContactsForThisBodyPair;
     n.OnContactAdded = (A, a, p, c) => s(A, a, p, c, true);
@@ -115,37 +117,26 @@ export const World = class i {
     this.sys.SetContactListener(n);
     this._listener = n;
   }
-  _setupRays() {
+  _setupRays(pairs) {
     let t = this.J;
     this._ray = {
       set: new t.RayCastSettings(),
       col: new t.CastRayClosestHitCollisionCollector(),
       bpf: new t.BroadPhaseLayerFilter(),
       sf: new t.ShapeFilter(),
-      bf: new t.BodyFilterJS(),
-      lay: new t.ObjectLayerFilterJS(),
+      any: new t.BodyFilter(),
+      lay: new t.DefaultObjectLayerFilter(pairs, RAY),
+      walls: new t.SpecifiedObjectLayerFilter(WALL),
     };
-    this._mask = 3;
-    this._ray.lay.ShouldCollide = (n) => !!((this._mask >> n) & 1);
-    this._skip = null;
-    this._ray.bf.ShouldCollide = () => true;
-    this._ray.bf.ShouldCollideLocked = (n) => {
-      if (!this._skip) return true;
-      let s = t.wrapPointer(n, t.Body);
-      return !this._skip.has(s.GetID().GetIndex());
-    };
-    this._rayObj = new t.RRayCast(new t.RVec3(0, 0, 0), new t.Vec3(0, -1, 0));
+    this._rayObj = new t.RRayCast(this.RV([0, 0, 0]), this.V([0, -1, 0]));
   }
-  ray(t, n, s = 10, A = 3, a = null) {
-    let p = this.J,
-      c = this._ray;
+  ray(t, n, s, walls = false) {
+    let c = this._ray;
     if (
-      ((this._mask = A),
-      (this._skip = a),
-      c.col.Reset(),
+      (c.col.Reset(),
       (this._rayObj.mOrigin = this.tr(t)),
       (this._rayObj.mDirection = this.tv(mul(n, s))),
-      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, c.lay, c.bf, c.sf),
+      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, walls ? c.walls : c.lay, c.any, c.sf),
       !c.col.HadHit())
     )
       return null;
@@ -191,16 +182,13 @@ export const World = class i {
       }
       case 'compound': {
         s = new n.StaticCompoundShapeSettings();
-        for (let A of t.parts) s.AddShape(this.V(A.pos || [0, 0, 0]), this.Q(A.q || QI), this.shapeSettings(A), 0);
+        for (let A of t.parts) s.AddShape(this.V(A.pos || [0, 0, 0]), this.Q(A.q || QI), this.shape(A), 0);
         break;
       }
       default:
         throw new Error('shape ' + t.type);
     }
     return s;
-  }
-  shapeSettings(t) {
-    return this.shape(t);
   }
   add(t) {
     let n = this.J,
@@ -221,26 +209,23 @@ export const World = class i {
     c.mMaxAngularVelocity = t.maxW ?? 40;
     c.mMaxLinearVelocity = 90;
     c.mAllowSleeping = t.sleep ?? true;
-    t.sensor && (c.mIsSensor = true);
     t.ccd && (c.mMotionQuality = n.EMotionQuality_LinearCast);
-    t.kinVsStatic && (c.mCollideKinematicVsNonDynamic = true);
     t.mass &&
       ((c.mOverrideMassProperties = n.EOverrideMassProperties_CalculateInertia), (c.mMassPropertiesOverride.mMass = t.mass), t.inertia && (c.mInertiaMultiplier = t.inertia));
-    t.group && (c.mCollisionGroup = new n.CollisionGroup(t.group.filter, t.group.id, t.group.sub));
+    t.group && (c.mCollisionGroup = this.keep(new n.CollisionGroup(t.group.filter, t.group.id, t.group.sub)));
     let l = this.bi.CreateBody(c);
     this.bi.AddBody(l.GetID(), p === n.EMotionType_Static ? n.EActivation_DontActivate : n.EActivation_Activate);
     n.destroy(c);
     a.Release();
     this.tidy();
     let _ = new Body(this, l, t);
-    return (this.bodies.set(_.idx, _), _);
+    return (this.bodies.set(_.idx, _), this.at.set(_.ptr, _), _);
   }
   remove(t) {
-    this.hazards.delete(t);
-    this.grabs = this.grabs.filter((n) => n.body !== t);
     this.bi.RemoveBody(t.id);
     this.bi.DestroyBody(t.id);
     this.bodies.delete(t.idx);
+    this.at.delete(t.ptr);
   }
   selfFilter(t, n) {
     let s = new this.J.GroupFilterTable(t);
@@ -268,68 +253,8 @@ export const World = class i {
     let c = a.castObject(p.Create(t.b, n.b), a.SwingTwistConstraint);
     return (this.sys.AddConstraint(c), a.destroy(p), this.tidy(), new Joint(this, c));
   }
-  hazard(t, n = true) {
-    return (n ? this.hazards.add(t) : this.hazards.delete(t), t);
-  }
-  grab(t, n, s, A = 0.025) {
-    this.grabs.push({
-      body: t,
-      a: n,
-      b: s,
-      r: A,
-    });
-  }
-  nearestGrab(t, n) {
-    let s = null;
-    for (let A of this.grabs) {
-      let a = A.body,
-        p = add(a.p, qrot(a.q, A.a)),
-        c = add(a.p, qrot(a.q, A.b)),
-        l = sub(c, p),
-        _ = sat(dot(sub(t, p), l) / dot(l, l)),
-        u = mad(p, l, _),
-        d = len(sub(u, t));
-      d < n &&
-        (!s || d < s.d) &&
-        (s = {
-          p: u,
-          d,
-          g: A,
-          axis: norm(l),
-        });
-    }
-    return s;
-  }
-  point(t, n, s, A, { freq: a = 0, damp: p = 1, stiff: c = 0 } = {}) {
-    let l = this.J,
-      _ = new l.DistanceConstraintSettings();
-    if (
-      ((_.mSpace = l.EConstraintSpace_WorldSpace),
-      (_.mPoint1 = this.RV(s)),
-      (_.mPoint2 = this.RV(A)),
-      (_.mMinDistance = 0),
-      (_.mMaxDistance = 0),
-      a && ((_.mLimitsSpringSettings.mFrequency = a), (_.mLimitsSpringSettings.mDamping = p)),
-      c)
-    ) {
-      let d = _.mLimitsSpringSettings;
-      d.mMode = l.ESpringMode_StiffnessAndDamping;
-      d.mStiffness = c;
-      d.mDamping = p;
-    }
-    let u = _.Create(t.b, n.b);
-    return (
-      this.sys.AddConstraint(u),
-      l.destroy(_),
-      this.tidy(),
-      {
-        remove: () => this.sys.RemoveConstraint(u),
-      }
-    );
-  }
   step() {
     this.jolt.Step(this.dt, 1);
-    this.time += this.dt;
   }
 };
 const Body = class {
@@ -338,10 +263,10 @@ const Body = class {
     this.b = n;
     this.id = n.GetID();
     this.idx = this.id.GetIndex();
+    this.ptr = t.J.getPointer(n);
     this.def = s;
     this.sink = null;
     this.onHit = null;
-    this.tag = s.tag || null;
     this.mass = s.mass || 0;
     this.p = (s.pos || [0, 0, 0]).slice();
     this.q = (s.q || QI).slice();
@@ -351,33 +276,30 @@ const Body = class {
     this.fixed = s.motion === 'static';
   }
   read() {
-    let t = this.b,
-      n = t.GetPosition();
-    return (
-      (this.p = [n.GetX(), n.GetY(), n.GetZ()]),
-      (n = t.GetRotation()),
-      (this.q = [n.GetX(), n.GetY(), n.GetZ(), n.GetW()]),
-      (n = t.GetCenterOfMassPosition()),
-      (this.c = [n.GetX(), n.GetY(), n.GetZ()]),
-      this.fixed || ((n = t.GetLinearVelocity()), (this.v = [n.GetX(), n.GetY(), n.GetZ()]), (n = t.GetAngularVelocity()), (this.w_ = [n.GetX(), n.GetY(), n.GetZ()])),
-      this
-    );
+    const w = this.w,
+      t = this.b,
+      o = w.J.getPointer(t.GetRotation()) >> 2,
+      H = w.J.HEAPF32;
+    this.q = [H[o], H[o + 1], H[o + 2], H[o + 3]];
+    this.p = w.xyz(t.GetPosition());
+    this.c = w.xyz(t.GetCenterOfMassPosition());
+    if (!this.fixed) {
+      this.v = w.xyz(t.GetLinearVelocity());
+      this.w_ = w.xyz(t.GetAngularVelocity());
+    }
+    return this;
   }
   velAt(t) {
     if (this.fixed) return [0, 0, 0];
-    let n = this.b,
-      s = n.GetLinearVelocity(),
-      A = [s.GetX(), s.GetY(), s.GetZ()];
-    s = n.GetAngularVelocity();
-    let a = [s.GetX(), s.GetY(), s.GetZ()];
-    return ((s = n.GetCenterOfMassPosition()), add(A, cross(a, [t[0] - s.GetX(), t[1] - s.GetY(), t[2] - s.GetZ()])));
+    const w = this.w,
+      n = this.b;
+    return add(w.xyz(n.GetLinearVelocity()), cross(w.xyz(n.GetAngularVelocity()), sub(t, w.xyz(n.GetCenterOfMassPosition()))));
   }
   normalAt(t, n) {
-    let s = this.b.GetWorldSpaceSurfaceNormal(t, this.w.tr(n));
-    return [s.GetX(), s.GetY(), s.GetZ()];
+    return this.w.xyz(this.b.GetWorldSpaceSurfaceNormal(t, this.w.tr(n)));
   }
-  force(t, n) {
-    n ? this.b.AddForce(this.w.tv(t), this.w.tr(n)) : this.b.AddForce(this.w.tv(t));
+  force(t) {
+    this.b.AddForce(this.w.tv(t));
   }
   torque(t) {
     this.b.AddTorque(this.w.tv(t));
@@ -390,10 +312,6 @@ const Body = class {
     this.b.SetLinearVelocity(this.w.tv(t));
     n && this.b.SetAngularVelocity(this.w.tv(n));
   }
-  setOriginVel(t, n) {
-    let s = sub(this.c, this.p);
-    this.setVel(add(t, cross(n, s)), n);
-  }
   place(t, n) {
     this.w.bi.SetPositionAndRotation(this.id, this.w.tr(t), this.w.tq(n), this.w.J.EActivation_Activate);
   }
@@ -404,20 +322,8 @@ const Body = class {
     let n = this.w.J;
     this.w.bi.SetMotionType(this.id, t === 'kinematic' ? n.EMotionType_Kinematic : n.EMotionType_Dynamic, n.EActivation_Activate);
   }
-  friction(t) {
-    this.b.SetFriction(t);
-  }
-  wake() {
-    this.w.bi.ActivateBody(this.id);
-  }
-  active() {
-    return this.b.IsActive();
-  }
   layer(t) {
     this.w.bi.SetObjectLayer(this.id, t);
-  }
-  sleepable(t) {
-    this.b.SetAllowSleeping(t);
   }
 };
 const Joint = class {
@@ -430,19 +336,21 @@ const Joint = class {
     let s = t.J;
     this.sw = n.GetSwingMotorSettings();
     this.tw = n.GetTwistMotorSettings();
-    for (let A of [this.sw, this.tw]) A.mSpringSettings.mMode = s.ESpringMode_StiffnessAndDamping;
+    this.sws = this.sw.mSpringSettings;
+    this.tws = this.tw.mSpringSettings;
+    for (let A of [this.sws, this.tws]) A.mMode = s.ESpringMode_StiffnessAndDamping;
     n.SetSwingMotorState(s.EMotorState_Position);
     n.SetTwistMotorState(s.EMotorState_Position);
   }
   drive(t, n, s, A, a = 0.6) {
     let p = this.sw,
       c = this.tw;
-    p.mSpringSettings.mStiffness = n;
-    p.mSpringSettings.mDamping = s;
+    this.sws.mStiffness = n;
+    this.sws.mDamping = s;
     p.mMinTorqueLimit = -A;
     p.mMaxTorqueLimit = A;
-    c.mSpringSettings.mStiffness = n * a;
-    c.mSpringSettings.mDamping = s * a;
+    this.tws.mStiffness = n * a;
+    this.tws.mDamping = s * a;
     c.mMinTorqueLimit = -A * a;
     c.mMaxTorqueLimit = A * a;
     this.c.SetTargetOrientationBS(this.w.tq(t));

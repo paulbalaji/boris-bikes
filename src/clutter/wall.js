@@ -1,5 +1,5 @@
 // Things fixed to houses and lamp posts: agents' boards, alarm boxes, cables, cameras, dishes, fans; and the notices people cable-tie to street lamps.
-import { slots, pic, sheet } from './lib.js';
+import { slots, pic } from './lib.js';
 const Q = Math.PI / 2;
 const AGENT = [['#8f1f24', '#f3ecdc', 'Hartley & Moss', 'TO LET'], ['#173a5c', '#f0efe8', 'Pemberton Lane', 'FOR SALE'], ['#e9e5d8', '#20493a', 'Ash & Rowe', 'SOLD'], ['#d9a520', '#1c1c1c', 'KNOLL', 'LET BY'], ['#24493b', '#ece3c4', 'Fenwick Bros', 'TO LET'], ['#1b1c1e', '#e8e6df', 'Marlow Finch', 'UNDER OFFER']];
 export const agent = { id: 'agent', n: 6, place: { at: 'home', rail: true, up: .001, chance: .13, order: 70, max: 6000, out: .97, size: [.5, .12], tall: 3, turn: .16, apart: 13, solid: 0, near: 26, far: 150, maxLean: .07 },

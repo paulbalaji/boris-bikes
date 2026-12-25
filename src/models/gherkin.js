@@ -17,7 +17,7 @@ export const meta = {
 const radius = y => { const m = 68; if (y < m) return 28.25 - 3.75 * Math.pow((m - y) / m, 1.9); return 28.25 * Math.pow(Math.max(0, 1 - ((y - m) / (H - m)) ** 2), .58); };
 
 export function build(k, detail) {
-  const { THREE, hash, lerp } = k, V = (x, y, z) => new THREE.Vector3(x, y, z), far = detail > 0;
+  const { THREE, hash, lerp, surface: done } = k, V = (x, y, z) => new THREE.Vector3(x, y, z), far = detail > 0;
   const P = (a, y, out = 0) => { const r = radius(y) + out, h = a * STEP; return V(Math.sin(h) * r, y, -Math.cos(h) * r); };
   const N = (a, y) => { const d = (radius(Math.min(H - .3, y + .5)) - radius(y - .5)), h = a * STEP; return V(Math.sin(h), -d, -Math.cos(h)).normalize(); };
   const sheet = () => ({ p: [], n: [], c: [], u: [] }), col = new THREE.Color();
@@ -26,7 +26,7 @@ export function build(k, detail) {
     col.set(hex); [A, B, C].forEach((q, i) => { const m = nrm.smooth ? nrm.smooth(q) : nrm.use || n; S.p.push(q.x, q.y, q.z); S.n.push(m.x, m.y, m.z); S.c.push(col.r, col.g, col.b); S.u.push(...(uv ? uv[i] : [0, 0])); });
   };
   const quad = (S, A, B, C, D, hex, dir) => { tri(S, A, B, C, hex, null, { dir }); tri(S, A, C, D, hex, null, { dir }); };
-  const done = S => { const g = new THREE.BufferGeometry(); for (const [n, d, i] of [['position', S.p, 3], ['normal', S.n, 3], ['color', S.c, 3], ['uv', S.u, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(d, i)); return g; };
+
   const mod = (x, m) => ((x % m) + m) % m;
 
   // which panes are the grey-tinted spirals: one bay in three, and everything above the last full clear diamond

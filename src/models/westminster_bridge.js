@@ -16,15 +16,12 @@ export const meta = {
 const G = 0x54795a, G2 = 0x6d926f, G3 = 0x436549, GD = 0x304b39, DARK = 0x131c18, GRAN = 0x96928a, GRAN2 = 0xa6a298, GRAN3 = 0x827f77, AU = 0xd2a540, RED = 0x9a2b2a, LAMP = 0xffe2b0;
 
 export function build(k, detail) {
-  const { THREE, box, lathe, plate, put, copy, prism, paint, shade, merge, tube } = k, far = detail > 0, out = {};
+  const { THREE, box, lathe, plate, put, copy, prism, paint, shade, merge, tube, tris, quads, foil, ring } = k, far = detail > 0, out = {};
   const add = (s, ...g) => (out[s] ??= []).push(...g.flat(4).filter(Boolean));
-  const tris = (T, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); g.computeVertexNormals(); return paint(g, hex); };
-  const quads = (Q, hex) => { const T = []; for (const [a, b, c, d] of Q) T.push(...a, ...b, ...c, ...a, ...c, ...d); return tris(T, hex); };
+
   const ext = (prof, L, hex, x = 0) => put(plate(prof.map(([w, y]) => [-w, y]), L, hex), { at: [x, 0, 0], rot: [0, Math.PI / 2, 0] }); // section [outward, up] run along x
   const oct = (pts, hex, x = 0, y = 0, z = 0, n = 8) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(); g.rotateY(Math.PI / 8); g.computeVertexNormals(); return paint(g, hex, x, y, z); };
-  /** Outline of an n-lobed foil that reaches R, first lobe upright (or turned by a0), counter-clockwise. */
-  const foil = (n, R, seg, x = 0, y = 0, a0 = Math.PI / 2) => { const r = R * (n === 3 ? .47 : .42), d = R - r, h = Math.PI / n, c = d * Math.cos(h) + Math.sqrt(r * r - (d * Math.sin(h)) ** 2), e = Math.atan2(c * Math.sin(h), c * Math.cos(h) - d), p = []; for (let i = 0; i < n; i++) { const a = a0 + i * 2 * h; for (let j = 0; j < seg; j++) { const b = a - e + j / seg * 2 * e; p.push([x + Math.cos(a) * d + Math.cos(b) * r, y + Math.sin(a) * d + Math.sin(b) * r]); } } return p; };
-  const ring = (n, r, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
+
   const tide = g => shade(g, (x, y, z, c) => { if (y < -4.2) c.multiply(new THREE.Color(.5, .56, .42)); else if (y < -3.3) c.multiplyScalar(.8); });
 
   // ---------- one parapet panel pierced by a trefoil. Written once as triangles, then stamped along the run
@@ -74,7 +71,7 @@ export function build(k, detail) {
     const top = -.58, poly = [...X.map(x => [x, hi(x) - .08]), [a, top], [-a, top]].filter((p, i, A) => i >= A.length - 2 || p[1] < top - .02);
     // roundels packed between arch and cornice, large by the pier and dwindling to the crown
     const C = []; let x = a - .3; while (x > 1.2 && C.length < 9) { let r = 1.4; for (; r > .1; r -= .02) { const cx = x - r, cy = top - .1 - r; let ok = true; for (const q of ring(24, r + .1, cx, cy)) if (q[1] < hi(q[0])) { ok = false; break; } if (ok) break; } if (r < .16) break; C.push([x - r, top - .1 - r, r]); x -= r * 2 + .14; }
-    const all = C.flatMap(([cx, cy, r]) => [[cx, cy, r], [-cx, cy, r]]); 
+    const all = C.flatMap(([cx, cy, r]) => [[cx, cy, r], [-cx, cy, r]]);
     if (far) { add('paint', plate(poly, .2, G).translate(0, 0, .3)); add('matte', all.filter(c => c[2] > .3).map(([cx, cy, r]) => tris(pierced(ring(6, r * .8, cx, cy), [], .41, 0), DARK))); return; }
     add('paint', tris(pierced(poly, all.map(([cx, cy, r]) => r > .5 ? ring(18, r, cx, cy) : foil(4, r, r > .3 ? 4 : 3, cx, cy, 0)), .4, .2), G));
     const back = new THREE.ShapeGeometry(new THREE.Shape(poly.map(p => new THREE.Vector2(...p)))); add('matte', paint(back, DARK, 0, 0, .185));
@@ -89,7 +86,7 @@ export function build(k, detail) {
   }
 
   // ---------- granite: a cutwater in the tide, an octagonal bay above it, and a block for the lamp
-  
+
   const loftRing = (A, ya, B, yb, hex) => quads(A.map((p, i) => { const j = (i + 1) % A.length; return [[p[0], ya, p[1]], [B[i][0], yb, B[i][1]], [B[j][0], yb, B[j][1]], [A[j][0], ya, A[j][1]]]; }), hex);
   function pier(W, D) { // half width, and how far the bay stands out
     const zc = .92 + (D - 2.68) * .55, bay = o => [[W + o, -.4 - o], [W + o, zc + o * .5], [.86 + o * .5, D + o], [-.86 - o * .5, D + o], [-W - o, zc + o * .5], [-W - o, -.4 - o]];

@@ -1,0 +1,87 @@
+// Fox Mode: the red fox as a way of getting about. docs/FOX.md says how it fits in.
+// The fox takes over the bike's place in the world (bike.pos, yaw, v, camYaw), so the map, traffic, streets, jobs and sound follow it without knowing.
+// bike.js still decides everything about bikes: while the fox is out, bike.update and bike.pose are not called and the bike and its rider are out of sight.
+import { clamp, damp, lerp, angleTo } from '../data.js';
+import { fresh } from '../world.js';
+import { single, streetAt } from '../kit.js';
+import { shedAll } from '../lean.js';
+import { strides } from '../models/red_fox.js';
+import { Grid } from '../streets.js';
+import { FEATS, FOUND, done, rummage } from './feats.js';
+
+export const RUN = 12 / 3.6, SPRINT = 35 / 3.6; // m/s
+export const RINGS = 3, WITHIN = 5, OFFER = 'Reject modernity. Return to fox.'; // the way in: ring this often, within this many seconds, by a dock, at night
+const SIZE = 1.12, R = .2, FAR = 1.7, LENS = .82, ASIDE = .3, EYES = .35; // how big; how wide against walls; how far back, how high and how far to the right the camera hangs, so that the fox does not hide what it is after; how high the eyes are
+const quiet = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+const pick = L => L[Math.floor(Math.random() * L.length)];
+const EMPTY = { unlocked: false, bones: [], scraps: 0, bins: 0, meals: 0, intercepted: 0, screams: 0, overtaken: 0, metres: 0, docks: [], feats: [] };
+
+export class Fox {
+  /** o: { scene, bike, streets, props, traffic, sound, ui, lean, prepare } */
+  constructor(o) {
+    Object.assign(this, o); this.on = false; this.view = 0; this.t = 0; this.stride = 0; this.turn = 0; this.gallop = 0; this.cry = 0; this.eat = 0; this.dash = false; this.back = null; this.rings = []; this.until = 0; this.emptied = new Set(); this.ahead = new WeakSet(); this.tell = 0;
+    this.saved = this.ui.saved.fox = { ...structuredClone(EMPTY), ...this.ui.saved.fox }; const L = this.props.L; this.bins = new Grid(16); for (const b of [...L.litter_bin || [], ...L.things?.wheelie_bin || [], ...L.things?.trade_bin || []]) this.bins.add(b, b.x, b.z, b.x, b.z);
+  }
+  get all() { return { docks: this.props.docks.length }; }
+
+  // ---- the model
+  /** The street's own red fox, in brighter orange and with rather more tail. */
+  load() { return this.loading ??= fresh('red_fox').then(async c => {
+    for (const p of c.list) { const a = p.geo.attributes.color; if (!a) continue; for (let i = 0; i < a.count; i++) { const r = a.getX(i), g = a.getY(i), b = a.getZ(i), k = clamp((r - b * 2.2) / (r + 1e-4) * 1.6, 0, 1); /* rust only: chest, socks and ears stay as they are */ if (k) a.setXYZ(i, Math.min(1, r * lerp(1, 1.5, k)), g * lerp(1, 1.12, k), b * lerp(1, .6, k)); } }
+    const m = this.model = single(c); m.name = 'fox'; m.rotation.order = 'YXZ'; m.scale.setScalar(SIZE); m.J.tail.scale.set(1.5, 1.45, 1.2); if (this.lean) shedAll(m); await this.prepare?.(m); m.visible = this.on; this.scene.add(m); return m;
+  }); }
+
+  // ---- turning into a fox and back
+  /** The rider rang at x, z. True once the bargain is on offer. */
+  rung(t, night, dock) { if (!night || !dock) { this.rings.length = 0; return false; } this.rings = [...this.rings.filter(q => t - q <= WITHIN), t]; if (this.rings.length < RINGS) return false; this.rings.length = 0; this.until = t + 15; this.load(); return true; }
+  offered(t) { return !this.on && t < this.until; }
+  async become() {
+    if (this.on) return; this.until = 0; this.on = this.traffic.fox = this.traffic.people.fox = true; const B = this.bike, L = B.lampL; B.afoot = true; B.v = 0; B.air = B.vy = 0; this.reset(); this.saved.unlocked = true;
+    this.scene.add(L, L.target); L.intensity = 0; /* the lamp goes dark but stays in the scene: one light fewer would rebuild every shader */ this.show(); this.check(); this.ui.save(); await this.load(); this.show();
+  }
+  leave() { if (!this.on) return; this.on = this.dash = this.traffic.fox = this.traffic.people.fox = false; const B = this.bike, L = B.lampL; B.afoot = false; B.root.add(L, L.target); this.show(); B.place(B.pos.x, B.pos.z, B.yaw); B.pose(.001); this.ui.save(); }
+  show() { const B = this.bike; B.root.visible = !this.on; if (B.hero) B.hero.root.visible = !this.on; if (this.model) { this.model.visible = this.on; if (this.on) this.pose(0); } }
+  reset() { this.turn = this.gallop = this.cry = this.eat = 0; this.back = null; }
+
+  // ---- moving
+  update(dt, I, bus) {
+    const B = this.bike, S = this.streets, p = B.pos, fast = I.sprint || this.dash; this.t += dt; this.cry = Math.max(0, this.cry - dt); this.eat = Math.max(0, this.eat - dt); const want = this.eat > 0 ? 0 : I.go ? fast ? SPRINT : RUN : 0;
+    if (I.brake) B.v = B.v > .1 ? Math.max(0, B.v - 16 * dt) : damp(B.v, I.brakeHeld > .5 ? -.9 : 0, 5, dt); else if (B.air <= 0) B.v += clamp(want - B.v, -(want ? 7 : 9) * dt, 9 * dt);
+    // paws grip where tyres would lean: a turn starts at once, and works standing still
+    const q = clamp(Math.abs(B.v) / SPRINT, 0, 1); this.turn = damp(this.turn, I.steer * lerp(3.3, 2.1, q) * (B.air > 0 ? .4 : 1), 13, dt); B.yaw += this.turn * dt; B.steer = this.turn * .1;
+    // small steps, so that a sprint cannot pass through a railing
+    const x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(Math.abs(B.v) * dt / .12)); for (let i = 0; i < n; i++) { const [fx, fz] = B.fwd(), x = p.x, z = p.z; p.x += fx * B.v * dt / n; p.z += fz * B.v * dt / n; const h = S.resolve(p, R) || S.bumpPosts(p, R * .7); if (!h) continue; if (!S.clear(x, z, p.x, p.z)) { p.x = x; p.z = z; B.v = 0; break; } /* pushed out of one wall and into the next: stay put */ const into = -(fx * h.nx + fz * h.nz) * Math.sign(B.v || 1); if (into > .8) { if (B.v > 5) bus('bump', B.v * .5); B.v *= .1; break; } if (into > 0) B.v *= 1 - into * .25 / n; }
+    const went = Math.hypot(p.x - x0, p.z - z0); B.dist += went; if (went < 2) this.saved.metres += went;
+    const g = S.height(p.x, p.z); if (I.hop && B.air <= 0) { B.vy = 3.4; B.air = .01; } if (B.air > 0) { B.air += dt; B.vy -= 9.81 * dt; B.y += B.vy * dt; if (B.y <= g && B.vy < 0) { B.y = g; B.air = 0; this.sound.paw(0, 9); } } else B.y = damp(B.y, g, 18, dt);
+    const v = Math.abs(B.v); this.gallop = damp(this.gallop, clamp((v - 4.2) / 2.6, 0, 1), 7, dt); const was = Math.floor(this.stride * 4); if (v > .1 && B.air <= 0) this.stride += strides(v, this.gallop) * dt; const now = Math.floor(this.stride * 4); if (now !== was) this.sound.paw(now, v);
+    B.mph = Math.round(v * 2.23694); this.overtake(); this.pose(dt); if ((this.tell -= dt) <= 0) { this.tell = 1; this.check(); }
+  }
+  pose(dt) {
+    const m = this.model, B = this.bike; streetAt(dt, B.pos.x, B.pos.z, this.streets); if (!m) return; const v = Math.abs(B.v); m.position.set(B.pos.x, B.y, B.pos.z); m.rotation.set(B.air > 0 ? clamp(B.vy * .12, -.35, .4) : 0, -B.yaw - this.turn * .05, -this.turn * v * .011);
+    m.tick(this.t, { speed: v, gallop: B.air > 0 ? 1 : this.gallop, stride: this.stride }); const J = m.J; J.tail.rotation.y -= this.turn * .16;
+    if (this.cry > 0) { const k = Math.min(1, this.cry * 5, (1 - this.cry) * 9); J.head.rotation.set(J.head.rotation.x * (1 - k) + (.62 + .03 * Math.sin(this.t * 60)) * k, J.head.rotation.y * (1 - k), J.head.rotation.z * (1 - k)); }
+    if (this.eat > 0) J.head.rotation.set(-.95 + .13 * Math.sin(this.t * 22), .12 * Math.sin(this.t * 5), 0);
+  }
+  /** V: from behind, or through the fox's own eyes. */
+  look() { this.view = this.view ? 0 : 1; }
+  camera(cam, dt, I) {
+    const B = this.bike, p = B.pos, v = Math.abs(B.v), m = quiet.matches ? 0 : 1; B.camYaw += angleTo(B.camYaw, B.yaw) * (1 - Math.exp(-dt * 7)); if (!I.looking) { B.look = damp(B.look, I.back ? 2.9 : 0, I.back ? 9 : 2.6, dt); B.camPitch = damp(B.camPitch, 0, 2.2, dt); }
+    let c = this.back; if (!c || Math.hypot(c.x - p.x, c.z - p.z) > 4) c = this.back = { x: p.x, z: p.z, y: B.y, d: FAR }; c.x = damp(c.x, p.x, 26, dt); c.z = damp(c.z, p.z, 26, dt); c.y = damp(c.y, B.y, 9, dt); const a = B.camYaw + B.look, sx = Math.sin(a), sz = -Math.cos(a); cam.rotation.order = 'YXZ';
+    if (this.view) { cam.position.set(p.x + sx * .52, c.y + EYES + Math.sin(this.stride * 6.283) * .012 * this.gallop * m, p.z + sz * .52); cam.rotation.set(-.02 + B.camPitch, -a, -this.turn * .012 * m); B.feel.zoom(cam, 72 + v * .8 * (m || .3), dt); cam.updateProjectionMatrix(); return; }
+    const free = B.feel.room(p.x, .5, p.z, -sx, -sz, FAR); c.d = free < c.d ? free : damp(c.d, free, 3, dt); const o = ASIDE * c.d / FAR * (cam.aspect < .8 ? .5 : 1), w = { x: c.x - sx * c.d - sz * o, z: c.z - sz * c.d + sx * o }; this.streets.bumpPosts(w, .14); this.streets.resolve(w, .16);
+    cam.position.set(w.x, Math.max(c.y + .12, c.y + LENS + (1 - c.d / FAR) * .5 - B.camPitch * 1.1), w.z); cam.rotation.set(-.24 - (1 - c.d / FAR) * .3 + B.camPitch * .8, -a, 0); B.feel.zoom(cam, (cam.aspect < .8 ? 76 : 66) + v * .9 * (m || .3), dt); cam.updateProjectionMatrix();
+  }
+
+  // ---- what foxes do
+  scream() { if (this.cry > .45) return; this.cry = 1; this.saved.screams++; const p = this.bike.pos; this.sound.scream(); this.traffic.people.bell(p.x, p.z); this.check(); }
+  munch() { this.eat = 1.1; this.bike.v = 0; this.sound.munch(); }
+  bin(x, z) { let b = null, bd = 2.4; for (const q of this.bins.near(x, z, bd)) { if (this.emptied.has(q)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b; }
+  /** Heads into the bin. r decides what is there. A bin stays empty until the next visit to London. */
+  scavenge(b, r = Math.random()) { const s = this.saved, what = rummage(r), [name, line] = pick(FOUND[what]); this.emptied.add(b); s.bins++; if (what === 'bone') s.scraps++; if (what === 'food') s.meals++; this.munch(); this.ui.save(); this.ui.toast(name, line, `${s.bins} ${s.bins === 1 ? 'bin' : 'bins'} scavenged`, 3200); this.check(); return what; }
+  /** Passing a dock is enough. Nothing is hired, returned or paid. */
+  visit(d) { const L = this.saved.docks; if (!L.includes(d.name)) { L.push(d.name); this.check(); } }
+  /** A cyclist who was in front, going the same way and pedalling, is now behind. */
+  overtake() { const B = this.bike, [fx, fz] = B.fwd(); for (const c of this.traffic.v) { if (this.traffic.types[c.t].id !== 'hire_cyclist') continue; const x = c.x - B.pos.x, z = c.z - B.pos.z, f = x * fx + z * fz, side = Math.abs(x * -fz + z * fx); if (side > 6 || Math.abs(f) > 9 || c.v < 1 || Math.sin(c.yaw) * fx - Math.cos(c.yaw) * fz < .75) { this.ahead.delete(c); continue; } if (f > .8) this.ahead.add(c); else if (f < -.8 && this.ahead.delete(c) && B.v > c.v) { this.saved.overtaken++; this.check(); } } }
+  /** Hands out what has been earned, one notice at a time. */
+  check() { const s = this.saved, L = FEATS.filter(f => !s.feats.includes(f.id) && done(f, s, this.all)); if (!L.length) return; for (const f of L) s.feats.push(f.id); this.ui.save(); L.forEach((f, i) => setTimeout(() => { this.ui.toast(f.name, f.why + '.', `${s.feats.length} of ${FEATS.length} fox achievements`, 4200); this.sound.found(); }, 3400 * (i + 1))); }
+}

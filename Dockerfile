@@ -8,7 +8,8 @@ COPY index.html vite.config.js ./
 COPY public public
 COPY src src
 COPY tools tools
-COPY world/wire.mjs world/wire.mjs
+COPY landing landing
+COPY world/wire.mjs world/live.mjs world/
 ARG SITE_URL=
 ARG COUNT_URL=
 RUN SITE_URL="$SITE_URL" COUNT_URL="$COUNT_URL" WORLD_URL=/world npm run build
@@ -20,7 +21,7 @@ ENV NODE_ENV=production SITE=/app/site
 ENV MAX_RIDERS=70
 COPY world/package.json world/package-lock.json ./
 RUN npm ci --omit=dev
-COPY world/server.mjs world/tag.mjs world/wire.mjs ./
+COPY world/server.mjs world/tag.mjs world/wire.mjs world/live.mjs ./
 COPY --from=game /app/dist site
 USER node
 EXPOSE 8080

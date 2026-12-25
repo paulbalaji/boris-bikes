@@ -8,7 +8,7 @@ import { Beams } from './light/beams.js';
 import { Rain } from './light/rain.js';
 export { Finish };
 
-// az is measured clockwise from north, like a compass. si: sun, amb: skylight, exp: exposure, fog: haze per metre, pg: brightness of the photograph, eg: how strongly it lights the town
+// az is measured clockwise from north, like a compass. si: sun, amb: skylight, exp: exposure, fog: haze per metre, pg: brightness of the photograph, eg: how strongly it lights the town. src/now.js mixes these for the real hour, and adds pic: whose photograph, turn: where in it the sun stands, disc: how much of the sun or moon is up
 // look: con film contrast, sat colour, cool blue in the shade, warm in the light, bloom glow, key how bright the eye wants the street
 export const TIMES = {
   morning: { name: 'Morning', az: 118, el: 24, sun: 0xffedd6, si: 9.6, zen: 0x4a7fb8, hor: 0xc9d7df, glow: 0xffe3bf, amb: .95, exp: 1.62, cloud: .47, night: 0, fog: .00042, pg: 1, eg: 1, look: { con: 1.68, sat: 1.15, cool: 1.1, warm: .9, bloom: .03, key: .45 } },
@@ -24,6 +24,9 @@ async function picture(id) {
   try { im = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch { im = new Image(); im.src = URL.createObjectURL(b); await im.decode(); URL.revokeObjectURL(im.src); }
   const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t;
 }
+
+/** What the sun draws: the box of its shadow map. A shape can ask `f === SUN` in intersectsFrustum(f) to tell the sun's pass from the camera's. */
+export let SUN;
 
 export class Sky {
   constructor(renderer, scene, noise) {
@@ -48,37 +51,42 @@ export class Sky {
           c = mix(c, p, pic); } if (env < .5) c = mix(c, hazeAt(v, haze, dir, lGlow), exp(-y * 16.)); else c = mix(c, haze, exp(-y * 20.));
         if (v.y < 0.) c = haze; if (env > .5) { float l = dot(c, vec3(.3, .59, .11)); c = mix(c, vec3(l) * vec3(1.04, 1., .95), mix(.5, .28, pic)); if (v.y < 0.) c = mix(c, vec3(dot(hor, vec3(.33))) * vec3(.34, .31, .27) * mix(1., .6, night), smoothstep(0., -.25, v.y)); } gl_FragColor = vec4(c, 1.); }` }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome);
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; sh.mapSize.set(4096, 4096); sh.camera.near = 1; sh.camera.far = 900; sh.bias = -.00018; sh.normalBias = .035; sh.radius = 2.2; scene.add(this.sun, this.sun.target); this.half = 0; this.setReach(82);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; sh.mapSize.set(4096, 4096); sh.camera.near = 1; sh.camera.far = 900; sh.bias = -.00018; sh.normalBias = .035; sh.radius = 2.2; SUN = sh.getFrustum(); scene.add(this.sun, this.sun.target); this.half = 0; this.setReach(82);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x665f55, .3); scene.add(this.hemi); scene.fog = new THREE.FogExp2(0xffffff, .0005);
     this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene(); this.envDome = new THREE.Mesh(this.dome.geometry, this.dome.material); this.envDome.frustumCulled = false; this.envScene.add(this.envDome);
     this.rain = new Rain(); scene.add(this.rain); this.beams = new Beams(scene); this.pics = new Map(); this.set('morning', 0); this.live = true;
   }
   setReach(h) { if (h === this.half) return; this.half = h; const c = this.sun.shadow.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); }
   /** Makes the town's light map; call once, when buildings, lamps and trees are known. */
-  raise(pack, bounds, lamps, trees, streets) { this.town = new Town(this.r, pack, bounds, lamps, trees, streets); this.far = new FarShade(this.r, this.town); this.town.sun(this.dir, true); this.scene.add(this.halo = this.halos(lamps)); this.halo.visible = this.t.night > .5; }
-  set(key, wet = this.wetTo) {
-    const t = TIMES[key]; this.key = key; this.t = t; this.wetTo = wet; this.wet = wet; U.uWet.value = wet; U.uNight.value = t.night; U.uDay.value = 1 - t.night;
-    const az = t.az * Math.PI / 180, el = t.el * Math.PI / 180; this.dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); this.u.dir.value.copy(this.dir); this.town?.sun(this.dir);
-    const g = c => { const q = new THREE.Color(c), l = q.r * .3 + q.g * .59 + q.b * .11; return q.lerp(new THREE.Color(l, l * 1.01, l * 1.04), wet * .85); };
-    this.u.zen.value.copy(g(t.zen)).lerp(g(t.hor), wet * .55).multiplyScalar(lerp(1, .72, wet)); this.u.hor.value.copy(g(t.hor)).multiplyScalar(lerp(1, .74, wet)); this.u.glow.value.set(t.glow); this.u.sunC.value.set(t.sun); this.u.cov.value = t.cloud; this.u.grey.value = wet;
-    this.sun.color.set(t.sun); this.sun.intensity = t.si * lerp(1, .03, wet); this.hemi.color.copy(this.u.zen.value).lerp(this.u.hor.value, .5); this.hemi.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(.7), t.night ? 0 : .6); this.hemi.intensity = t.night > .5 ? .3 : .12; this.scene.fog.color.copy(this.u.hor.value).lerp(this.u.zen.value, .12); this.fog = t.fog * lerp(1, 2, wet); this.scene.fog.density = this.fog; this.exposure = t.exp * lerp(1, 1.6, wet * (1 - t.night));
-    this.u.haze.value.copy(this.scene.fog.color); const dry = 1 - wet * .92, gl = L.lGlow.value, sc = this.sun.color, si = this.sun.intensity; L.lSun.value.set(this.dir.x, this.dir.y, this.dir.z, t.night > .5 ? 0 : si); L.lSunC.value.set(sc.r, sc.g, sc.b).multiplyScalar(si); gl.set(this.u.glow.value.r, this.u.glow.value.g, this.u.glow.value.b, 0).multiplyScalar(dry * lerp(.75, .1, t.night)); L.lAir.value.set(90, t.night, wet, 0); L.lSh.value.z = t.night > .3 ? 8 : 0; Object.assign(LOOK, t.look); if (wet > .5) { LOOK.sat *= .92; LOOK.warm *= .4; LOOK.bloom *= 1.25; } this.tint();
-    this.rain.visible = wet > .1; if (this.halo) this.halo.visible = t.night > .5; this.id = wet > .5 ? 'rain' : key; this.u.turn.value = az; this.u.eg.value = t.eg / (wet > .5 ? lerp(1, .9, t.night) : 1); if (wet > .5) this.u.pg.value.setFromColor(this.u.hor.value).multiplyScalar(lerp(1.15, 2.4, t.night)); else this.u.pg.value.set(...(Array.isArray(t.pg) ? t.pg : [t.pg, t.pg, t.pg]));
+  raise(pack, bounds, lamps, trees, streets) { this.town = new Town(this.r, pack, bounds, lamps, trees, streets); if (this.town.walls) this.far = new FarShade(this.r, this.town); this.town.sun(this.dir, true); this.scene.add(this.halo = this.halos(lamps)); this.halo.visible = this.t.night > .5; }
+  /** key: one of TIMES, or a record like them (src/now.js). wet: the ground. grey: the clouds; rain: how hard it falls; see: how many metres one can see in fog. Plain rain is all three at once. */
+  set(key, wet = this.wetTo, { grey = wet, rain = wet, see = 0 } = {}) {
+    const t = typeof key === 'string' ? TIMES[key] : key; key = t.key || key; this.key = key; this.t = t; this.wetTo = wet; this.wet = wet; this.grey = grey; this.pour = rain; this.rain.much(rain); U.uWet.value = wet; U.uRain.value = rain; U.uNight.value = t.night; U.uDay.value = 1 - t.night;
+    const az = t.az * Math.PI / 180, el = t.el * Math.PI / 180, previous = this.dir; this.dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); this.u.dir.value.copy(this.dir);
+    // The weather changes the light's strength. Only a new angle changes the shade map.
+    if (!previous?.equals(this.dir)) { this.sun.shadow.needsUpdate = true; this.town?.sun(this.dir); }
+    const g = c => { const q = new THREE.Color(c), l = q.r * .3 + q.g * .59 + q.b * .11; return q.lerp(new THREE.Color(l, l * 1.01, l * 1.04), grey * .85); };
+    this.u.zen.value.copy(g(t.zen)).lerp(g(t.hor), grey * .55).multiplyScalar(lerp(1, .72, grey)); this.u.hor.value.copy(g(t.hor)).multiplyScalar(lerp(1, .74, grey)); this.u.glow.value.set(t.glow); this.u.sunC.value.set(t.sun).multiplyScalar(t.disc ?? 1); this.u.cov.value = t.cloud; this.u.grey.value = grey;
+    this.sun.color.set(t.sun); this.sun.intensity = t.si * lerp(1, .03, grey); this.hemi.color.copy(this.u.zen.value).lerp(this.u.hor.value, .5); this.hemi.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(.7), .6 * clamp(1 - t.night * 8.4, 0, 1)); this.hemi.intensity = t.night > .5 ? .3 : .12; this.scene.fog.color.copy(this.u.hor.value).lerp(this.u.zen.value, .12); this.fog = Math.max(t.fog * lerp(1, 2, grey), see ? 1.98 / see : 0); /* at that distance two hundredths of the light come through */ this.scene.fog.density = this.fog; this.exposure = t.exp * lerp(1, 1.6, grey * (1 - t.night));
+    this.u.haze.value.copy(this.scene.fog.color); const dry = 1 - grey * .92, gl = L.lGlow.value, sc = this.sun.color, si = this.sun.intensity; L.lSun.value.set(this.dir.x, this.dir.y, this.dir.z, t.night > .5 ? 0 : si); L.lSunC.value.set(sc.r, sc.g, sc.b).multiplyScalar(si); gl.set(this.u.glow.value.r, this.u.glow.value.g, this.u.glow.value.b, 0).multiplyScalar(dry * lerp(.75, .1, t.night)); L.lAir.value.set(90, t.night, wet, 0); L.lSh.value.z = t.night > .3 ? 8 : 0; Object.assign(LOOK, t.look); if (grey > .5) { LOOK.sat *= .92; LOOK.warm *= .4; LOOK.bloom *= 1.25; } this.tint();
+    this.rain.visible = rain > .1; if (this.halo) this.halo.visible = t.night > .5; this.id = grey > .5 ? 'rain' : t.pic || key; this.u.turn.value = t.turn === undefined ? az : t.turn * Math.PI / 180; this.u.eg.value = t.eg / (grey > .5 ? lerp(1, .9, t.night) : 1); if (grey > .5) this.u.pg.value.setFromColor(this.u.hor.value).multiplyScalar(lerp(1.15, 2.4, t.night)); else this.u.pg.value.set(...(Array.isArray(t.pg) ? t.pg : [t.pg, t.pg, t.pg]));
     const p = this.pics.get(this.id); if (p?.isTexture) this.hang(p, 1); else { this.u.pic.value = this.show = this.at = 0; this.light(); if (this.live) this.load(); }
   }
   load() { // only the sky that is wanted now
     const id = this.id; this.asked = true; if (this.pics.has(id)) return; const w = picture(id); this.pics.set(id, w);
     w.then(t => { if (this.id === id) { this.r.initTexture(t); this.hang(t, 0); } else { t.image.close?.(); this.pics.delete(id); } }).catch(() => this.pics.delete(id));
   }
+  /** Fetches a photograph before it is wanted. */
+  async ready(id) { const p = this.pics.get(id); if (p) return p; const t = await picture(id); this.r.initTexture(t); this.pics.set(id, t); return t; }
   hang(t, k) { // light the town by the picture, then fade it in
     this.pics.delete(this.id); this.pics.set(this.id, t); for (const [i, q] of this.pics) if (this.pics.size > 2 && q.isTexture && i !== this.id) { q.dispose(); q.image.close?.(); this.pics.delete(i); }
-    this.u.tP.value = t; this.u.pic.value = 1; this.measure(t); this.tint(); this.light(); this.u.pic.value = k; this.show = k; this.at = performance.now(); this.asked = true;
+    this.hung = true; this.u.tP.value = t; this.u.pic.value = 1; this.measure(t); this.tint(); this.light(); this.u.pic.value = k; this.show = k; this.at = performance.now(); this.asked = true;
   }
   /** The sky's mean colour lights whatever cannot see the sky, after a bounce or two off the walls. */
   tint() { const m = this.mean?.[this.id] || [.42, .47, .52], p = this.u.pg.value, k = Math.PI * this.t.amb * .19; L.lSky.value.set(m[0] * p.x, m[1] * p.y, m[2] * p.z).multiplyScalar(k); }
   measure(t) { this.mean ??= {}; if (this.mean[this.id]) return; try { const c = new OffscreenCanvas(32, 16), g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 32, 16); const d = g.getImageData(0, 0, 32, 16).data, s = [0, 0, 0]; let w = 0; for (let i = 0; i < 512; i++) { const e = (1 - ((i >> 5) + .5) / 16) * 1.5708, k = Math.sin(e) * Math.cos(e); w += k; for (let q = 0; q < 3; q++) s[q] += (d[i * 4 + q] / 255) ** 2 * 1.8 * k; } this.mean[this.id] = s.map(q => q / w); } catch { } }
   light() {
-    const t = this.t, wet = this.wet, old = this.scene.environment; this.u.env.value = 1; const rt = this.pm.fromScene(this.envScene, .02, .1, 9000); this.u.env.value = 0; this.scene.environment = rt.texture; this.scene.environmentIntensity = t.amb * lerp(1, 1.32, wet); this.rt?.dispose(); this.rt = rt; if (old && old !== rt.texture) old.dispose?.();
+    const t = this.t, wet = this.grey, old = this.scene.environment; this.u.env.value = 1; const rt = this.pm.fromScene(this.envScene, .02, .1, 9000); this.u.env.value = 0; this.scene.environment = rt.texture; this.scene.environmentIntensity = t.amb * lerp(1, 1.32, wet); this.rt?.dispose(); this.rt = rt; if (old && old !== rt.texture) old.dispose?.();
   }
   /** The glow in the air round every street lamp, one draw for all; far lamps stay visible as points of light. */
   halos(lamps) {
@@ -92,7 +100,7 @@ export class Sky {
     if (!this.asked) this.load(); if (this.at && this.show < 1) { this.show = Math.min(1, (performance.now() - this.at) / 900); this.u.pic.value = this.show * this.show * (3 - 2 * this.show); }
     this.setReach(high > 60 ? 900 : high > 14 ? 260 : 82); const h = this.half, a = high > 14 ? 0 : h * .62, tx = at.x + fx * a, tz = at.z + fz * a, s = h * 2 / (this.res || 4096), d = this.dir; const r = new THREE.Vector3(0, 1, 0).cross(d).normalize(), u = new THREE.Vector3().crossVectors(d, r); const c = new THREE.Vector3(tx, 0, tz), cr = Math.round(c.dot(r) / s) * s, cu = Math.round(c.dot(u) / s) * s, cd = c.dot(d); c.copy(r).multiplyScalar(cr).addScaledVector(u, cu).addScaledVector(d, cd);
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(d, h > 300 ? 800 : 420); const cam = this.sun.shadow.camera; const f = h > 300 ? 1900 : 900; if (cam.far !== f) { cam.far = f; cam.updateProjectionMatrix(); } if (high < 60) this.sun.shadow.autoUpdate = true; /* the horizon stops the shadow map high up, and starts it again only if a frame falls between 20 and 60 m: after a jump to the street all sun shadows stayed those of the air */
-    this.sun.shadow.normalBias = h > 300 ? 1.3 : h > 100 ? .25 : .035; this.town?.tick(); this.beams.update(this.cars, at.x, at.z, this.t.night > .5 && high < 60); if (high < 200) this.far?.update(at.x + fx * 200, at.z + fz * 200, d); const q = this.res || 4096; L.lSh.value.x = .5 / h; L.lSh.value.y = 1 / (f - 1); L.lQ.value.set(q > 3500 ? 3 : 1, this.far && q > 2500 ? 1 : 0, q > 2500 ? 1 : 0, 1);
+    this.sun.shadow.normalBias = h > 300 ? 1.3 : h > 100 ? .25 : .035; this.town?.tick(); this.beams.update(this.cars, at.x, at.z, this.t.night > .5 && high < 60); const q = this.res || 4096; if (high < 200 && q > 2500) this.far?.update(at.x + fx * 200, at.z + fz * 200, d); L.lSh.value.x = .5 / h; L.lSh.value.y = 1 / (f - 1); L.lQ.value.set(q > 3500 ? 3 : 1, this.far && q > 2500 ? 1 : 0, q > 2500 ? 1 : 0, 1);
     this.scene.fog.density = high > 60 ? Math.max(this.fog * .45, .00021) : this.fog;
   }
 }

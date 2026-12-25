@@ -3,8 +3,17 @@
 import fs from 'node:fs'; import path from 'node:path'; import { open } from './chrome.mjs'; import { serve, ROOT } from './serve.mjs';
 const dist = path.join(ROOT, 'dist'), most = (+process.argv[2] || 90) * 1000; if (!fs.existsSync(path.join(dist, 'index.html'))) { console.error('no dist/: run npm run build first'); process.exit(2); }
 const s = await serve(dist), g = await open('about:blank', { w: 480, h: 300 }), lost = [], said = [], t0 = Date.now(); let ok = false;
-const here = `http://127.0.0.1:${s.port}/`; g.p.on('response', r => { if (r.url().startsWith(here) && r.status() >= 400) lost.push(r.status() + ' ' + r.url().slice(here.length - 1)); });
-await g.p.goto(here + 'index.html');
+const here = `http://127.0.0.1:${s.port}/`; const pictures = new Set();
+g.p.on('response', r => {
+  if (!r.url().startsWith(here)) return;
+  const name = r.url().slice(here.length - 1);
+  if (r.status() >= 400) lost.push(r.status() + ' ' + name);
+  if (name.endsWith('.webp')) {
+    if (pictures.has(name)) lost.push('fetched twice: ' + name);
+    pictures.add(name);
+  }
+});
+await g.p.goto(here + 'index.html?ride', { waitUntil: 'domcontentloaded' });
 const bad = () => [...lost, ...g.errors.filter(e => e.startsWith('page:'))];
 while (Date.now() - t0 < most && !ok && !bad().length) {
   const now = await g.p.evaluate(() => ({ ride: !!window.LDN, err: document.querySelector('.err')?.textContent, text: document.querySelector('.load p')?.textContent })).catch(() => ({}));

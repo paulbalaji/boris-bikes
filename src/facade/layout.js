@@ -29,6 +29,10 @@ export class Front {
   constructor(plot, pts, H0, o) { this.plot = plot; pts = this.pts = Array.from(pts); const n = pts.length / 2, S = this.S = [0]; for (let i = 1; i < n; i++) S[i] = Math.fround(S[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1])); this.W = S[n - 1]; this.H = H0; this.y0 = 0; this.main = true; this.pave = 99; this.street = ''; this.rank = 9; this.e = -1; this.joinL = this.joinR = 0; this.seed = plot.seed; this.gaps = null; Object.assign(this, o); }
   /** World place and direction at x metres from the left. */
   at(x, o = {}) { const { S, pts } = this, n = S.length; let i = 1; while (i < n - 1 && x > S[i]) i++; const L = S[i] - S[i - 1] || 1, tx = (pts[i * 2] - pts[i * 2 - 2]) / L, tz = (pts[i * 2 + 1] - pts[i * 2 - 1]) / L, d = x - S[i - 1]; o.x = pts[i * 2 - 2] + tx * d; o.z = pts[i * 2 - 1] + tz * d; o.tx = tx; o.tz = tz; o.nx = -tz; o.nz = tx; o.i = i; return o; }
+  /** Whether something w metres wide, its middle at x, reaches into the mouth of a passage. */
+  mouth(x, w) { return !!this.gaps?.some(([a, b]) => x + w / 2 > a && x - w / 2 < b); }
+  /** The stretches from x0 to x1 beside the mouths, which lie in order along the front. */
+  beside(x0, x1) { const o = []; for (const [a, b] of this.gaps || []) if (b > x0 && a < x1) { if (a > x0) o.push([x0, a]); x0 = b; } if (x0 < x1) o.push([x0, x1]); return o; }
   rnd(k) { return H.rnd(this, k); } range(k, a, b) { return H.range(this, k, a, b); } chance(k, p) { return H.chance(this, k, p); } pick(k, list) { return H.pick(this, k, list); }
 }
 
@@ -51,6 +55,9 @@ export function openings(L, f, q) {
   const out = []; if (!q.n || q.kind === 'shop' || q.kind === 'blank' || q.kind === 'curtain') return out; const lh = q.lh; for (let r = 0; r < (q.repeat || 1); r++) for (let i = 0; i < q.n; i++) { const door = !!q.doors?.includes(i), o = door ? q.door : q.win, x = q.x0 + (i + .5) * q.bw; out.push({ x, y: q.y + r * lh + o.sill, w: o.w, h: o.h, arch: o.arch, i, floor: q.i + r, door, blank: !!q.blanks?.includes(i), q }); } return out;
 }
 
+/** How wide the name over a shop is; the shader works it out in the same way. */
+export const lettering = (w, s) => Math.min(w * (w < 5.5 ? .64 : .76), s.fascia * 9.2);
+
 /** The records of all fronts, four numbers to a texel, 2048 texels to a row. */
 export class Records {
   constructor() { this.a = new Float32Array(1 << 20); this.n = 0; }
@@ -63,19 +70,82 @@ export class Records {
     for (const q of F) { const w = q.win || { w: 1, h: 1, sill: 1, arch: 0, cols: 1, rows: 1, meet: 0, fw: .06, lights: 1, depth: .13 }, k = KIND[q.kind] ?? 0; put(q.x0, q.bw, q.n, k);
       if (k === 1) put(q.panes ?? Math.max(1, Math.round((q.bw - .5) / 1.7)), q.lh, 0, 0); else if (k === 3) put(q.post ?? .04, w.h, w.sill, 0); else put(w.w / 2, w.h, w.sill, w.arch); let m = 0; for (const d of q.doors || []) if (d < 12) m += 2 ** d; for (const d of q.blanks || []) if (d < 12) m += 2 ** (d + 12);
       put(w.cols + w.rows * 16 + (w.meet ? 256 : 0) + Math.round(w.fw * 100) * 512 + w.lights * 16384, (HEAD[q.head] ?? 0) + Math.min(31, Math.round((q.headH ?? .25) / .05)) * 8 + Math.round((q.trimW ?? 0) * 100) * 256 + (q.sills === false ? 0 : 16384), m, q.band ?? 0); put(q.color ?? -1, (SURF[q.wall ?? L.wall] ?? 0) + Math.round((q.rust ?? 0) * 100) * 16, w.depth, k === 1 || q.doors?.length ? ex : 0); if (k === 1) ex += q.n * 2; else if (q.doors?.length) ex += 2; }
-    for (const q of F) if (q.kind === 'shop') for (const [i, s] of q.shops.entries()) { put(s.paint, s.ink, s.sign, (SIDE[s.door] ?? 0) + (SHOP[s.sells] ?? 1) * 4 + look(s, f, i, told(s.sign)) * 32); put(s.top - s.fascia, s.top, s.stall, s.recess); } else if (q.doors?.length) { const d = q.door; put(d.w / 2, d.h, d.sill, d.arch); put(d.color, DOOR[d.kind] ?? 0, d.fan, d.depth); }
+    for (const q of F) if (q.kind === 'shop') for (const [i, s] of q.shops.entries()) { put(s.paint, s.ink, f.mouth(q.x0 + (i + .5) * q.bw, lettering(q.bw, s)) ? -1 : s.sign, (SIDE[s.door] ?? 0) + (SHOP[s.sells] ?? 1) * 4 + look(s, f, i, told(s.sign)) * 32); put(s.top - s.fascia, s.top, s.stall, s.recess); } else if (q.doors?.length) { const d = q.door; put(d.w / 2, d.h, d.sill, d.arch); put(d.color, DOOR[d.kind] ?? 0, d.fan, d.depth); }
     return R;
   }
-  data() { const h = Math.max(1, Math.ceil(this.n / 2048)), a = this.a.slice(0, h * 2048 * 4); if (a.length === h * 8192) return { a, h }; const b = new Float32Array(h * 8192); b.set(a); return { a: b, h }; }
+  data() { const h = Math.max(1, Math.ceil(this.n / 2048)), a = this.a.subarray(0, h * 2048 * 4); if (a.length === h * 8192) return { a, h }; const b = new Float32Array(h * 8192); b.set(a); return { a: b, h }; }
 }
 /** A shop name for unit i of a front: a number in the sheet of names (textures.js). Pubs keep their real name. No name comes twice within 300 m, no trade twice within 45 m if that can be helped:
  *  the first of 30 names drawn for this door that is far enough from its like, else the best of them. Asked once per plot while loading, then remembered, so near and far agree. */
-const GIVEN = new WeakMap(), USED = new Map(), O = {}, reach = k => k < 1000 ? 300 : k < 1500 ? 45 : 90, cell = (k, a, b) => (k * 512 + a + 256) * 512 + b + 256, /* small enough to be found fast */ // what is written down lies in squares as wide as the question reaches, so only nine are searched
-  gap = (k, x, z, r, low) => { let d = r; const enough = low * r; /* no better than what we have: stop looking */ const a = Math.floor(x / r), b = Math.floor(z / r); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const L = USED.get(cell(k, a + i, b + j)); if (L) for (let n = 0; n < L.length; n += 2) { const p = L[n] - x, q = L[n + 1] - z; if (p >= d || q >= d || p <= -d || q <= -d) continue; const e = Math.hypot(p, q); if (e < d) { d = e; if (d <= enough) return low; } } } return d / r; }, note = (k, x, z) => { const r = reach(k), c = cell(k, Math.floor(x / r), Math.floor(z / r)); if (!USED.has(c)) USED.set(c, []); USED.get(c).push(x, z); };
+const GIVEN = new WeakMap(), O = {};
+
+// All 30 candidates for one door search the same nine squares at each distance.
+// Look up those squares once, then read the list for each candidate directly.
+class Shops {
+  constructor(radius, count) {
+    this.radius = radius;
+    this.count = count;
+    this.cells = new Map();
+    this.near = [];
+  }
+  at(x, z) {
+    const a = Math.floor(x / this.radius), b = Math.floor(z / this.radius);
+    this.key = a * 512 + b;
+    this.near.length = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const square = this.cells.get(this.key + i * 512 + j);
+      if (square) this.near.push(square);
+    }
+  }
+  note(k, x, z) {
+    let square = this.cells.get(this.key);
+    if (!square) this.cells.set(this.key, square = new Array(this.count).fill(null));
+    square[k] = { x, z, next: square[k] };
+  }
+  gap(k, x, z, low) {
+    let d = this.radius;
+    const enough = low * d;
+    for (const square of this.near) {
+      for (let item = square[k]; item; item = item.next) {
+        const p = item.x - x, q = item.z - z;
+        if (p >= d || q >= d || p <= -d || q <= -d) continue;
+        const e = Math.hypot(p, q);
+        if (e < d) {
+          d = e;
+          if (d <= enough) return low;
+        }
+      }
+    }
+    return d / this.radius;
+  }
+}
+const names = new Shops(300, SIGN.shops), trades = new Shops(45, 40), families = new Shops(90, 44);
 export const sign = (f, i = 0) => {
-  if (f.plot.sign >= 0 && i < 2) return f.plot.sign; let m = GIVEN.get(f.plot); if (!m) GIVEN.set(f.plot, m = new Map()); if (m.has(i)) return m.get(i);
-  f.at(Math.min(f.W, (i + .5) * 6), O); const { x, z } = O; let best = 0, bs = -1; for (let t = 0; t < 30 && bs < 1; t++) { const c = Math.floor(hash(f.seed + i * 131, 6 + t * 97) * SIGN.shops), a = told(c) ? gap(1000 + c % 40, x, z, 45, bs) : 1, b = a > bs ? gap(2000 + surname(c), x, z, 90, bs) : bs, s = b > bs ? Math.min(a, b, gap(c, x, z, 300, bs)) : bs; if (s > bs) { bs = s; best = c; } }
-  note(best, x, z); if (told(best)) note(1000 + best % 40, x, z); if (surname(best) >= 0) note(2000 + surname(best), x, z); m.set(i, best); return best;
+  if (f.plot.sign >= 0 && i < 2) return f.plot.sign;
+  let m = GIVEN.get(f.plot);
+  if (!m) GIVEN.set(f.plot, m = new Map());
+  if (m.has(i)) return m.get(i);
+  f.at(Math.min(f.W, (i + .5) * 6), O);
+  const { x, z } = O;
+  names.at(x, z);
+  trades.at(x, z);
+  families.at(x, z);
+  let best = 0, bs = -1;
+  for (let t = 0; t < 30 && bs < 1; t++) {
+    const c = Math.floor(hash(f.seed + i * 131, 6 + t * 97) * SIGN.shops);
+    const a = told(c) ? trades.gap(c % 40, x, z, bs) : 1;
+    if (a <= bs) continue;
+    const family = surname(c), b = family < 0 ? 1 : families.gap(family, x, z, bs);
+    if (b <= bs) continue;
+    const s = Math.min(a, b, names.gap(c, x, z, bs));
+    if (s > bs) { bs = s; best = c; }
+  }
+  names.note(best, x, z);
+  if (told(best)) trades.note(best % 40, x, z);
+  const family = surname(best);
+  if (family >= 0) families.note(family, x, z);
+  m.set(i, best);
+  return best;
 };
 /** Whose name is over the door (textures.js draws it the same way), or -1 where the board only names the trade. */
 const surname = c => { const k = hash(c, 52); return k >= .55 && k < .8 ? -1 - c : Math.floor(hash(c, 51) * 44); };

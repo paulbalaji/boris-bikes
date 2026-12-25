@@ -1,0 +1,45 @@
+<div id="land">
+<header class="hero">
+  <div class="film">
+    <picture><source media="(max-width: 560px)" srcset="./landing/ride-westminster-s.webp"><img class="still" src="./landing/ride-westminster.webp" alt="A woman in a blue coat rides a hire bike over Westminster Bridge, with Big Ben and the Houses of Parliament behind her" width="1600" height="900" fetchpriority="high"></picture>
+    <video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video><video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+    <div class="bus" aria-hidden="true"><img src="./landing/bus.webp" alt="" width="2398" height="1132"><span>Hosted by Terminum AI</span></div>
+  </div>
+  <a class="badge" href="<!--HOST-->" target="_blank" rel="noopener"><!--LOGO--><span>Hosted by <b>Terminum AI</b></span></a>
+  <button type="button" class="hold" hidden>Pause</button>
+  <div class="intro">
+    <h1><b>Boris Bikes</b> <i>A ride through London</i></h1>
+    <p class="lead">A free 3D cycling game in your browser. Take a hire bike from one of 303 real docks and ride the real streets of London, from Chelsea to the Tower.</p>
+    <div class="go"><button type="button" class="ride">Start riding</button><p class="from">You set off from <b>Westminster Bridge</b>, in London’s real light and weather.</p></div>
+    <p class="note" hidden></p>
+    <div class="day" role="group" aria-label="Pick where to set off"><!--DAY--></div>
+  </div>
+</header>
+<main>
+  <section class="across" aria-labelledby="across">
+    <div class="stage">
+      <canvas class="town" aria-hidden="true"></canvas>
+      <div class="head"><h2 id="across">Chelsea to the Tower, by scrolling</h2><p>About 20 minutes in the game, if you never stop.</p></div>
+      <ol class="stops"><!--STOPS--></ol>
+      <p class="km" aria-hidden="true"><b>0.0</b> km</p>
+      <div class="pick"><h2>Pick a dock. Start there.</h2><p>Every dot is a real docking station, where the city put it.</p>
+        <div class="find"><label for="dock">Find a dock</label><input id="dock" list="docks" placeholder="Soho Square, Waterloo Station…" autocomplete="off"><datalist id="docks"></datalist><button type="button" class="ride">Start here</button></div></div>
+      <output class="tag" hidden></output>
+    </div>
+  </section>
+  <section class="shots" aria-labelledby="todo">
+    <h2 id="todo">What you do once you are moving</h2>
+    <!--SHOTS-->
+  </section>
+  <section class="ask" aria-labelledby="ask">
+    <h2 id="ask">Questions people ask</h2>
+    <div class="list"><!--FAQ--></div>
+  </section>
+  <section class="last" aria-labelledby="last">
+    <h2 id="last">The bike is waiting.</h2>
+    <button type="button" class="ride">Start riding</button>
+    <div class="road"><a class="parked" href="<!--HOST-->" target="_blank" rel="noopener"><img src="./landing/bus.webp" alt="A red double-decker bus" width="2398" height="1132" loading="lazy"><span>Hosted by Terminum AI</span></a></div>
+  </section>
+</main>
+<footer><p>Boris Bikes is an independent open-source game. It is not connected with Transport for London or Santander.</p><p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and Overture Maps. Docks: powered by TfL Open Data. All other credits are in the game’s menu.</p><p><a href="https://github.com/terminum-labs/boris-bikes">Source code on GitHub</a> <a href="<!--HOST-->">Hosted by Terminum AI</a></p></footer>
+</div>

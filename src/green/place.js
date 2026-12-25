@@ -1,6 +1,6 @@
 // Decides which tree grows where, how big it is, and where hedges, shrubs, beds, baskets and planters go. Slow, so tools/green-place.mjs runs it once in the real game
 // and saves public/data/green.json; the game only unpacks the answer.
-import { hash, clamp, lerp, project } from '../data.js';
+import { hash, clamp, lerp } from '../data.js';
 import { noise } from './grow.js';
 const GIANT = /Embankment|^The Mall$|Birdcage|Constitution Hill|Park Lane|Horse Guards|Lambeth Palace|Northumberland Avenue|Kingsway|Square$|Lincoln/;
 // what each kind measures at scale 1: height, crown radius
@@ -26,7 +26,7 @@ export function trees(list, S, ponds) {
   });
 }
 export const packTrees = L => { const a = new Uint8Array(L.length * 5); L.forEach(([k, x, y, p, t], i) => a.set([k, x * 120, y * 120, p, t * 255], i * 5)); let s = ''; for (const b of a) s += String.fromCharCode(b); return btoa(s); };
-export const unpackTrees = s => { const b = atob(s), L = []; for (let i = 0; i < b.length; i += 5) L.push([b.charCodeAt(i), b.charCodeAt(i + 1) / 120, b.charCodeAt(i + 2) / 120, b.charCodeAt(i + 3), b.charCodeAt(i + 4) / 255]); return L; };
+export const unpackTrees = b => { const L = []; for (let i = 0; i < b.length; i += 5) L.push([b[i], b[i + 1] / 120, b[i + 2] / 120, b[i + 3], b[i + 4] / 255]); return L; };
 
 // ---------- hedges, shrubs, beds, pots, ivy
 export const PLANTS = ['hedge/0', 'hedge/1', 'hedge/2', 'shrub/0', 'shrub/1', 'shrub/2', 'shrub/3', 'flower_bed/0', 'flower_bed/1', 'flower_bed/2', 'box_ball/0', 'box_ball/1', 'planter/0', 'planter/1', 'window_box/0', 'window_box/1', 'hanging_basket/0', 'hanging_basket/1', 'ivy_wall/0', 'ivy_wall/1'];
@@ -66,4 +66,12 @@ export function plants(S, treeList, L, wet = () => false) {
   return out;
 }
 export const packPlants = L => { const a = new DataView(new ArrayBuffer(L.length * 10)); L.forEach(([k, x, z, y, yaw, s, t], i) => { const q = i * 10, X = Math.round((x + 8000) * 10), Z = Math.round((z + 8000) * 10); a.setUint8(q, k); a.setUint16(q + 1, X & 65535); a.setUint16(q + 3, Z & 65535); a.setUint8(q + 9, X >> 16 | Z >> 16 << 4); /* the town is wider than two bytes of decimetres: without this byte everything west of x = -2000 landed 6.5 km to the east */ a.setUint8(q + 5, y * 60); a.setUint8(q + 6, ((yaw / 6.2831853 % 1 + 1) % 1) * 256); a.setUint8(q + 7, s * 100); a.setUint8(q + 8, t * 255); }); let s = ''; for (const b of new Uint8Array(a.buffer)) s += String.fromCharCode(b); return btoa(s); };
-export const unpackPlants = s => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)), a = new DataView(b.buffer), L = []; for (let q = 0; q < b.length; q += 10) L.push([a.getUint8(q), (a.getUint16(q + 1) + (a.getUint8(q + 9) & 15) * 65536) / 10 - 8000, (a.getUint16(q + 3) + (a.getUint8(q + 9) >> 4) * 65536) / 10 - 8000, a.getUint8(q + 5) / 60, a.getUint8(q + 6) / 256 * 6.2831853, a.getUint8(q + 7) / 100, a.getUint8(q + 8) / 255]); return L; };
+export function unpackPlants(b, add) {
+  const a = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  for (let q = 0; q < b.length; q += 10) {
+    const hi = b[q + 9];
+    const x = a.getUint16(q + 1) + (hi & 15) * 65536;
+    const z = a.getUint16(q + 3) + (hi >> 4) * 65536;
+    add(b[q], x / 10 - 8000, z / 10 - 8000, b[q + 5] / 60, b[q + 6] / 256 * 6.2831853, b[q + 7] / 100, b[q + 8] / 255);
+  }
+}

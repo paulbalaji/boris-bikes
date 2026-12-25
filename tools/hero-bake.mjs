@@ -2,7 +2,7 @@
 //   node tools/hero-bake.mjs            full size -> public/data/hero-*.json, hero-*.webp
 //   node tools/hero-bake.mjs --half     quick textures, for trying things; --only=head,hood takes the shape of the other parts from the last run
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { Worker, isMainThread, parentPort } from 'node:worker_threads'; import { fileURLToPath } from 'node:url';
-import { PARTS, LOOK } from './hero/parts.mjs'; import { build as curl, picture, room } from './hero/curls.mjs'; import { net, prune, thin, grad } from './hero/mesh.mjs'; import { BONES, INDEX, V3 } from '../src/hero/rig.js';
+import { PARTS } from './hero/parts.mjs'; import { build as curl, picture, room } from './hero/curls.mjs'; import { net, prune, thin, grad } from './hero/mesh.mjs'; import { BONES, INDEX, V3 } from '../src/hero/rig.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), LEVELS = ['film', 'play', 'far'];
 const fine = P => (x, y, z) => P.sdf(x, y, z) + (P.micro ? -P.micro(x, y, z) : 0);
 /** Which sheet a triangle lies on, and where. Points past the closing line of a tube are carried on, so no triangle runs backwards. */

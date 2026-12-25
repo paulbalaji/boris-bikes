@@ -1,5 +1,6 @@
 // The Tudor building on Great Marlborough Street: oak and render, three great gables, twisted chimneys, the gilt ship and the clock bridge over Kingly Street.
 // Walls are drawn in "wall frames": x runs to the viewer's right along the wall, y up, z out towards the viewer.
+import { walls } from './_walls.js';
 export const meta = {
   id: 'liberty_store', name: 'Liberty',
   about: 'Built in 1924 with timbers from two old warships, HMS Impregnable and HMS Hindustan. A gilded Mayflower sails above the gable.',
@@ -14,19 +15,10 @@ const OAK = [0x3b3632, 0x443d37, 0x35322f, 0x4a4139, 0x3e3b39], STONE = 0xc3bcab
 
 export function build(k, detail) {
   const far = !!detail, { THREE, box, cyl, ball, lathe, rod, plate, prism, skin, hash } = k, near = !far;
-  const S = {}, G = {}, UV = {}, C = new Map(), v = new THREE.Vector3(); let mx = new THREE.Matrix4(), seed = 1;
-  const rnd = () => hash(seed++, 17), pick = a => a[Math.floor(rnd() * a.length)], lin = h => { let c = C.get(h); if (!c) C.set(h, c = new THREE.Color(h)); return c; };
-  // --- raw quads, given anticlockwise as seen from outside. f: brightness, or one per corner
-  function quad(slot, a, b, c, d, hex, f = 1, uv) {
-    const o = S[slot] ||= { p: [], c: [], u: [] }, q = lin(hex), P = [a, b, c, d].map(p => v.set(p[0], p[1], p[2]).applyMatrix4(mx).toArray()), T = uv || [0, 0, 1, 1];
-    const t = [[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]];
-    for (const i of d === c ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) { const m = Array.isArray(f) ? f[i] : f; o.p.push(...P[i]); o.c.push(q.r * m, q.g * m, q.b * m); o.u.push(...t[i]); }
-  }
-  const add = (slot, g) => { for (const q of [g].flat(3)) { const n = q.index ? q.toNonIndexed() : q; n.applyMatrix4(mx); (G[slot] ||= []).push(n); } };
-  const within = (m, f) => { const old = mx; mx = old.clone().multiply(m); f(); mx = old; };
-  const at = (x, y, z, ry, f) => within(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), f);
-  /** Work on the wall standing on the line a -> b (a on the viewer's left). */
-  const wall = (a, b, f) => { const dx = b[0] - a[0], dz = b[1] - a[1]; at(a[0], 0, a[1], Math.atan2(-dz, dx), () => f(Math.hypot(dx, dz))); };
+  const { S, G, lin, quad, add, at, wall, shape: geom, frame } = walls(k, 17);
+  const UV = {}; let seed = 1;
+  const rnd = () => hash(seed++, 17), pick = a => a[Math.floor(rnd() * a.length)];
+
   // --- one timber lying in the wall plane from a to b, w wide, standing d proud of z
   function bar(ax, ay, bx, by, w, z = 0, d = .09, hex, ends = true, slot = 'matte') {
     hex ??= pick(OAK); const l = Math.hypot(bx - ax, by - ay) || 1, j = near ? 1 + (rnd() - .5) * .16 : 1, nx = -(by - ay) / l * w / 2, ny = (bx - ax) / l * w / 2, y = z + d + (near ? (rnd() - .5) * .016 : 0);
@@ -234,11 +226,11 @@ export function build(k, detail) {
 
   // ================= decals
   const tex = (slot, w, h, draw, o) => { const q = S[slot]; delete S[slot]; if (!q) return []; return [k.decal(geom(q), w, h, draw, { key: 'liberty-' + slot, ...o })]; };
-  const geom = q => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(q.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.u, 2)); g.computeVertexNormals(); return g; };
+
   const extra = [
     ...tex('cames', 512, 1024, drawCames(k), { clear: true, rough: .35 }), ...tex('back', 1024, 1024, drawPrints(k), { glow: .75, rough: .9 }), ...tex('dial', 512, 512, drawDial(k), { glow: .8, rough: .4 }),
   ];
-  if (near) wall(E, W, () => { const b = (x, w, t) => { const g = k.card(w, .4, x, 4.03, .2); g.applyMatrix4(mx); extra.push(k.decal(g, 1024, Math.round(1024 * .4 / w), (q, W1, H1) => { q.fillStyle = '#201d1b'; q.fillRect(0, 0, W1, H1); q.fillStyle = '#d8ab4a'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = `600 ${H1 * .72}px ${k.FONT}`; q.fillText(t, W1 / 2, H1 * .54, W1 * .94); }, { key: 'liberty-' + t, glow: .5 })); }; b((A[1] + B[0]) / 2, 8, 'SILKS  ·  PRINTS  ·  SCARVES'); b((B[1] + Cc[0]) / 2, 8, 'CARPETS  ·  CHINA  ·  GIFTS'); });
+  if (near) wall(E, W, () => { const b = (x, w, t) => { const g = k.card(w, .4, x, 4.03, .2); g.applyMatrix4(frame()); extra.push(k.decal(g, 1024, Math.round(1024 * .4 / w), (q, W1, H1) => { q.fillStyle = '#201d1b'; q.fillRect(0, 0, W1, H1); q.fillStyle = '#d8ab4a'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = `600 ${H1 * .72}px ${k.FONT}`; q.fillText(t, W1 / 2, H1 * .54, W1 * .94); }, { key: 'liberty-' + t, glow: .5 })); }; b((A[1] + B[0]) / 2, 8, 'SILKS  ·  PRINTS  ·  SCARVES'); b((B[1] + Cc[0]) / 2, 8, 'CARPETS  ·  CHINA  ·  GIFTS'); });
 
   for (const n in S) (G[n] ||= []).push(geom(S[n]));
   const apex = fr((B[0] + B[1]) / 2, .6), sy = Y4 + 7.7;

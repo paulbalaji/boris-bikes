@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node tools/check-map.mjs
+      - run: node tools/check-crowds.mjs
       - run: node tools/smoke.mjs 240
       # The finished site, to download and try, or to publish.
       - uses: actions/upload-artifact@v4
@@ -50,6 +52,24 @@ jobs:
           cache-dependency-path: world/package-lock.json
       - run: npm ci
       - run: node test.mjs
+  images:
+    name: Build the images and start the game's
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: docker build -t counter counter
+      - run: docker build -t game .
+      # As a host does it: start, ask whether it is well, fetch the page, stop. It has to end by itself (0), not be killed after 10 s (137).
+      - run: |
+          docker run -d --name game -p 127.0.0.1:8080:8080 game
+          curl -sSf --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
+          curl -sSf -o /dev/null http://127.0.0.1:8080/
+          docker stop game
+          docker logs game
+          test "$(docker inspect game --format '{{.State.ExitCode}}')" = 0
   counter:
     name: Test the visitor counter
     runs-on: ubuntu-latest

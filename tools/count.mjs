@@ -6,5 +6,5 @@ if (AT && !/^https:\/\/[\w.:-]+\/[\w./-]*$/.test(AT)) throw new Error('COUNT_URL
 export const COUNT = !AT ? '' : `const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600, again = performance.getEntriesByType('navigation')[0]?.type !== 'navigate';
   let seen = !document.hidden; document.addEventListener('visibilitychange', () => { seen = false; });
   self.COUNT = e => { try { if (again || navigator.webdriver || /^(localhost|127\\.|\\[::1])/.test(location.hostname)) return;
-    fetch('${AT}', { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true, body: JSON.stringify({ e, d: phone ? 'phone' : 'computer', s: e === 'ride' && seen ? +(performance.now() / 1000).toFixed(1) : undefined }) }).catch(() => {}); } catch {} };
+    fetch('${AT}', { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true, body: JSON.stringify({ e, d: phone ? 'phone' : 'computer', s: e === 'ride' && seen ? +((performance.now() - (self.SINCE || 0)) / 1000).toFixed(1) : undefined }) }).catch(() => {}); } catch {} };
   self.COUNT('visit');`;

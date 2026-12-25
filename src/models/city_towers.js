@@ -25,19 +25,8 @@ const T42 = [
 // The Scalpel: corners of a sharp convex solid; its folds are simply the edges of the hull
 const SC = [[98.3, 0, 120.6], [152.7, 0, 121.6], [156.2, 0, 165], [128.4, 0, 165], [151.6, 190, 123], [122.5, 146, 133], [144.1, 152, 163.9], [155.8, 166, 163.8]];
 
-// Office glass, near and far alike: the shared `curtain` cladding by day, but at night it has rooms: warm and cool lamps, brighter at the
-// ceiling, some floors gone home. lob = height of the lit lobby, share = how much of the building is still at work.
-let office = null;
-function officeGlass(k, lob, share) {
-  if (office) return office; const base = k.materials().curtain, m = office = new k.THREE.MeshStandardMaterial({ vertexColors: true, roughness: base.roughness, metalness: base.metalness });
-  m.onBeforeCompile = s => { base.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('float fl = fract(kP.y / 3.9)', `float fl = kP.y < ${lob.toFixed(2)} ? .5 : fract(kP.y / 3.9)`).replace('.85 + kh(', '.93 + kh(').replace('* .3 * vv', '* .14 * vv')
-    .replace(/if \(uNight > \.05\) \{[^]*?uNight; \}/, `if (uNight > .05) { vec3 q = vec3(kP.x * .33, kP.y / 3.9, kP.z * .33), c = floor(q), g = floor(vec3(kP.x * .085, c.y, kP.z * .085)); float h = kh(c), v = fract(q.y), a = h * .3 + kh(vec3(c.y, 4., 1.)) * .32 + kh(g + 7.) * .38; vec3 lamp = mix(vec3(1., .74, .42), vec3(.82, .92, 1.), step(.7, kh(g + 3.)));
-      if (kP.y < ${lob.toFixed(2)}) totalEmissiveRadiance += vec3(1., .74, .46) * (.1 + .24 * smoothstep(0., 1., kP.y / ${Math.max(lob, .01).toFixed(2)})) * uNight; else totalEmissiveRadiance += lamp * step(${(1 - share).toFixed(2)}, a) * (1. - smoothstep(.84, .9, v)) * (.2 + .8 * smoothstep(.1, .8, v)) * (.2 + h * .3) * uNight; }`); };
-  m.customProgramCacheKey = () => 'office' + lob + '/' + share; m.name = 'office'; return m;
-}
-
 export function build(k, detail) {
-  const { THREE, box, cyl, rod, prism, hash } = k, far = detail > 0, V = (...a) => new THREE.Vector3(...a), col = new THREE.Color(), tmp = new THREE.Color();
+  const { THREE, box, cyl, rod, prism, hash, officeGlass } = k, far = detail > 0, V = (...a) => new THREE.Vector3(...a), col = new THREE.Color(), tmp = new THREE.Color();
   const B = {}, P = {}, one = (s, ...g) => (P[s] ??= []).push(...g.flat(4).filter(Boolean));
   const tri = (s, a, b, c, n, h, f = 1) => { const q = B[s] ??= { p: [], n: [], c: [] }; col.set(h).multiplyScalar(f); for (const v of [a, b, c]) { q.p.push(v.x, v.y, v.z); q.n.push(n.x, n.y, n.z); q.c.push(col.r, col.g, col.b); } };
   const quad = (s, a, b, c, d, n, h, f) => { tri(s, a, b, c, n, h, f); tri(s, a, c, d, n, h, f); };
@@ -128,5 +117,5 @@ export function build(k, detail) {
   const wing = [[152.7, 121.6], [161.1, 122.6], [156.8, 150.8], [156.5, 157.4], [155.6, 157.4]]; one('roof', prism(wing, 46.7, 46.98, 0x7b848a)); cope(wing, 47, 0xc3cbd0);
 
   const parts = {}; for (const [s, q] of Object.entries(B)) { const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', q.p], ['normal', q.n], ['color', q.c]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.p.length / 3 * 2), 2)); one(s, g); }
-  const { office: glass, ...rest } = P; Object.assign(parts, rest); return { parts, extra: glass ? [{ geo: k.merge(glass), mat: officeGlass(k, 11.7, .5) }] : [] };
+  const { office: glass, ...rest } = P; Object.assign(parts, rest); return { parts, extra: glass ? [{ geo: k.merge(glass), mat: officeGlass(11.7, .5) }] : [] };
 }

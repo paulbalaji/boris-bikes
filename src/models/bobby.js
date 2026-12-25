@@ -11,7 +11,7 @@ const UP = .285, FORE = .26, TAU = Math.PI * 2, X = Math.PI / 2;
 const SH = [.17, 1.39, .012], HIP = .93, KNEE = .49, ANK = .09, NECK = [0, 1.542, .002];
 
 export function build(k, detail) {
-  const { THREE, skin, rod, paint, clamp, lerp, put, shade, tube, lathe } = k, far = detail > 0, q = (a, b) => far ? b : a, V = (...a) => new THREE.Vector3(...a);
+  const { THREE, skin, rod, paint, clamp, lerp, put, shade, tube, lathe, cham } = k, far = detail > 0, q = (a, b) => far ? b : a, V = (...a) => new THREE.Vector3(...a);
   const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p;
   // stack of level rings, bottom to top: [y, half width, z front, z back, x, z of the widest point, squareness]
   const ringAt = (r, w) => { const [y, hw, f, b, x = 0, c = (f + b) / 2, e = 2] = r, C = pw(Math.cos(w), 2 / e), S = pw(Math.sin(w), 2 / e); return [x + C * hw, y, S > 0 ? c + S * (f - c) : c - S * (b - c)]; };
@@ -20,7 +20,7 @@ export function build(k, detail) {
   const lean = g => { const P = g.attributes.position, a = V(), b = V(), c = V(), keep = []; for (let i = 0; i < P.count; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1).sub(a); c.fromBufferAttribute(P, i + 2).sub(a); if (b.cross(c).length() > 1e-9) keep.push(i, i + 1, i + 2); } if (keep.length === P.count) return g; const o = new THREE.BufferGeometry(); for (const [n, t] of Object.entries(g.attributes)) { const s = t.itemSize, A = new Float32Array(keep.length * s); keep.forEach((v, i) => { for (let j = 0; j < s; j++) A[i * s + j] = t.array[v * s + j]; }); o.setAttribute(n, new THREE.BufferAttribute(A, s)); } return o; };
   const tidy = J => { for (const j of Object.values(J)) for (const n in j.parts || {}) j.parts[n] = [j.parts[n]].flat(4).filter(Boolean).map(lean); return J; };
   const orb = (r, hex, a, b, at, rot = [0, 0, 0]) => put(paint(new THREE.SphereGeometry(1, a, b), hex), { at, rot, scale: r });
-  const cham = (w, h, d, c, hex, ...p) => { const a = w / 2, b = h / 2, L = [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]], g = new THREE.ExtrudeGeometry(new THREE.Shape(L.map(v => new THREE.Vector2(...v))), { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return paint(g, hex, ...p); };
+
   const drop = (g, y, z = 0) => put([g].flat(3).filter(Boolean), { at: [0, -y, -z] }), two = f => [1, -1].map(f);
   const fold = (amp, fr, y0, wd) => (p, w) => { const f = amp * Math.sin(p[1] * fr + Math.cos(w) * 2.2 + Math.sin(w)) * Math.exp(-(((p[1] - y0) / wd) ** 2)); p[0] += Math.cos(w) * f; p[2] -= Math.sin(w) * f; };
 
@@ -59,7 +59,7 @@ export function build(k, detail) {
     matte.push(...on([cham(.05, .072, .024, .007, 0x202328), put(lathe([[0, 0], [.013, 0], [.013, .006], [0, .004]], 0x08090b, 7), { at: [0, .014, -.012], rot: [-X, 0, 0] })], .1, 1.232, -.168, -.22));
     metal.push(...on([cham(.012, .012, .004, .003, 0xc23a30, 0, -.018, -.013)], .1, 1.232, -.168, -.22));
     // belt kit: buckle, cuffs, baton, torch, pouches
-    metal.push(cham(.05, .045, .008, .008, SILVER, 0, .957, -.146)); 
+    metal.push(cham(.05, .045, .008, .008, SILVER, 0, .957, -.146));
     matte.push(cham(.034, .026, .004, .004, BLK, 0, .957, -.151));
     for (const [x, z, ry, w, h] of [[.1, -.138, -.35, .055, .085], [-.105, -.137, .35, .06, .075], [-.183, -.03, 1.4, .05, .1]]) matte.push(...on([cham(w, h, .036, .008, 0x1d1f23), cham(w + .004, h * .4, .042, .006, 0x26292e, 0, h * .31, 0)], x, .94, z, ry));
     matte.push(rod([.2, .72, -.035], [.193, 1.0, -.025], .0125, 0x0d0e10, .0155, 6), rod([.1935, .93, -.026], [.193, .985, -.025], .021, 0x24272b, .021, 6));

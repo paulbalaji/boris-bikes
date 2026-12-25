@@ -12,14 +12,8 @@ export const meta = {
   solid: [[[-9.6, 13.5], [9.6, 13.5], [9.6, 25.4], [-9.6, 25.4]].map(toMap)],
 };
 
-const floodMats = {}; function flood(src, key, glsl) {           // a shared material with warm floodlights that come up after dark
-  if (floodMats[key]) return floodMats[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
-  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
-  return floodMats[key] = m;
-}
-
 export function build(k, detail) {
-  const { box, cyl, lathe, plate, wallWith, prism, put, mirror, merge, shade, skin, hash, card, around, archPts, body, rod } = k;
+  const { box, cyl, lathe, plate, wallWith, prism, put, mirror, merge, shade, skin, hash, card, around, archPts, body, rod, flood } = k;
   const far = detail > 0, ball = far ? (r, h, ...p) => k.paint(new k.THREE.SphereGeometry(r, 5, 4), h, ...p) : k.ball, PI = Math.PI, slots = () => ({ stone: [], plain: [], roof: [], window: [], paint: [], glow: [], metal: [], glass: [], brick: [] });
   const P = slots(), M = slots();                                // M is mirrored about the centre line
   const S0 = 0xccc7b9, S1 = 0xd5d0c3, S2 = 0xc0baab, S3 = 0xaaa494, PAVE = 0xb3aea2;

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { model } from '../world.js';
 import { compile, decal, card } from '../kit.js';
-import { box, rbox, cyl, lathe, rod, merge, tube, ball } from '../shapes.js';
+import { box, cyl, lathe, merge } from '../shapes.js';
 import { loadBody, unpack } from '../people/crowd.js';
 import { solve, stride, NB, HOLD } from '../people/pose.js';
 import { palette, CAST } from '../people/cast.js';
@@ -29,8 +29,10 @@ const ITEMS = {
   bag() { return solid([box(.16, .02, .1, 0xb58a5c, 0, .02, 0), lathe([[0, 0], [.07, .01], [.085, .1], [.07, .19], [.06, .2]], 0xb58a5c, 12)]); },
 };
 const map = (d, srgb) => { const t = new THREE.DataTexture(d, 512, 512); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
-async function body(id) { if (bodies.has(id)) return bodies.get(id); const b = await loadBody(id), G = { p: new Float32Array(b.n * 3), n: new Int8Array(b.n * 4), uv: new Uint16Array(b.n * 2), b: new Uint8Array(b.n * 4), w: new Uint8Array(b.n * 4) }, N = 512 * 512, X = new Uint8Array(N * 4), A = new Uint8Array(b.a), s = N * 4; unpack(b, G, 0); for (let i = 0; i < N; i++) { X[i * 4] = b.x[i * 4]; X[i * 4 + 1] = b.x[s + i * 4]; const u = X[i * 4] / 127.5 - 1, v = X[i * 4 + 1] / 127.5 - 1; X[i * 4 + 2] = Math.sqrt(Math.max(.05, 1 - u * u - v * v)) * 127.5 + 127.5; X[i * 4 + 3] = b.x[s * 3 + i * 4]; A[i * 4 + 3] = b.x[s * 2 + i * 4]; } b.G = G; b.mat = new THREE.MeshStandardMaterial({ map: map(A, 1), normalMap: map(X), vertexColors: true, roughness: .8, side: THREE.DoubleSide, alphaTest: .5 }); b.mat.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, texture2D(normalMap, vMapUv).a);'); }; b.mat.customProgramCacheKey = () => 'statue'; bodies.set(id, b); return b; }
+export async function body(id) { if (bodies.has(id)) return bodies.get(id); const b = await loadBody(id), G = { p: new Float32Array(b.n * 3), n: new Int8Array(b.n * 4), uv: new Uint16Array(b.n * 2), b: new Uint8Array(b.n * 4), w: new Uint8Array(b.n * 4) }, N = 512 * 512, X = new Uint8Array(N * 4), A = new Uint8Array(b.a); unpack(b, G, 0); for (let i = 0; i < N; i++) { X[i * 4] = b.x[i * 4]; X[i * 4 + 1] = b.x[i * 4 + 1]; const u = X[i * 4] / 127.5 - 1, v = X[i * 4 + 1] / 127.5 - 1; X[i * 4 + 2] = Math.sqrt(Math.max(.05, 1 - u * u - v * v)) * 127.5 + 127.5; X[i * 4 + 3] = b.x[i * 4 + 3]; A[i * 4 + 3] = b.x[i * 4 + 2]; } b.G = G; b.mat = new THREE.MeshStandardMaterial({ map: map(A, 1), normalMap: map(X), vertexColors: true, roughness: .8, side: THREE.DoubleSide, alphaTest: .5 }); b.mat.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, texture2D(normalMap, vMapUv).a);'); }; b.mat.customProgramCacheKey = () => 'statue'; bodies.set(id, b); return b; }
 
+/** Bends a body to its bones: b from body(), M from solve(), into the points of g. */
+export function skin(b, M, g) { const P = g.attributes.position.array, N = g.attributes.normal.array, { p, n, w, b: B } = b.G; P.fill(0); N.fill(0); for (let i = 0; i < b.n; i++) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], u = n[i * 4], v = n[i * 4 + 1], s = n[i * 4 + 2]; for (let k = 0; k < 4; k++) { const q = w[i * 4 + k] / 255; if (!q) continue; const m = B[i * 4 + k] * 12; for (let r = 0; r < 3; r++) { const a = M[m + r * 4], c = M[m + r * 4 + 1], d = M[m + r * 4 + 2]; P[i * 3 + r] += (a * x + c * y + d * z + M[m + r * 4 + 3]) * q; N[i * 3 + r] += (a * u + c * v + d * s) * q; } } const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; } g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }
 /** The people who act in a shot. Posed on the spot for any moment, like everything else in the film. */
 export class Folk {
   async load(scene, list, height) {
@@ -51,7 +53,7 @@ export class Folk {
       a.G.matrix.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, -yaw, roll, 'YXZ')), new THREE.Vector3(scale, scale, scale)); for (const h of a.held) { const e = h.bone * 12; h.w.matrix.set(M[e], M[e + 1], M[e + 2], M[e + 3], M[e + 4], M[e + 5], M[e + 6], M[e + 7], M[e + 8], M[e + 9], M[e + 10], M[e + 11], 0, 0, 0, 1); const u = o.turn?.[h.h]; if (u) h.w.matrix.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...u))); } a.G.updateMatrixWorld(true);
     }
   }
-  skin(b, M, g) { const P = g.attributes.position.array, N = g.attributes.normal.array, { p, n, w, b: B } = b.G; P.fill(0); N.fill(0); for (let i = 0; i < b.n; i++) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], u = n[i * 4], v = n[i * 4 + 1], s = n[i * 4 + 2]; for (let k = 0; k < 4; k++) { const q = w[i * 4 + k] / 255; if (!q) continue; const m = B[i * 4 + k] * 12; for (let r = 0; r < 3; r++) { const a = M[m + r * 4], c = M[m + r * 4 + 1], d = M[m + r * 4 + 2]; P[i * 3 + r] += (a * x + c * y + d * z + M[m + r * 4 + 3]) * q; N[i * 3 + r] += (a * u + c * v + d * s) * q; } } const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; } g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; }
+  skin(b, M, g) { skin(b, M, g); }
   clear() { for (const a of this.A || []) { this.scene.remove(a.G); a.g.dispose(); } this.A = []; }
 }
 /** Models that only the film needs: a black cab with an empty seat, for a cabbie who leans out. */

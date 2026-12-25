@@ -96,12 +96,19 @@ export function skinOf(b) {
   const D = new DataView(b.v.buffer, b.v.byteOffset),
     k = b.span / 65535,
     L = NAMES.map(() => []),
-    to = (i) => (i < 22 ? i : i > 27 ? I.head : i > 25 ? I.handR : i > 23 ? I.handL : -1);
+    to = (i) => (i < 22 ? i : i > 27 ? I.head : i > 25 ? I.handR : i > 23 ? I.handL : -1),
+    q = [0, 0, 0, 0];
   for (let i = 0; i < b.n; i++) {
-    const o = i * 24,
-      W = {};
-    for (let j = 0; j < 4; j++) W[to(b.v[o + 20 + j])] = (W[to(b.v[o + 20 + j])] || 0) + b.v[o + 16 + j] / 255;
-    for (const q in W) if (q >= 0 && W[q] > 0.42) L[q].push([0, 1, 2].map((j) => b.lo[j] + D.getUint16(o + j * 2, true) * k - b.J[q][j]));
+    const o = i * 24;
+    for (let j = 0; j < 4; j++) q[j] = to(b.v[o + 20 + j]);
+    for (let j = 0; j < 4; j++) {
+      if (q[j] < 0 || q.indexOf(q[j]) < j) continue; // no part of the body, or counted already
+      let w = 0;
+      for (let e = j; e < 4; e++) if (q[e] === q[j]) w += b.v[o + 16 + e] / 255;
+      if (w <= 0.42) continue;
+      const c = b.J[q[j]];
+      L[q[j]].push([b.lo[0] + D.getUint16(o, true) * k - c[0], b.lo[1] + D.getUint16(o + 2, true) * k - c[1], b.lo[2] + D.getUint16(o + 4, true) * k - c[2]]);
+    }
   }
   return shapesOf(L);
 }
@@ -251,10 +258,10 @@ function hullOf(i, t) {
   for (let A of SPHERE) {
     let a = -1e9,
       p = -1;
-    i.forEach((c, l) => {
-      let _ = dot(c, A);
+    for (let l = 0; l < i.length; l++) {
+      let _ = dot(i[l], A);
       _ > a && ((a = _), (p = l));
-    });
+    }
     p >= 0 && !s.has(p) && (s.add(p), n.push(i[p]));
   }
   if (t) {
@@ -449,4 +456,3 @@ export const SIDE = [
     toe: I.toeR,
   },
 ];
-export const TRUNK = [I.pelvis, I.spine, I.spine1, I.chest];

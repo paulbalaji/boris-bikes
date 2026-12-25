@@ -1,14 +1,14 @@
 // Open ground between the houses, as open-plan.js laid it out: turns its lawns into real grass, builds the raised beds, and hands trees, seats and lamps to the systems that draw them.
+import { json, fromBase64 as raw } from '../net.js';
 import * as THREE from 'three';
 import { shed } from '../lean.js';
 import { KERB } from '../ground.js';
-import { Kerbs } from './kerb.js';
 import { groundMat } from '../ground.js';
 
-export const loadOpen = () => /[?&](bake|noopen)/.test(location.search) ? null : fetch('./data/open.json').then(r => r.ok ? r.json() : null).then(o => o && unpack(o)).catch(() => null);
+export const loadOpen = () => /[?&](bake|noopen)/.test(location.search) ? null : json('./data/open.json').then(unpack).catch(() => null);
 // what a list holds: numbers of so many bytes, each stored as (value - low) * steps
 const TURN = 40.58, FORM = { trees: [[2, -4100, 7.8], [2, -2100, 10], 'kinds', [1, 0, 100], [1, 0, 1]], plants: ['kinds', [2, -4100, 7.8], [2, -2100, 10], [1, 0, 100], [1, 0, TURN], [1, 0, 100], [1, 0, 200]], beds: [[2, -4100, 7.8], [2, -2100, 10], [1, -1, 100], [1, 0, 10], [1, 0, 10], [1, 0, 100], [1, 0, 1]], thing: [[2, -4100, 7.8], [2, -2100, 10], [1, 0, TURN]] };
-const b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); }, raw = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+const b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); };
 const squeeze = (L, form) => { const kinds = [], out = []; for (const q of L) form.forEach((f, i) => { let v = q[i]; if (f === 'kinds') { v = kinds.indexOf(q[i]); if (v < 0) v = kinds.push(q[i]) - 1; out.push(v); return; } if (f[2] === TURN) v = (v % 6.283185 + 6.283185) % 6.283185; v = Math.max(0, Math.min(f[0] > 1 ? 65535 : 255, Math.round((v - f[1]) * f[2]))); if (f[0] > 1) out.push(v & 255, v >> 8); else out.push(v); }); return { kinds, d: b64(new Uint8Array(out)) }; };
 const loosen = ({ kinds, d }, form) => { const a = raw(d), out = []; for (let o = 0; o < a.length;) out.push(form.map(f => { if (f === 'kinds') return kinds[a[o++]]; const v = f[0] > 1 ? a[o] | a[o + 1] << 8 : a[o]; o += f[0]; return v / f[2] + f[1]; })); return out; };
 const loops = L => { const o = []; for (const rings of L) { o.push(rings.length); for (const r of rings) { const x = Math.round(r[0] * 100), z = Math.round(r[1] * 100); o.push(r.length / 2, x >> 15, x & 32767, z >> 15, z & 32767); let px = x, pz = z; for (let i = 2; i < r.length; i += 2) { const a = Math.round(r[i] * 100), b = Math.round(r[i + 1] * 100); o.push(a - px, b - pz); px = a; pz = b; } } } return b64(new Uint8Array(new Int16Array(o).buffer)); }, unloop = s => { const a = new Int16Array(raw(s).buffer), L = []; for (let i = 0; i < a.length;) { const R = []; for (let n = a[i++]; n > 0; n--) { const m = a[i++]; let x = a[i++] * 32768 + a[i++], z = a[i++] * 32768 + a[i++]; const r = [x / 100, z / 100]; for (let k = 1; k < m; k++) { x += a[i++]; z += a[i++]; r.push(x / 100, z / 100); } R.push(r); } L.push(R); } return L; };
@@ -22,8 +22,10 @@ export function openLand(gp, open) {
     const P = rings.map(r => Array.from({ length: r.length / 2 }, (_, i) => new THREE.Vector2(r[i * 2], r[i * 2 + 1]))), all = P.flat(); for (const f of THREE.ShapeUtils.triangulateShape(P[0], P.slice(1))) { const t = f.map(i => [all[i].x, all[i].y]), xs = t.map(q => q[0]), zs = t.map(q => q[1]);
       for (let i = Math.floor(Math.min(...xs) / T); i <= Math.floor(Math.max(...xs) / T); i++) for (let j = Math.floor(Math.min(...zs) / T); j <= Math.floor(Math.max(...zs) / T); j++) { let q = t; for (const [a, v, up] of [[0, i * T, 1], [0, (i + 1) * T, -1], [1, j * T, 1], [1, (j + 1) * T, -1]]) if (q.length) q = clip(q, a, v, up); if (q.length < 3) continue; const k = i + ',' + j; if (!by.has(k)) by.set(k, { 2: [], 3: [] }); by.get(k)[layer].push(q.map(([x, z]) => [x - i * T, z - j * T])); } } }
   const V = gp.get('v'), I = gp.get('i'), v = [], ix = [], tiles = gp.head.tiles.map(t => { const q = by.get(t[0] + ',' + t[1]); if (!q) return t; const o = [...t]; for (const k of [2, 3]) { if (!q[k].length) continue; const [vo, vn, io, n] = t.slice(2 + k * 4, 6 + k * 4), nv = V.length + v.length, ni = I.length + ix.length; for (let i = 0; i < vn * 2; i++) v.push(V[vo * 2 + i]); for (let i = 0; i < n; i++) ix.push(I[io + i]); let c = vn; for (const p of q[k]) { let a = 0; for (let i = 0; i < p.length; i++) { const r = p[(i + 1) % p.length]; a += p[i][0] * r[1] - r[0] * p[i][1]; } if (a > 0) p.reverse(); for (const [x, z] of p) v.push(Math.round(x * 100) + 2000, Math.round(z * 100) + 2000); for (let i = 1; i < p.length - 1; i++) ix.push(c, c + i, c + i + 1); c += p.length; } o.splice(2 + k * 4, 4, nv / 2, c, ni, ix.length + I.length - ni); } return o; });
-  const V2 = new Uint16Array(V.length + v.length), I2 = new Uint32Array(I.length + ix.length); V2.set(V); V2.set(v, V.length); I2.set(I); I2.set(ix, I.length); return { ...gp, head: { ...gp.head, tiles }, get: k => k === 'v' ? V2 : k === 'i' ? I2 : gp.get(k) };
+  const V2 = new Uint16Array(V.length + v.length), I2 = new Uint32Array(I.length + ix.length); V2.set(V); V2.set(v, V.length); I2.set(I); I2.set(ix, I.length); return withLand(gp, tiles, V2, I2);
 }
+// made out here, so that the map handed on does not keep every clipped lawn of openLand alive with it
+const withLand = (gp, tiles, V, I) => ({ ...gp, head: { ...gp.head, tiles }, get: k => k === 'v' ? V : k === 'i' ? I : gp.get(k) });
 
 /** Before props.build: trees and plants join the greenery, everything else joins the lists it belongs to. */
 export function openThings(props, open) {
@@ -31,7 +33,39 @@ export function openThings(props, open) {
   for (const [x, z, a, w, d] of open.beds) { const c = Math.cos(a), s = Math.sin(a), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + c * p * w / 2 - s * q * d / 2, z + s * p * w / 2 + c * q * d / 2]); for (let i = 0; i < 4; i++) S.wall(...P[i], ...P[(i + 1) % 4]); }
 }
 /** After the layout is unpacked and before the crowds are made. What somebody else put in the same spot since the plan was made wins. */
-export function openLists(props, L) { const open = props.open; if (!open) return; for (const [k, list] of Object.entries(open.things)) { const to = k in L ? L[k] : L.things[k] ??= []; const G = new Map(), key = (x, z) => (Math.floor(x / 2) + 65536) * 262144 + Math.floor(z / 2) + 65536; for (const q of [...Object.values(L), ...Object.values(L.things)]) if (Array.isArray(q)) for (const o of q) if (o && Number.isFinite(o.x) && !o.up) G.set(key(o.x, o.z), o); for (const [x, z, yaw] of list) { const o = G.get(key(x, z)); if (o && Math.hypot(o.x - x, o.z - z) < .9) continue; const q = { x, y: KERB, z, yaw, id: to.length, state: {} }; to.push(q); if (k === 'street_lamp') props.K.lamp.push({ ...q, raw: yaw, name: '', v: 0, id: 900000 + to.length }); } } }
+export function openLists(props, L) {
+  const open = props.open;
+  if (!open) return;
+  const key = (x, z) => (Math.floor(x / 2) + 65536) * 262144 + Math.floor(z / 2) + 65536;
+  const cells = new Map(), groups = Object.entries(open.things);
+  for (const [k, list] of groups) {
+    if (!(k in L)) L.things[k] ??= [];
+    for (const [x, z] of list) cells.set(key(x, z), { rank: -1, item: null });
+  }
+  // Only index squares the plan visits. As in a full scan, the last item
+  // in layout order wins, and a group never competes with its own additions.
+  const lists = [...Object.values(L), ...Object.values(L.things)].filter(Array.isArray);
+  function index(list, start, rank) {
+    for (let i = start; i < list.length; i++) {
+      const o = list[i];
+      if (!o || !Number.isFinite(o.x) || o.up) continue;
+      const cell = cells.get(key(o.x, o.z));
+      if (cell && rank >= cell.rank) { cell.rank = rank; cell.item = o; }
+    }
+  }
+  lists.forEach((list, rank) => index(list, 0, rank));
+  for (const [k, list] of groups) {
+    const to = k in L ? L[k] : L.things[k], start = to.length;
+    for (const [x, z, yaw] of list) {
+      const o = cells.get(key(x, z)).item;
+      if (o && Math.hypot(o.x - x, o.z - z) < .9) continue;
+      const q = { x, y: KERB, z, yaw, id: to.length, state: {} };
+      to.push(q);
+      if (k === 'street_lamp') props.K.lamp.push({ ...q, raw: yaw, name: '', v: 0, id: 900000 + to.length });
+    }
+    index(to, start, lists.indexOf(to));
+  }
+}
 
 /** The masonry: kerb stones round the lawns, and beds of granite with soil or grass in them. */
 export function openStone(ground, open, stone, T) {

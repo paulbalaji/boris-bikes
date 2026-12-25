@@ -14,6 +14,8 @@ export class Shared {
   cold() { if (this.P.t - this.fresh < 5 && this.joined) return; this.fresh = this.P.t; this.joined = false; }
   /** Is another rider within r of here? */
   seen(x, z, r) { return this.R.some(o => Math.hypot(o.x - x, o.z - z) < r); }
+  /** Whichever of the riders R is nearest to this place, if any is nearer than the square root of g. On its own, because within the long update() of people.js every number in it went on the heap, for each person and rider in every frame. */
+  closest(R, x, z, g) { let by = null; for (const o of R) { const a = x - o.x, b = z - o.z, q = a * a + b * b; if (q < g) { g = q; by = o; } } return by; }
   /** Once a frame, before anybody walks. Returns the other riders near who are on their bikes: { id, x, z, f, v }. */
   update(dt, B, want) {
     this.B = B; const R = this.R = [...this.T.near.values()].filter(r => r.S.length && Math.hypot(r.x - B.x, r.z - B.z) < 260).map(r => { const leap = r.px === undefined || Math.hypot(r.x - r.px, r.z - r.pz) > 30 * dt + .4; /* put somewhere else, not ridden there */ r.px = r.x; r.pz = r.z; return { id: r.id, leap, fell: !!r.fell /* on foot, or on the way there */, off: r.gone, x: r.x, z: r.z, f: [Math.sin(r.yaw), -Math.cos(r.yaw)], v: r.fell ? 0 : Math.abs(r.v) }; });
@@ -35,7 +37,7 @@ export class Shared {
       if (p.from || p.guest || p.gone || lines.length >= MOST_PEOPLE) continue; if (!this.seen(p.x, p.z, REACH)) { p.told = 0; continue; } if (!p.uid) { p.uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1; p.turn = 0; } this.by.set(p.uid, p);
       const first = !p.told, still = !first && !p.down && p.v < .02 && p.last0 === p.mode && Math.abs(p.x - p.x0) + Math.abs(p.z - p.z0) < .03; if (first || news || (this.n + p.uid) % 10 === 0) looks.push(this.look(p)); if (still && (this.n + p.uid) % 5) continue; /* who stands is mentioned once a second */ p.told = 1; p.last0 = p.mode; p.x0 = p.x; p.z0 = p.z; lines.push(this.line(p));
     }
-    if (lines.length || looks.length) T.send(packPeople(B.x, B.z, this.P.t - this.fresh < FRESH * 2, lines, looks));
+    this.c = [B.x, B.z]; /* leave() needs it: by then the bike stands at the new place, and the server would not believe that */ if (lines.length || looks.length) T.send(packPeople(B.x, B.z, this.P.t - this.fresh < FRESH * 2, lines, looks));
   }
   look(p) { const hand = h => Math.max(0, HANDS.indexOf(h ?? null)); let has = 0; for (const h of p.has) has |= 1 << THINGS.indexOf(h); return { id: p.uid, n: p.n, shade: p.shade, has, body: IDS.indexOf(p.body.id), pal: p.pal, scale: p.scale, wide: p.wide, L: hand(p.L), R: hand(p.R), sit: p.mode === 'sit' ? p.sit : 0, seed: p.seed }; }
   /** This rider, or a car that slides (car) in their game, has knocked p over: from now on p is theirs, and everybody nearby is told at once. */
@@ -43,11 +45,11 @@ export class Shared {
   /** Somebody leaves this rider's crowd: too far away, or gone for good. */
   drop(p) { if (!p.uid) return; if (!p.from) this.tell(p, !p.gone && this.seen(p.x, p.z, LAST) ? LEFT : GONE); if (this.by.get(p.uid) === p) this.by.delete(p.uid); }
   /** This rider is off to another place at once: the others keep the people. */
-  leave() { if (this.B && this.on) { for (const p of this.P.p) if (!p.from && !p.guest && !p.gone) this.tell(p, LEFT); const L = this.out.splice(0); if (L.length) this.T.send(packPeople(this.B.x, this.B.z, false, L.slice(0, MOST_PEOPLE), [])); } this.by.clear(); this.fresh = this.P.t; this.joined = false; }
+  leave() { if (this.c && this.on) { for (const p of this.P.p) if (!p.from && !p.guest && !p.gone) this.tell(p, LEFT); const L = this.out.splice(0); if (L.length) this.T.send(packPeople(...this.c, false, L.slice(0, MOST_PEOPLE), [])); } this.by.clear(); this.fresh = this.P.t; this.joined = false; }
 
   // ---- hearing
   hear({ by, now, fresh, lines, looks }) {
-    const P = this.P, me = this.T.id, B = this.B; if (!P.crowd || !B || by === me) return; for (const q of looks) { if (this.looks.size > 1500) this.looks.clear(); this.looks.set(q.id, q); const p = this.by.get(q.id); if (p?.from && !p.down) this.dress(p, q); }
+    const P = this.P, me = this.T.id, B = this.B; if (!P.crowd || !B || by === me) return; if (this.looks.size > 1500) this.looks.clear(); for (const q of looks) { this.looks.set(q.id, q); const p = this.by.get(q.id); if (p?.from && !p.down) this.dress(p, q); }
     const here = lines.filter(q => !(q.how & (GONE | LEFT)) && Math.hypot(q.x - B.x, q.z - B.z) < TAKE).length; if (here >= 8 && !this.joined && P.t - this.fresh < FRESH && (!fresh || by < me)) { this.joined = true; for (const p of P.p) if (!p.from && !p.guest && !p.gone && !p.down) { this.tell(p, GONE); p.gone = 1; } } // whoever has only just come takes the crowd that is there already
     for (const q of lines) {
       let p = this.by.get(q.id); if (p?.gone) p = null; if (p && p.from !== by) { if (!(newer(q.turn, p.turn) || (q.turn === p.turn && (by < (p.from || me) || (p.from && performance.now() - p.heard > 1000))))) continue; this.yield(p, by); }
@@ -67,7 +69,7 @@ export class Shared {
   /** p is moved by this rider's game from now on: it has to work out where they were going. */
   take(p) {
     const P = this.P; p.from = 0; p.turn = p.turn + 1 & 255; p.told = 0; p.left = 0; p.due = null; p.S = null; p.av = p.dg = p.jam = p.hold = 0; p.no = 3; p.until = 0; p.sp = p.v > .7 ? p.v : p.C.speed || 1.32;
-    if (p.mode === 'walk') { p.lead = { gone: 1 }; return; } p.home = [p.x, p.z, p.yaw]; let b = .7; for (const s of P.spots.near(p.x, p.z, 2)) { const g = Math.hypot(s.x - p.x, s.z - p.z); if (g < b) { b = g; p.spot = s.id; p.how = s.how; } } if (p.mode === 'stand' && !p.spot) { p.until = P.clock + 6; p.stare = p.yaw; }
+    if (p.mode === 'walk') { p.lead = { gone: 1 }; return; } p.home = [p.x, p.z, p.yaw]; let b = .7; for (const s of P.spots.near(p.x, p.z, 2)) { const g = Math.hypot(s.x - p.x, s.z - p.z); if (g < b) { b = g; p.spot = s.id; p.how = s.how; } } if (p.mode === 'stand' && !p.spot) { p.until = P.clock + 6; p.stare = p.yaw; p.lead = { gone: 1 }; }
   }
   /** Is this rider the nearest to p of all who are here? */
   mine(p, but) { const d = Math.hypot(p.x - this.B.x, p.z - this.B.z); return d < LAST && !this.R.some(o => o.id !== but && Math.hypot(p.x - o.x, p.z - o.z) < d); }

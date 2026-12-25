@@ -1,5 +1,5 @@
 // The parts of the hero: shape, triangles, colour, finish, texture layout and which bones carry each point. All in body centimetres (src/hero/rig.js).
-import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, curve, near, noise, fbm, hash } from './sdf.mjs'; import { HEAD, HAND, LEFT as J, FINGERS, V3 } from '../../src/hero/rig.js';
+import { clamp, lerp, sstep, gau, cut, ell, cap, curve, near, noise, fbm, hash } from './sdf.mjs'; import { HEAD, HAND, FINGERS, V3 } from '../../src/hero/rig.js';
 import * as H from './head.mjs'; import * as W from './wear.mjs'; import * as M from './hand.mjs'; import { hull, curls, carried, grown } from './hairhull.mjs';
 const coat = (x, y, z) => { const f = fbm(x * .16, y * .16, z * .16, 4); return [mul(COAT, 1 + .07 * f), .56 + .06 * f, 0]; };
 const { T, armT, legT } = W, mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], hex = h => [(h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255], mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k], sd = x => x > 0 ? 'L' : 'R';

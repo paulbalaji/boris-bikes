@@ -16,6 +16,8 @@ export const JOBS = [
   { id: 'encore', item: 'bowler_hat', scale: .5, name: 'Last night at the Hall', a: ['King’s Road', 51.4880, -.1680], b: ['Royal Albert Hall', 51.50165, -.1778], go: 'The conductor has lost a hat, and the audience is already waving flags.', end: 'Hats off. Then on. Then off again.' },
   { id: 'nightshift', item: 'fish_and_chips', scale: .5, name: 'Night at the museum', a: ['Pimlico', 51.4893, -.1400], b: ['Natural History Museum', 51.4953, -.1762], go: 'The night guard says something moved in the dinosaur hall. Bring extra chips.', end: 'All bones accounted for. The chips are not.' },
 ];
+/** What a fox would call food. A crown is not food. */
+export const EDIBLE = new Set(['fish_and_chips', 'cream_tea']);
 // Bikes to unlock. body, trim: colours that replace the blue and the red.
 export const LIVERIES = [
   { id: 'blue', name: 'Blue and red', body: null, trim: null, why: '' },

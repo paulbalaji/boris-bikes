@@ -33,7 +33,7 @@ export class Spill {
   }
   /** Back to an ordinary ride at once, wherever the bike is then put. */
   stop() {
-    if (!this.on && !this.F) return; const B = this.bike, H = B.hero; if (this.F) this.people.falls?.end(this.F); this.F = this.T = null; this.on = null; this.people.afoot = false; this.mark.firstChild.style.display = 'none'; if (/bike/.test(this.ui.h0 || '')) this.ui.hint(''); B.shade.visible = true; B.root.rotation.set(0, -B.yaw, 0); H.release(); H.out = undefined; H.who(B);
+    if (!this.on && !this.F) return; const B = this.bike, H = B.hero; if (this.F) this.people.falls?.end(this.F); this.people.falls?.drop(this.T); /* or it would lie in the road unseen for as long as anybody else is down */ this.F = this.T = null; this.on = null; this.people.afoot = false; this.mark.firstChild.style.display = 'none'; if (/bike/.test(this.ui.h0 || '')) this.ui.hint(''); B.shade.visible = true; B.root.rotation.set(0, -B.yaw, 0); H.release(); H.out = undefined; H.who(B);
   }
   /** One step, in place of bike.update(). I: the controls. */
   update(dt, I) {
@@ -64,7 +64,7 @@ export class Spill {
   }
   /** E: if the bike is within reach she picks it up and gets on. */
   use() {
-    if (this.on !== 'foot' || !this.near) return false; const S = this.streets, q = { x: this.lie.x, z: this.lie.z }; S.resolve(q, .45); S.bumpPosts(q, .4); const free = (y, far = 6) => { for (let d = .9; d <= far; d += .9) { const o = { x: q.x + Math.sin(y) * d, z: q.z - Math.cos(y) * d }; if (S.resolve(o, .4)) return false; } return true; };
+    if (this.on !== 'foot' || !this.near) return false; const S = this.streets, q = { x: this.lie.x, z: this.lie.z }; S.resolve(q, .45); S.bumpPosts(q, .4); const free = (y, far = 6) => { for (let d = .3; d <= far; d += .6 /* close enough together that no wall fits between */) { const o = { x: q.x + Math.sin(y) * d, z: q.z - Math.cos(y) * d }; if (S.resolve(o, .4) || S.bumpPosts(o, .3)) return false; } return true; };
     // the way it points: as it lies, or else along the street, or else wherever there is room
     V.set(0, 0, -1).applyQuaternion(this.lie.q); let yaw = Math.hypot(V.x, V.z) > .4 ? Math.atan2(V.x, -V.z) : this.head; if (!free(yaw)) { const g = S.nearest(q.x, q.z, 40, 6), L = [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI].map(a => yaw + a); if (g) { const s = Math.atan2(g.dx, -g.dz); L.unshift(...[s, s + Math.PI].sort((a, b) => Math.abs(angleTo(yaw, a)) - Math.abs(angleTo(yaw, b)))); } yaw = L.find(a => free(a)) ?? L.find(a => free(a, 1.8)) ?? yaw; }
     const e = ACTS.hire(OUT).bike, f = yaw + e.yaw, w = V.set(e.x, 0, e.z).applyAxisAngle(UP, -f); this.at = { x: q.x, z: q.z, yaw, y: S.height(q.x, q.z), f: { x: q.x - w.x, y: S.height(q.x, q.z), z: q.z - w.z, yaw: f } }; const c = Math.cos(yaw), s = Math.sin(yaw); this.spot = { x: q.x - c * .55 - s * .24, z: q.z - s * .55 + c * .24 }; this.on = 'mount'; this.m = -1; this.walk = 0; this.ui.hint(''); this.from = { p: new THREE.Vector3(this.lie.x, this.lie.y, this.lie.z), q: this.lie.q.clone() }; return true;

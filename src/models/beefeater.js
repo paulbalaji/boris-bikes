@@ -1,5 +1,6 @@
 // Yeoman Warder in state dress: scarlet and gold tunic, white ruff, Tudor bonnet, rosettes, sword and partisan. Front faces -z.
 // Tunic, sleeves and face are painted on one shared canvas; everything else is plain geometry.
+import { tailor, brush } from './_veteran.js';
 export const meta = {
   id: 'beefeater', name: 'Yeoman Warder',
   about: 'Beefeaters are all former senior servicemen and women with at least 22 years behind them, and they live inside the Tower of London.',
@@ -12,10 +13,8 @@ const D = Math.PI / 180;
 // ---------------------------------------------------------------- the painted sheet, 1024 x 1024 units
 // torso front 0..512 and back 512..1024 (flat projections, .5 m each) x 0..400 | skirt 400..640 | sleeve 0..512 x 640..1024 | face 512..1024 x 640..1024
 function draw(c, W, k) {
-  const { hash, lerp } = k; c.scale(W / 1024, W / 1024); const cs = h => '#' + h.toString(16).padStart(6, '0');
+  const { hash, lerp } = k; c.scale(W / 1024, W / 1024); const { cs, oval, blob } = brush(c);
   const line = (pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.stroke(); };
-  const oval = (x, y, a, b, col, r = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, r, 0, 7); c.fill(); };
-  const blob = (x, y, r, col, sy = 1) => { c.save(); c.translate(x, y); c.scale(1, sy); const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(-r, -r, 2 * r, 2 * r); c.restore(); };
   c.lineCap = 'butt'; c.lineJoin = 'round'; c.fillStyle = cs(RED); c.fillRect(0, 0, 1024, 1024);
   // wool: a fine weave and some slow unevenness
   for (let i = 0; i < 5200; i++) { c.fillStyle = i & 1 ? 'rgba(40,0,4,.10)' : 'rgba(255,120,100,.07)'; c.fillRect(hash(i, 1) * 1024, hash(i, 2) * 1024, 2 + hash(i, 3) * 5, 1.2); }
@@ -79,18 +78,8 @@ function draw(c, W, k) {
 
 export function build(k, detail) {
   const { THREE, skin, rod, cyl, lathe, box, paint, plate, put, shade, hash, lerp, clamp, merge, decal, tube } = k, far = detail > 0, q = (a, b) => far ? b : a, V = (...a) => new THREE.Vector3(...a);
-  const mix = (T, y, n) => { let i = 0; while (i < T.length - 2 && y > T[i + 1][0]) i++; const a = T[i], b = T[i + 1], f = clamp((y - a[0]) / (b[0] - a[0]), 0, 1); return lerp(a[n], b[n], f); };
-  const gauss = (x, y, x0, y0, sx, sy) => Math.exp(-(((x - x0) / sx) ** 2) - ((y - y0) / sy) ** 2);
-  // grid of points with a place on the sheet for each: uv(i, j) in sheet units
-  const grid = (rows, uv, hex = 0xffffff, o = {}) => { const g = skin(rows, hex, o), n = rows.length, m = rows[0].length, A = []; for (let i = 0; i < n - 1; i++) for (let j = 0; j < (o.closeU ? m : m - 1); j++) for (const [a, b] of [[i, j], [i, j + 1], [i + 1, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]) { const [x, y] = uv ? uv(a, b) : [0, 0]; A.push(x / 1024, 1 - y / 1024); } g.setAttribute('uv', new THREE.Float32BufferAttribute(A, 2)); return g; };
-  const smooth = g => { const p = g.attributes.position, n = g.attributes.normal, M = new Map(), key = i => `${Math.round(p.getX(i) * 5e3)},${Math.round(p.getY(i) * 5e3)},${Math.round(p.getZ(i) * 5e3)}`; for (let i = 0; i < p.count; i++) { const K = key(i), v = M.get(K) || V(0, 0, 0); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); M.set(K, v); } for (const v of M.values()) v.normalize(); for (let i = 0; i < p.count; i++) { const v = M.get(key(i)); n.setXYZ(i, v.x, v.y, v.z); } return g; };
-  // tube of changing section through [x, y, z, r, r2]
-  const loft = (c, seg, n, hex, { ref = [1, 0, 0], cap = false, uv } = {}) => {
-    const cu = new THREE.CatmullRomCurve3(c.map(p => V(p[0], p[1], p[2])), false, 'centripetal'), F = V(...ref), m = c.length - 1, rows = [];
-    for (let i = 0; i <= n; i++) { const u = i / n, p = cu.getPoint(u), t = cu.getTangent(u), sx = F.clone().addScaledVector(t, -F.dot(t)).normalize(), sy = t.clone().cross(sx), a = Math.min(m - 1, Math.floor(u * m)), f = u * m - a, ff = f * f * (3 - 2 * f), r = lerp(c[a][3], c[a + 1][3], ff), s = lerp(c[a][4] ?? c[a][3], c[a + 1][4] ?? c[a + 1][3], ff); rows.push(Array.from({ length: seg }, (_, j) => { const w = j / seg * Math.PI * 2; return p.clone().addScaledVector(sx, Math.cos(w) * r).addScaledVector(sy, Math.sin(w) * s).toArray(); })); }
-    if (cap) { const mid = r => r.reduce((s, p) => s.map((v, x) => v + p[x] / seg), [0, 0, 0]), a = mid(rows[0]), b = mid(rows.at(-1)); rows.unshift(rows[0].map(() => a)); rows.push(rows[1].map(() => b)); }
-    return grid(rows, uv && ((i, j) => uv(i / n, j / seg)), hex, { closeU: true });
-  };
+  const { mix, gauss, grid, smooth, loft } = tailor(k, 1024);
+
   const orb = (r, hex, a, b, at, rot = [0, 0, 0]) => put(paint(new THREE.SphereGeometry(1, a, b), hex), { at, rot, scale: r });
   const R = { cloth: [], matte: [] }, B = { cloth: [], gold: [], metal: [] }, H = { cloth: [] }, P = { matte: [], metal: [], cloth: [], gold: [] }, tunic = [], face = [];
   if (far) { P.metal = P.matte; P.gold = P.matte; B.gold = B.cloth; B.metal = B.cloth; R.matte = R.cloth; P.cloth = P.matte; }
@@ -183,7 +172,7 @@ export function build(k, detail) {
       const b = Math.sin(t * 1.45), b2 = b * .5 + .5;
       J.body.scale.set(1 + .008 * b2, 1 + .004 * b2, 1 + .016 * b2); J.body.rotation.set(.004 * b, .05 * Math.sin(t * .33), .007 * Math.sin(t * .47));
       const look = Math.tanh(1.6 * (Math.sin(t * .41) + .55 * Math.sin(t * .97 + 1))); // looks one way, waits, looks the other
-      J.head.rotation.set(-.02 + .035 * Math.sin(t * .63), .42 * look, .03 * Math.sin(t * .41)); 
+      J.head.rotation.set(-.02 + .035 * Math.sin(t * .63), .42 * look, .03 * Math.sin(t * .41));
       // the partisan's foot stays put and its shaft follows the hand
       v.set(POLE[0], GRIP - WAIST, POLE[2]).multiply(J.body.scale).applyEuler(e.copy(J.body.rotation)); const dy = v.y + WAIST; J.pole.rotation.set(Math.atan2(v.z - POLE[2], dy), 0, -Math.atan2(v.x - POLE[0], dy));
     },

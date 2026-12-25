@@ -1,7 +1,8 @@
 // The model workshop's toolbox: shapes, shared materials, and the runtime that draws models one at a time or in crowds.
 // A model file exports `meta` and `build(k, detail)`; see docs/MODELS.md.
+import { json, fromBase64 as b64 } from './net.js';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lettering } from './lean.js';
 import * as S from './shapes.js';
 import { U, hash, clamp, lerp } from './data.js';
 import { detailTexture, streetTexture } from './textures.js';
@@ -70,6 +71,28 @@ export function shade(g, f) { const p = g.attributes.position, c = g.attributes.
 /** Flat card facing +z with 0..1 uv, for decals and foliage. */
 export const card = (w, h, ...p) => paint(new THREE.PlaneGeometry(w, h), 0xffffff, ...p);
 export const bounds = g => { g.computeBoundingBox(); return g.boundingBox; };
+
+// ---------- made the same way by several models
+/** Flat-shaded triangles from a list of numbers, three to a corner. */
+export const tris = (T, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); g.computeVertexNormals(); return paint(g, hex); };
+/** Four-cornered faces [[a, b, c, d], ...], each corner [x,y,z], anticlockwise from outside. */
+export const quads = (Q, hex) => { const T = []; for (const [a, b, c, d] of Q) T.push(...a, ...b, ...c, ...a, ...c, ...d); return tris(T, hex); };
+/** Open rod from a to b, r thick at a and r2 at b. */
+export const bar = (a, b, r, hex, n = 5, r2 = r) => { const A = V(...a), B = V(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), n, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); const m = A.add(B).multiplyScalar(.5); return paint(g, hex, m.x, m.y, m.z); };
+/** Turned like a lathe, but with n flat sides that face the axes. */
+export const oct = (pts, hex, x = 0, y = 0, z = 0, n = 8) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(); g.rotateY(Math.PI / n); g.computeVertexNormals(); return paint(g, hex, x, y, z); };
+/** n points on a circle round x, y. */
+export const ring = (n, r, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
+/** Outline of an n-lobed foil that reaches R, first lobe upright (or turned by a0), counter-clockwise. */
+export const foil = (n, R, seg, x = 0, y = 0, a0 = Math.PI / 2) => { const r = R * (n === 3 ? .47 : .42), d = R - r, h = Math.PI / n, c = d * Math.cos(h) + Math.sqrt(r * r - (d * Math.sin(h)) ** 2), e = Math.atan2(c * Math.sin(h), c * Math.cos(h) - d), p = []; for (let i = 0; i < n; i++) { const a = a0 + i * 2 * h; for (let j = 0; j < seg; j++) { const b = a - e + j / seg * 2 * e; p.push([x + Math.cos(a) * d + Math.cos(b) * r, y + Math.sin(a) * d + Math.sin(b) * r]); } } return p; };
+/** Slab w by h by d with its four long edges cut off by c. */
+export const cham = (w, h, d, c, hex, ...p) => { const a = w / 2, b = h / 2, L = [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]], g = new THREE.ExtrudeGeometry(new THREE.Shape(L.map(v => new THREE.Vector2(...v))), { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return paint(g, hex, ...p); };
+/** Leaves out triangles nobody can see: hide(normal, centre) -> true. */
+export const trim = (list, hide) => [list].flat(9).filter(Boolean).map(g0 => { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position.array, keep = []; for (let t = 0; t < p.length; t += 9) { const u = [p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]], v = [p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l > 1e-10 && !hide(n.map(q => q / l), [0, 1, 2].map(i => (p[t + i] + p[t + 3 + i] + p[t + 6 + i]) / 3))) keep.push(t / 9); } if (!keep.length) return null; const o = g.clone(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize * 3, A = new a.array.constructor(keep.length * w); keep.forEach((t, i) => A.set(a.array.subarray(t * w, t * w + w), i * w)); const b = a.clone(); b.array = A; b.count = keep.length * 3; o.setAttribute(k, b); } return o; }).filter(Boolean);
+/** Keeps the triangles whose corner normal passes f(x, y, z). */
+export const keepFaces = (g, f) => { const N = g.attributes.normal.array, keep = []; for (let i = 0; i < N.length / 9; i++) if (f(N[i * 9], N[i * 9 + 1], N[i * 9 + 2])) keep.push(i); for (const n of Object.keys(g.attributes)) { const at = g.attributes[n], s = at.itemSize * 3, o = new Float32Array(keep.length * s); keep.forEach((i, j) => { for (let q = 0; q < s; q++) o[j * s + q] = at.array[i * s + q]; }); g.setAttribute(n, new THREE.BufferAttribute(o, at.itemSize)); } return g; };
+/** Geometry from lists of numbers: p places, n normals, c colours, u uv. */
+export const surface = S => { const g = new THREE.BufferGeometry(); for (const [n, d, i] of [['position', S.p, 3], ['normal', S.n, 3], ['color', S.c, 3], ['uv', S.u, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(d, i)); return g; };
 
 // ---------- materials, shared by every model so that hundreds of parts cost few draw calls. docs/MATERIALS.md explains them
 const NOISE = { value: null }, GRAIN = { value: null }, FRONTS = { value: null }; export const setNoise = t => { NOISE.value = t; GRAIN.value ??= detailTexture(); FRONTS.value ??= streetTexture(); };
@@ -177,9 +200,14 @@ function dress(s, code, { emissive = '', see = true, tone = '' } = {}) {
   if (code) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + kRo, .03, 1.);').replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n${BEND}\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normal;\n#endif`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= kCo; material.clearcoatRoughness = min(1., material.clearcoatRoughness + (1. - kCo) * .5);\n#endif');
   if (see) seeStreet(s);
 }
-function mat(o, code = '', { phys = false, ...x } = {}) {
+// Slots that differ only in their recipe share one program, and a uniform picks the recipe. The Metal layer of an Apple machine keeps about ninety pipelines; a frame that uses more has the graphics process build every one of them again, each frame.
+const SETS = {}, pick = L => L.map((c, i) => c && `if (kSlot == ${i}.) { ${c} }`).filter(Boolean).join(' else ');
+function mat(o, code = '', { phys = false, solo = false, ...x } = {}) {
   const m = new (phys ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ vertexColors: true, ...o }), key = code + (x.emissive || '') + (x.tone || '') + (x.see === false ? 'n' : '');
-  m.onBeforeCompile = s => dress(s, code, x); m.customProgramCacheKey = () => key; return m;
+  if (!code || solo || x.tone) { m.onBeforeCompile = s => dress(s, code, x); m.customProgramCacheKey = () => key; return m; }
+  const id = (phys ? 'p' : 's') + (x.see === false ? 'n' : ''), set = SETS[id] ??= { code: [], emissive: [] }, slot = { value: set.code.length }; set.code.push(code); set.emissive.push(x.emissive || '');
+  m.onBeforeCompile = s => { s.uniforms.kSlot = slot; dress(s, pick(set.code), { ...x, emissive: pick(set.emissive) }); s.fragmentShader = s.fragmentShader.replace('varying vec3 kP, kN;', 'varying vec3 kP, kN; uniform float kSlot;'); };
+  m.customProgramCacheKey = () => 'set:' + id; return m;
 }
 const M = {}; let made = false;
 /** The material slots a model may use. */
@@ -191,7 +219,7 @@ export function materials() {
   if (made) return M; made = true; const D = THREE.DoubleSide;
   M.stone = mat({ roughness: .9 }, SURF.stone, { see: false }); M.plain = mat({ roughness: .86 }, SURF.plain, { see: false }); M.brick = mat({ roughness: .92 }, SURF.brick, { see: false }); M.roof = mat({ roughness: .55, metalness: .1 }, SURF.roof);
   M.paint = mat({ roughness: .36, clearcoat: .7, clearcoatRoughness: .1 }, SURF.paint, { phys: true }); M.tint = mat({ roughness: .42, clearcoat: 1, clearcoatRoughness: .035 }, SURF.tint, { phys: true });
-  M.car = mat({ roughness: .4, clearcoat: 1, clearcoatRoughness: .02 }, SURF.car, { phys: true }); { const b = M.car.onBeforeCompile; M.car.onBeforeCompile = s => { b(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aGap; varying vec2 vGap; varying vec4 vCar;').replace('#include <color_vertex>', '#include <color_vertex>\n' + CAR_V); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGap; varying vec4 vCar; float carM = 0., gapE = 0.; vec2 gapG = vec2(0.);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = carM;').replace('#include <clearcoat_normal_fragment_maps>', `if (gapE > .01) { vec3 ga = dFdx(-vViewPosition), gb = dFdy(-vViewPosition); normal = normalize(normal - normalize(ga * gapG.x / max(dot(ga, ga), 1e-9) + gb * gapG.y / max(dot(gb, gb), 1e-9) + 1e-9) * gapE * .75); }\n#include <clearcoat_normal_fragment_maps>`); }; }
+  M.car = mat({ roughness: .4, clearcoat: 1, clearcoatRoughness: .02 }, SURF.car, { phys: true, solo: true }); { const b = M.car.onBeforeCompile; M.car.onBeforeCompile = s => { b(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aGap; varying vec2 vGap; varying vec4 vCar;').replace('#include <color_vertex>', '#include <color_vertex>\n' + CAR_V); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGap; varying vec4 vCar; float carM = 0., gapE = 0.; vec2 gapG = vec2(0.);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = carM;').replace('#include <clearcoat_normal_fragment_maps>', `if (gapE > .01) { vec3 ga = dFdx(-vViewPosition), gb = dFdy(-vViewPosition); normal = normalize(normal - normalize(ga * gapG.x / max(dot(ga, ga), 1e-9) + gb * gapG.y / max(dot(gb, gb), 1e-9) + 1e-9) * gapE * .75); }\n#include <clearcoat_normal_fragment_maps>`); }; }
   M.metal = mat({ roughness: .34, metalness: .88 }, SURF.metal); M.gold = mat({ roughness: .4, metalness: 1 }, SURF.gold); M.matte = mat({ roughness: .78 }, SURF.matte, { see: false }); M.cloth = mat({ roughness: .96 }, SURF.cloth, { see: false });
   M.chrome = mat({ roughness: .07, metalness: 1 }, SURF.chrome); M.rubber = mat({ roughness: .74 }, SURF.rubber, { see: false }); M.leather = mat({ roughness: .52 }, SURF.leather); M.flesh = mat({ roughness: .55 }, SURF.flesh, { see: false }); M.timber = mat({ roughness: .6 }, SURF.timber, { see: false });
   M.glass = mat({ roughness: .05, metalness: .25 }, SURF.glass); M.window = mat({ roughness: .06, metalness: .2 }, SURF.window, { emissive: 'if (uNight > .05) { vec3 c = floor(kP * vec3(.62, .3, .62) + kN * .01); float h = kh(c); totalEmissiveRadiance += vec3(1., .72, .4) * step(.5, h) * (.35 + h * .8) * uNight; }' });
@@ -220,19 +248,40 @@ export function contact(a, b, e = .35, k = .8, y = .018, z = 0) { // the strengt
 export const FONT = "Cabin, 'Gill Sans', 'Gill Sans MT', sans-serif"; const texCache = new Map();
 /** decal(geometry with uv, w, h, draw(ctx, w, h), {glow, clear, key, rough, shiny}). shiny = under glass, reflects the street. Same key = shared texture. */
 export function decal(geo, w, h, draw, o = {}) {
-  const key = o.key; let m = key && texCache.get(key); if (!m) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map: t, roughness: o.rough ?? .5, transparent: !!o.clear, alphaTest: o.clear ? .35 : 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (o.glow) { m.emissiveMap = t; m.emissive.set(0xffffff); m.onBeforeCompile = s => { s.uniforms.uNight = U.uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(.12, ${(+o.glow === 1 ? 1.4 : +o.glow).toFixed(2)}, uNight);`); }; m.customProgramCacheKey = () => 'dg' + o.glow; } if (o.shiny) reflective(m); m.userData.noShadow = true; if (key) texCache.set(key, m); }
+  const key = o.key; let m = key && texCache.get(key); if (!m) { const t = lettering(() => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map: t, roughness: o.rough ?? .5, transparent: !!o.clear, alphaTest: o.clear ? .35 : 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (o.glow) { m.emissiveMap = t; m.emissive.set(0xffffff); const glow = { value: +(+o.glow === 1 ? 1.4 : +o.glow).toFixed(2) }; m.onBeforeCompile = s => { s.uniforms.uNight = U.uNight; s.uniforms.dGlow = glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float dGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(.12, dGlow, uNight);'); }; m.customProgramCacheKey = () => 'dg'; } if (o.shiny) reflective(m); m.userData.noShadow = true; if (key) texCache.set(key, m); }
   return { geo, mat: m };
 }
 
+// ---------- shared materials with light of their own after dark
+const LIT = {};
+/** src with warm floodlight: glsl sets f, its strength at the place kP with the normal kN. */
+export function flood(src, key, glsl) {
+  if (LIT[key]) return LIT[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
+  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
+  return LIT[key] = m;
+}
+/** Office glass, near and far alike: the shared `curtain` cladding by day, but at night it has rooms: warm and cool lamps, brighter at the
+ *  ceiling, some floors gone home. lob = height of the lit lobby, share = how much of the building is still at work. */
+export function officeGlass(lob, share) {
+  const key = 'office' + lob + '/' + share; if (LIT[key]) return LIT[key]; const base = materials().curtain, m = LIT[key] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: base.roughness, metalness: base.metalness });
+  m.onBeforeCompile = s => { base.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('float fl = fract(kP.y / 3.9)', `float fl = kP.y < ${lob.toFixed(2)} ? .5 : fract(kP.y / 3.9)`).replace('.85 + kh(', '.93 + kh(').replace('* .3 * vv', '* .14 * vv')
+    .replace(/if \(uNight > \.05\) \{[^]*?uNight; \}/, `if (uNight > .05) { vec3 q = vec3(kP.x * .33, kP.y / 3.9, kP.z * .33), c = floor(q), g = floor(vec3(kP.x * .085, c.y, kP.z * .085)); float h = kh(c), v = fract(q.y), a = h * .3 + kh(vec3(c.y, 4., 1.)) * .32 + kh(g + 7.) * .38; vec3 lamp = mix(vec3(1., .74, .42), vec3(.82, .92, 1.), step(.7, kh(g + 3.)));
+      if (kP.y < ${lob.toFixed(2)}) totalEmissiveRadiance += vec3(1., .74, .46) * (.1 + .24 * smoothstep(0., 1., kP.y / ${Math.max(lob, .01).toFixed(2)})) * uNight; else totalEmissiveRadiance += lamp * step(${(1 - share).toFixed(2)}, a) * (1. - smoothstep(.84, .9, v)) * (.2 + .8 * smoothstep(.1, .8, v)) * (.2 + h * .3) * uNight; }`); };
+  m.customProgramCacheKey = () => key; m.name = 'office'; return m;
+}
+/** A slot with a little warmth, so that a treasure can be seen in the tray; rim adds a cool edge light for black things. */
+export const lit = (slot, warm, rim = 0) => LIT[slot + warm + '/' + rim] ??= (() => { const a = materials()[slot], m = a.clone(); m.name = slot + '-lit'; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'lit' + warm + '/' + rim; m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += uNight * (diffuseColor.rgb * vec3(1., .82, .6) * ${warm.toFixed(3)} + vec3(.55, .7, 1.) * ${rim.toFixed(3)} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5));`); }; return m; })();
+
 // ---------- scans: real-world models shipped as packed files, loaded when first needed
-export const scans = new Map(); const b64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+export const scans = new Map();
 /** Loads public/data/m/<id>.json made by tools/scan.mjs. Resolves to [{geo, mat, tag}] ready for a model's `extra` list.
  *  o.color(x, y, z, color) repaints each vertex (color holds the scanned one); o.rough, o.metal set the finish. */
 export const LAZY = { on: false }; // while true, scans refuse to load, so the first screen stays small
 export async function scan(id, o = {}) { if (LAZY.on && !/_far$/.test(id)) throw new Error('later'); const L = await load(id); if (!o.color && o.rough === undefined && o.metal === undefined) return L; return L.map(p => { const q = { ...p, mat: p.mat.clone() }; if (o.rough !== undefined) q.mat.roughness = o.rough; if (o.metal !== undefined) q.mat.metalness = o.metal; if (o.color) { q.geo = p.geo.clone(); const n = p.geo.attributes.position.count, c = new Float32Array(n * 3), k = new THREE.Color(), s = p.geo.attributes.color; for (let i = 0; i < n; i++) { s ? k.fromBufferAttribute(s, i) : k.set(0xffffff); const P = p.geo.attributes.position; o.color(P.getX(i), P.getY(i), P.getZ(i), k, p.tag); k.toArray(c, i * 3); } q.geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); q.mat.vertexColors = true; } return q; }); }
 function load(id) {
   if (!scans.has(id)) scans.set(id, (async () => {
-    const r = await fetch(`./data/m/${id}.json`); if (!r.ok) throw new Error(`scan ${id}: ${r.status}`); const f = await r.json(), out = [];
+    const f = await json(`./data/m/${id}.json`), out = [];
     for (const p of f.parts) {
       const g = new THREE.BufferGeometry(), q = new Uint16Array(b64(p.pos).buffer), n = q.length / 3, P = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) P[i] = p.min[i % 3] + q[i] / 65535 * (p.max[i % 3] - p.min[i % 3]); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b64(p.nrm).buffer), 3, true)); if (p.uv) { const u = new Uint16Array(b64(p.uv).buffer), W = new Float32Array(u.length); for (let i = 0; i < u.length; i++) W[i] = p.uvMin[i % 2] + u[i] / 65535 * (p.uvMax[i % 2] - p.uvMin[i % 2]); g.setAttribute('uv', new THREE.BufferAttribute(W, 2)); } if (p.col) g.setAttribute('color', new THREE.BufferAttribute(b64(p.col), 3, true));
       const ib = b64(p.ix).buffer; g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(ib) : new Uint16Array(ib), 1)); const m = new THREE.MeshStandardMaterial({ roughness: p.rough ?? .85, metalness: p.metal ?? 0, color: p.color ?? 0xffffff, vertexColors: !!p.col, side: p.double ? THREE.DoubleSide : THREE.FrontSide, alphaTest: p.cut ? .4 : 0 });
@@ -264,10 +313,80 @@ function skeleton(c) { const root = new THREE.Object3D(), J = { root }; for (con
 export function single(c) {
   const { root, J } = skeleton(c); root.meshes = []; for (const p of c.list) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = !p.mat.userData.noShadow; m.receiveShadow = true; J[p.joint].add(m); root.meshes.push(m); } root.J = J; root.tick = (t, s = {}) => c.animate?.(J, t, s); return root;
 }
+// The sun's pass draws everything with one material of three.js, which looks its shader up again whenever a mesh with
+// colours per copy follows one without. Colours do not matter to a shadow, so each kind keeps a material of its own.
+const DEPTH = new THREE.MeshDepthMaterial(), DEPTH_TINTED = new THREE.MeshDepthMaterial();
 /** Many copies. set(list) each time the neighbourhood changes; list items: {x,y,z,yaw,scale,color,state}. yaw is a compass bearing for models whose front faces -z. */
 export class Crowd {
-  constructor(scene, c, max = 64) { this.c = c; this.max = max; const { root, J } = skeleton(c); this.root = root; this.J = J; this.n = 0; this.items = []; this.meshes = c.list.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, max); m.frustumCulled = false; m.castShadow = !p.mat.userData.noShadow && !/brake|siren|blue/.test(p.joint); m.receiveShadow = true; m.count = 0; m.visible = false; m.joint = J[p.joint]; m.coat = p.slot === 'car' || !!p.tint; m.tinted = p.slot === 'tint' || m.coat; scene.add(m); return m; }); this.col = new THREE.Color(); }
+  constructor(scene, c, max = 64) {
+    this.c = c; this.max = 0; this.items = []; this.col = new THREE.Color();
+    const { root, J } = skeleton(c); this.root = root; this.J = J;
+    this.meshes = c.list.map(p => {
+      const m = new THREE.InstancedMesh(p.geo, p.mat, 0);
+      m.matrixAutoUpdate = false;
+      // Custom vertex shaders can extend past the geometry, e.g. flags and glints.
+      m.frustumCulled = p.slot !== 'extra';
+      m.castShadow = !p.mat.userData.noShadow && !/brake|siren|blue/.test(p.joint);
+      m.receiveShadow = true;
+      m.count = 0; m.visible = false; m.joint = J[p.joint];
+      m.coat = p.slot === 'car' || !!p.tint; m.tinted = p.slot === 'tint' || m.coat;
+      if (!p.mat.alphaTest) m.customDepthMaterial = m.tinted ? DEPTH_TINTED : DEPTH; // cut-out shapes need their picture
+      scene.add(m);
+      return m;
+    });
+    this.tinted = this.meshes.filter(m => m.tinted);
+    this.grow(max);
+  }
+  // Parts on the same joint move together. Film shots can raise the limit
+  // before the first pose, so rebuild the shared buffers as a group.
+  grow(max) {
+    if (max <= this.max) return;
+    const parts = new Map();
+    for (const m of this.meshes) {
+      if (this.max) m.dispose();
+      const first = parts.get(m.joint);
+      if (first) m.instanceMatrix = first.instanceMatrix;
+      else {
+        m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(max * 16), 16);
+        parts.set(m.joint, m);
+      }
+      m.instanceColor = null;
+    }
+    this.transforms = [...parts.values()];
+    this.max = max;
+  }
   set(items) { this.items = items; this.pose(0, true); }
-  pose(t, force) { if (!force && !this.c.animate) return; const n = Math.min(this.items.length, this.max); for (let i = 0; i < n; i++) { const o = this.items[i]; this.root.position.set(o.x, o.y ?? 0, o.z); this.root.rotation.set(o.pitch ?? 0, -(o.yaw ?? 0), o.roll ?? 0); this.root.scale.setScalar(o.scale ?? 1); this.c.animate?.(this.J, t + (o.phase ?? 0), o.state ?? {}); this.root.updateMatrixWorld(true); for (const m of this.meshes) { m.setMatrixAt(i, m.joint.matrixWorld); if (m.tinted) m.setColorAt(i, m.coat ? coat(o, this.col) : this.col.set(o.color ?? 0xffffff)); } } for (const m of this.meshes) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+  pose(t, force) {
+    if (!force && !this.c.animate) return;
+    const n = Math.min(this.items.length, this.max);
+    for (let i = 0; i < n; i++) {
+      const o = this.items[i];
+      this.root.position.set(o.x, o.y ?? 0, o.z);
+      this.root.rotation.set(o.pitch ?? 0, -(o.yaw ?? 0), o.roll ?? 0);
+      this.root.scale.setScalar(o.scale ?? 1);
+      this.c.animate?.(this.J, t + (o.phase ?? 0), o.state ?? {});
+      this.root.updateMatrixWorld(true);
+      for (const m of this.transforms) m.setMatrixAt(i, m.joint.matrixWorld);
+      for (const m of this.tinted) m.setColorAt(i, m.coat ? coat(o, this.col) : this.col.set(o.color ?? 0xffffff));
+    }
+    this.update(n);
+  }
+  // Three caches the bounds across changes to the instance matrices. Refresh
+  // them for both the rider's camera and the sun, even if the last draw was culled.
+  update(n) {
+    if (n) for (const m of this.transforms) upload(m.instanceMatrix, n);
+    for (const m of this.meshes) {
+      m.count = n;
+      m.visible = n > 0;
+      if (!n) continue;
+      if (m.frustumCulled) m.computeBoundingSphere();
+      if (m.instanceColor) upload(m.instanceColor, n);
+    }
+  }
+}
+function upload(attribute, n) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, n * attribute.itemSize);
+  attribute.needsUpdate = true;
 }
 export const triangles = c => c.list.reduce((t, p) => t + (p.geo.index ? p.geo.index.count : p.geo.attributes.position.count) / 3, 0);

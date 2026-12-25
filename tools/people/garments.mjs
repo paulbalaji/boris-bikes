@@ -1,5 +1,5 @@
 // Clothes: each is cut from a smooth suit round the body, let hang as real cloth, and trimmed. Every maker takes the person (see person()) and returns a mesh with a `slot`.
-import { BASE, WEIGHTS, BONES, body, joint } from './mh.mjs'; import { relaxed } from './pose.mjs'; import { take, subdivide, clip, Field, drape, normals, loops, extrude, relax, softenWeights, topo, join, largest, V, NB, ST, clamp, smooth, lerp, noise, fbm, hash } from './geo.mjs';
+import { BASE, WEIGHTS, BONES, body } from './mh.mjs'; import { relaxed } from './pose.mjs'; import { take, subdivide, clip, Field, drape, normals, loops, extrude, relax, softenWeights, topo, largest, V, NB, ST, clamp, smooth, lerp, noise, fbm, hash } from './geo.mjs';
 import { fold } from './folds.mjs';
 export const bi = n => BONES.indexOf(n), ARM = [bi('armL'), bi('foreL'), bi('handL'), bi('armR'), bi('foreR'), bi('handR')], LEG = [bi('thighL'), bi('shinL'), bi('footL'), bi('toeL'), bi('thighR'), bi('shinR'), bi('footR'), bi('toeR')];
 const FOOT = [bi('footL'), bi('toeL'), bi('footR'), bi('toeR')];

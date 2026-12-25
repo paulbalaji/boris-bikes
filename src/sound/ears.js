@@ -2,7 +2,7 @@
 // Nothing here draws or moves anything, and every list it reads may be missing.
 import { U, clamp, damp, hash, project } from '../data.js';
 import { Grid, greenGroup, lightState } from '../streets.js';
-import { POSTS } from '../life.js'; import { RUN } from './cook.js';
+import { POSTS } from '../life.js'; import { RUN } from './cook.js'; import { QUARTERS, peal, strokes } from './ben.js';
 // loop, loudness, how fast it spins at full revs, tyre noise, extras
 const E = (loop, g, hi, roll, o = {}) => ({ loop, g, hi, roll, ...o });
 const KIND = {
@@ -11,8 +11,8 @@ const KIND = {
 const at = (lat, lon) => { const [x, z] = project(lat, lon); return { x, z }; };
 const BEN = at(51.5007, -.1246), FOUNTAINS = [at(51.5082, -.12835), at(51.5080, -.12775)];
 const CHURCH = [[51.5089, -.1267], [51.5138, -.0984], [51.5061, -.0897], [51.5138, -.1056], [51.5138, -.0935], [51.4994, -.1273], [51.5154, -.1289], [51.5085, -.1367], [51.5132, -.1104], [51.4959, -.1396], [51.5176, -.1248], [51.5009, -.0935]].map(q => at(...q));
-// Westminster quarters, 1793: G sharp, F sharp, E, B
-const QN = { g: 1.26, f: 1.1225, e: 1, b: .7492 }, PHRASE = ['gfeb', 'egfb', 'efge', 'gefb', 'bfge'], QUARTER = [[1, 2, 3, 4], [0], [1, 2], [3, 4, 0]];
+const SOON = 150, LOST = 1500; // ms: how far ahead a stroke is handed over; after a longer gap than this, such as a hidden tab, the strokes in between are gone
+const CARRY = .24; // how loud the hour is far away
 const EDGE = 8; // metres in a square of the height map
 
 export class Ears {
@@ -34,11 +34,11 @@ export class Ears {
   once(name, x, z, o = {}) { const q = this.hear(x, z, o.ref || 3, o.far || 60), open = o.see === false || this.w.streets?.clear?.(this.x, this.z, x, z) !== false; this.m.shot(name, { gain: (o.gain || .3) * q.gain * (open ? 1 : .4), rate: o.rate || 1, low: q.low * (open ? 1 : .35), pan: q.pan, send: (o.send ?? .25) + (open ? 0 : .3), at: o.at || 0 }); }
 
   update(dt, B, on, mode = 'ride') {
-    const m = this.m, w = this.w, n = this.now, cam = w.camera; this.t += dt; const wet = U.uWet.value, night = U.uNight.value, clock = U.uTime.value, up = mode === 'aloft' ? 1 : 0, still = mode === 'photo'; m.to(m.town.gain, on ? 1 : up ? .55 : still ? .7 : 0, on ? .15 : .1); // the camera stops the town but not its noise
+    const m = this.m, w = this.w, n = this.now, cam = w.camera; this.t += dt; const wet = U.uWet.value, pour = U.uRain.value, night = U.uNight.value, clock = U.uTime.value, up = mode === 'aloft' ? 1 : 0, still = mode === 'photo'; m.to(m.town.gain, on ? 1 : up ? .55 : still ? .7 : 0, on ? .15 : .1); // the camera stops the town but not its noise
     if (cam) { const q = cam.quaternion, p = cam.position; this.x = p.x; this.z = p.z; const fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y)), l = Math.hypot(fx, fz) || 1; this.fx = fx / l; this.fz = fz / l; } else { this.x = B.pos.x; this.z = B.pos.z; this.fx = Math.sin(B.yaw); this.fz = -Math.cos(B.yaw); } this.rx = -this.fz; this.rz = this.fx;
-    this.ride(dt, on ? B : null, wet, on); if (!on && !up && !still) return;
-    this.scan -= dt; if (this.scan <= 0) { this.scan = .2; this.look(clock, wet, night, up); }
-    this.weather(dt, wet, night, up, B); this.voices(dt, B, up); if (!up) this.events(dt, B, clock, wet, night); this.bells(clock);
+    this.ride(dt, on && !B.afoot ? B : null, wet, on); /* paws have no tyres, hub or chain */ if (!on && !up && !still) return;
+    this.scan -= dt; if (this.scan <= 0) { this.scan = .2; this.look(clock, pour, night, up); }
+    this.weather(dt, pour, night, up, B); this.voices(dt, B, up); if (!up) this.events(dt, B, clock, wet, night); this.bells(clock);
   }
   /** Tyres, hub, chain, brakes, rack and wind. */
   ride(dt, B, wet, on) {
@@ -102,12 +102,18 @@ export class Ears {
     if (this.due('far', 80, 190)) { this.far = { t: 0, a: this.dice() * 6.28, w: this.dice() < .5 ? .05 : -.05 }; } if (this.far) { const f = this.far; f.t += dt; const u = f.t / 26, a = f.a + f.w * f.t; this.m.set('siren', u < 1 ? Math.sin(Math.PI * u) ** 2 * .06 * (.6 + .4 * Math.sin(f.t * 1.3)) : 0, .97 - u * .05, 1000 - 250 * Math.cos(u * 6.28), this.m.verb, 0, .4); if (u >= 1) this.far = null; }
     if (B.splash && wet > .5) { B.splash = 0; this.m.shot('splash', { gain: .22, rate: .9 + this.dice() * .3, bus: this.m.bike, send: .1 }); }
   }
-  /** Westminster and the parish churches keep the time shown on the dial of the Elizabeth Tower: an hour passes every 15 minutes of riding. */
+  /** Westminster and the parish churches keep the time shown on the dial of the Elizabeth Tower: London's own, or, for whoever chose another hour, one where an hour passes every 15 minutes of riding. */
   bells(clock) {
-    const m = this.m, h = 10.15 + clock / 900, q = Math.floor(h * 4), b = this.hear(BEN.x, BEN.z, 60, 950); m.tower.place(b.gain * 1.5, clamp(9000 * Math.exp(-b.d / 330), 700, 9000), b.pan * .7, .3 + clamp(b.d / 700, 0, .5)); let k = null, kd = 420; for (const c of CHURCH) { const d = Math.hypot(c.x - this.x, c.z - this.z); if (d < kd) { kd = d; k = c; } } if (k) { const p = this.hear(k.x, k.z, 40, 420); m.kirk.place(p.gain * .8, clamp(8000 * Math.exp(-p.d / 200), 700, 8000), p.pan * .8, .35); }
-    if (this.quarter === null || Math.abs(q - this.quarter) > 1) this.quarter = q; if (q !== this.quarter) { this.quarter = q; const i = ((q % 4) + 4) % 4, hour = i ? 0 : ((Math.floor(h + .01) + 11) % 12) + 1; if (b.d < 950) this.chime(i, hour); if (k) for (let j = 0; j < (hour || i); j++) m.shot('church', { gain: .5, rate: .82, at: 2.6 + j * (hour ? 1.9 : 1.1), bus: m.kirk.in, send: 0 }); }
+    const m = this.m, h = 10.15 + clock / 900, q = Math.floor(h * 4), b = this.hear(BEN.x, BEN.z, 60, 950), real = this.w.now?.hours !== undefined; m.tower.place(Math.max(b.gain * 1.5, real ? CARRY * Math.exp(-b.d / 9000) : 0) /* in London's own time the hour is heard all over the map */, clamp(9000 * Math.exp(-b.d / 330), 700, 9000), b.pan * .7, .3 + clamp(b.d / 700, 0, .5)); let k = null, kd = 420; for (const c of CHURCH) { const d = Math.hypot(c.x - this.x, c.z - this.z); if (d < kd) { kd = d; k = c; } } if (k) { const p = this.hear(k.x, k.z, 40, 420); m.kirk.place(p.gain * .8, clamp(8000 * Math.exp(-p.d / 200), 700, 8000), p.pan * .8, .35); }
+    if (real) { this.quarter = q; this.strike(this.w.now, b.d < 950, k); } else if (this.quarter === null || Math.abs(q - this.quarter) > 1) this.quarter = q; if (q !== this.quarter) { this.quarter = q; const i = ((q % 4) + 4) % 4, hour = i ? 0 : ((Math.floor(h + .01) + 11) % 12) + 1; if (b.d < 950) this.chime(i, hour); if (k) for (let j = 0; j < (hour || i); j++) m.shot('church', { gain: .5, rate: .82, at: 2.6 + j * (hour ? 1.9 : 1.1), bus: m.kirk.in, send: 0 }); }
     // now and then the ringers practise: six bells down the scale, over and over, with a breath every second round
     const r = Math.floor(clock / 240), u = clock % 240; if (k && u > 150 && u < 178) { const n = Math.floor((u - 150) / 1.75); if (r * 100 + n !== this.round) { this.round = r * 100 + n; const S = [1.335, 1.1892, 1.0595, 1, .8909, .7937], o = n % 4 > 1 ? [0, 2, 1, 4, 3, 5] : [0, 1, 2, 3, 4, 5]; o.forEach((j, i) => m.shot('church', { gain: .34, rate: S[j], at: i * .27 + (n & 1) * .12, bus: m.kirk.in, send: 0 })); } }
   }
-  chime(i = 1, hour = 0) { const m = this.m; if (this.busy > m.now) return; let t = .1; for (const p of QUARTER[i]) { for (const c of PHRASE[p]) { m.shot('toll', { gain: .5, rate: QN[c], at: t, bus: m.tower.in, send: 0 }); t += .92; } t += .85; } t += 1.6; for (let j = 0; j < hour; j++) { m.shot('toll', { gain: .95, rate: .5, at: t, bus: m.tower.in, send: 0 }); t += 4; } this.busy = m.now + t; }
+  /** London's own time: each stroke is played when its moment comes, not a minute ahead. So all riders hear the same one together, and whoever arrives halfway hears what is left. */
+  strike(now, near, k) {
+    const m = this.m, t = now.time, from = this.told; if (from - t < 6e4 && t + SOON <= from) return; /* a clock put back a little: nothing sounds twice */ this.told = t + SOON; if (!(t + SOON > from) || t + SOON - from > LOST) return; const mark = Math.round(t / QUARTERS) * QUARTERS; if (this.peal?.mark !== mark) this.peal = { mark, L: strokes(mark, now.hourAt(mark)) }; const L = this.peal.L, due = at => at > from && at <= t + SOON, later = at => Math.max(0, at - t) / 1e3;
+    for (const s of L) if (due(s.at) && (near || s.big)) { m.shot('toll', { gain: s.gain, rate: s.rate, at: later(s.at), bus: m.tower.in, send: 0 }); this.busy = m.now + 5; }
+    const big = L.filter(s => s.big).length; if (k) for (let j = 0; j < (big || Math.round(mark / QUARTERS) % 4); j++) { const at = mark + 2600 + j * (big ? 1900 : 1100); if (due(at)) m.shot('church', { gain: .5, rate: .82, at: later(at), bus: m.kirk.in, send: 0 }); }
+  }
+  chime(i = 1, hour = 0) { const m = this.m; if (this.busy > m.now) return; let end = 0; for (const s of peal(i, hour)) { m.shot('toll', { gain: s.gain, rate: s.rate, at: .1 + s.at, bus: m.tower.in, send: 0 }); end = .1 + s.at + (s.big ? 4 : 3.37); } this.busy = m.now + end; }
 }
