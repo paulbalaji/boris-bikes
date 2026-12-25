@@ -8,7 +8,7 @@ const ring = bp.lines('ring'), rings = bp.get('rings'), low = bp.get('mh'), X = 
 
 /** Places where the left lane has no way through, as in the lanes suite (a dead end may stop at a wall): [street, metres along it, side, how far out the lane is]. */
 function blocked() {
-  const c = buildBuildings(bp, sp, { wall: {} }, { pubs: [] }, new THREE.Scene(), null, replaced()); while (!c.step(Infinity)); const S = new Streets(sp, null, c.walls, gp), out = [];
+  const feet = low.slice(), c = buildBuildings(bp, sp, { wall: {} }, { pubs: [] }, new THREE.Scene(), null, replaced()); while (!c.step(Infinity)); low.set(feet); /* the game lifts a building that stands on another, in the list it was given: that must not be written back */ const S = new Streets(sp, null, c.walls, gp), out = [];
   for (let e = 0; e < S.n; e++) if (S.rank[e] <= 5) for (const dir of S.one[e] ? [1] : [1, -1]) for (let s = 1; s < S.len[e] - (S.adj[S.b[e]].length < 2 ? 2 : 0); s += 1.5) { const o = S.at(e, s), k = S.one[e] ? 0 : S.w[e] / 4 + .6; if (!STEPS.some(d => !S.resolve({ x: o.x - o.dz * (k - d) * dir, z: o.z + o.dx * (k - d) * dir }, R))) out.push([e, s, dir, k]); }
   return { S, out };
 }
