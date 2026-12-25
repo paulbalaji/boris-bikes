@@ -94,18 +94,23 @@ function heard(r, data, binary) {
   if (m.t === 'bell' && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of active) if (o !== r && o.met.has(r)) say(o, { t: 'bell', id: r.id }); }
 }
 
+/** The riders nearest to the one that tick() is at, and how far each is. put() moves those further than k down from place i and sets o there, behind any that are just as far. */
+const far = new Float64Array(CROWD), who = [], put = (i, k, o) => { for (; i > 0 && far[i - 1] > k; i--) { far[i] = far[i - 1]; who[i] = who[i - 1]; } far[i] = k; who[i] = o; };
 /** Ten times a second: everybody hears about the riders near them, the nearest first. */
 function tick() {
   const now = Date.now(); active = []; const cells = new Map(), cell = (x, z) => Math.floor(x / LOSE) * 4096 + Math.floor(z / LOSE);
   for (const r of riders) if (r.at && now - r.seen < QUIET) { active.push(r); const k = cell(r.at.x, r.at.z); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(r); }
   for (const r of riders) try {
     if (!r.code || !r.at || r.ws.bufferedAmount - r.kept > 32768) continue; // a line that cannot keep up misses a few
-    const L = []; if (now - r.seen < QUIET) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(cell(r.at.x + i * LOSE, r.at.z + j * LOSE)) || []) { if (o === r) continue; const d = apart(o.at, r.at); if (d < (r.met.has(o) ? LOSE : NEAR)) L.push([r.met.has(o) ? d - 20 : d, o]); }
-    if (L.length > CROWD) { L.sort((a, b) => a[0] - b[0]); L.length = CROWD; }
-    const met = new Set(L.map(q => q[1])); for (const o of met) if (!r.met.has(o)) say(r, { t: 'meet', id: o.id, name: o.name, coat: o.coat }); for (const o of r.met) if (!met.has(o)) say(r, { t: 'part', id: o.id }); r.met = met;
+    let n = 0; if (now - r.seen < QUIET) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(cell(r.at.x + i * LOSE, r.at.z + j * LOSE)) || []) {
+      if (o === r) continue; const had = r.met.has(o), d = apart(o.at, r.at), k = had ? d - 20 : d; if (!(d < (had ? LOSE : NEAR))) continue;
+      if (n < CROWD) { far[n] = k; who[n] = o; } else { if (n === CROWD) for (let a = 1; a < CROWD; a++) put(a, far[a], who[a]); if (k < far[CROWD - 1]) put(CROWD - 1, k, o); } n++; // up to CROWD as they come; with more, in order, and only the nearer get in
+    }
+    const met = new Set(who.slice(0, Math.min(n, CROWD))); for (const o of met) if (!r.met.has(o)) say(r, { t: 'meet', id: o.id, name: o.name, coat: o.coat }); for (const o of r.met) if (!met.has(o)) say(r, { t: 'part', id: o.id }); r.met = met;
     if (!met.size && now - r.told < 2000) continue; r.told = now;
     const b = Buffer.alloc(HEAD + met.size * EACH), d = new DataView(b.buffer, b.byteOffset, b.length); head(d, met.size, active.length, now, marks(r, now)); let o = HEAD; for (const q of met) { d.setUint32(o, q.id, true); q.raw.copy(b, o + 4); b[o + 4] |= marks(q, now); o += EACH; } r.ws.send(b);
   } finally { loose(r); }
+  who.length = 0; // nobody who leaves is remembered here
 }
 
 // ---- the game's files
