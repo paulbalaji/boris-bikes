@@ -42,7 +42,7 @@ node tools/test.mjs report
 
 Run `npm run build && node tools/check-map.mjs && node tools/check-crowds.mjs && node tools/smoke.mjs` for the game checks on every pull request. They compare every packed map section with the source data, check the bounds of moving and parked objects and start the built game through dock setup, checking for missing files and duplicate picture downloads. They need Chrome but no graphics card.
 
-Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes, falls, devices, spill, crashes. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run. Known fault: buildings stick out in 96 narrow lanes.
+Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes, falls, devices, spill, crashes. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run.
 
 To time the first ride, build the site and run `node tools/bench-load.mjs`. Each run opens a fresh Chrome profile at 1100 x 700 with 20 Mbps down and 35 ms latency. It reports milliseconds from navigation to Ready and the files requested from the data folder, including duplicates. Use `SITE=/path/to/other/dist` to test another build. Alternate builds on the same machine and compare medians.
 
@@ -70,7 +70,10 @@ Map data, scans and textures come from many authors under open licences. Each is
 | Scanned 3D models in `public/data/m/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, as said in `src/credits/<id>.json` |
 | Photographs of skies, surfaces and shop windows | CC0, from Poly Haven and ambientCG |
 | Recordings of people getting up, in `public/data/getups.json` | From the [CMU motion capture database](http://mocap.cs.cmu.edu): free to use, also in products that are sold, but the data itself may not be resold |
+| Typefaces in `src/fonts/`: Cabin and Archivo Narrow | SIL Open Font License 1.1, in the files beside them |
 | Everything else, the game's own code included | [MIT](LICENSE) |
+
+The build carries three.js, Jolt Physics and meshoptimizer, all MIT. `npm run build` writes their notices, and those of the typefaces, to `dist/licences.txt`.
 
 Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 

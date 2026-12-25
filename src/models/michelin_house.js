@@ -1,6 +1,7 @@
 // The faience tyre depot of 1911 at Brompton Cross, for many years a restaurant and shop. White tiles, wheels in the ornament,
 // a great coloured window and two glass turrets built like stacks of tyres. The company's figure and name are left out on purpose.
 // Walls are drawn in "wall frames": x runs to the viewer's right along the wall, y up, z out towards the viewer.
+import { tiled } from './_walls.js';
 export const meta = {
   id: 'michelin_house', name: 'The Tyre Depot Restaurant, Fulham Road',
   about: 'Opened in 1911 as a tyre depot, later a restaurant and shop. The glass turrets on its corners are shaped like stacks of tyres.',
@@ -14,51 +15,12 @@ const F1 = 4.55, F2 = 5.3, TOP = 9.5, PAR = 10.7;
 
 export function build(k, detail) {
   const far = !!detail, near = !far, { THREE, hash, decal } = k, PI = Math.PI;
-  const S = {}, G = {}, C = new Map(), v = new THREE.Vector3(); let mx = new THREE.Matrix4(), seed = 1;
-  const rnd = () => hash(seed++, 23), lin = h => { let c = C.get(h); if (!c) C.set(h, c = new THREE.Color(h)); return c; };
-  // --- raw quads, anticlockwise as seen from outside. f: brightness, one or one per corner
-  function quad(slot, a, b, c, d, hex, f = 1, uv) {
-    const o = S[slot] ||= { p: [], c: [], u: [] }, q = lin(hex), Q = [a, b, c, d].map(p => v.set(p[0], p[1], p[2]).applyMatrix4(mx).toArray()), T = uv || [0, 0, 1, 1], t = [[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]];
-    for (const i of d === c ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) { const m = Array.isArray(f) ? f[i] : f; o.p.push(Q[i][0], Q[i][1], Q[i][2]); o.c.push(q.r * m, q.g * m, q.b * m); o.u.push(t[i][0], t[i][1]); }
-  }
-  const rect = (slot, x0, x1, y0, y1, z, hex, f, uv) => quad(slot, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], hex, f, uv);
-  const add = (slot, g) => { for (const q of [g].flat(3)) { const n = q.index ? q.toNonIndexed() : q; n.applyMatrix4(mx); (G[slot] ||= []).push(n); } };
-  const within = (m, f) => { const old = mx; mx = old.clone().multiply(m); f(); mx = old; };
-  const at = (x, y, z, ry, f) => within(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), f);
-  const wall = (a, b, f) => { const dx = b[0] - a[0], dz = b[1] - a[1]; at(a[0], 0, a[1], Math.atan2(-dz, dx), () => f(Math.hypot(dx, dz))); };
-  /** Box without a back. F: which faces to draw (f l r t b). */
-  function bx(slot, x0, x1, y0, y1, z0, z1, hex, F = 'flrt', f = 1) {
-    for (const s of F) s === 'f' ? rect(slot, x0, x1, y0, y1, z1, hex, f)
-      : s === 'l' ? quad(slot, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], hex, f * .94) : s === 'r' ? quad(slot, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], hex, f * .94)
-        : s === 't' ? quad(slot, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], hex, f) : quad(slot, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], hex, f * .7);
-  }
-  /** Moulding along the wall: pts [[z, y], ...] from the bottom up. m0, m1: how far each end grows per metre of z (mitres). */
-  function prof(slot, x0, x1, pts, hex, { m0 = 0, m1 = 0, caps = false, z = 0 } = {}) {
-    for (let i = 0; i < pts.length - 1; i++) { const [a, y] = pts[i], [b, t] = pts[i + 1]; if (y === t && a < b && far) continue; quad(slot, [x0 - m0 * a, y, z + a], [x1 + m1 * a, y, z + a], [x1 + m1 * b, t, z + b], [x0 - m0 * b, t, z + b], hex, y === t ? (b > a ? .66 : 1.05) : 1);
-      if (caps && y !== t) { quad(slot, [x1, y, z + a], [x1, y, z], [x1, t, z], [x1, t, z + b], hex, .94); quad(slot, [x0, y, z], [x0, y, z + a], [x0, t, z + b], [x0, t, z], hex, .94); } }
-  }
-  const N = far ? 10 : 12, arc = (cx, w, ys, rise, n = N) => Array.from({ length: n + 1 }, (_, i) => { const a = PI - i / n * PI; return [cx + Math.cos(a) * w / 2, ys + Math.sin(a) * rise]; });
-  /** Wall panel with one arch-topped opening from yb up to spring ys and rise above it. d: depth of the reveal. */
-  function arched(slot, x0, x1, y0, y1, z, cx, w, yb, ys, rise, hex, d = .4) {
-    const l = cx - w / 2, r = cx + w / 2, A = arc(cx, w, ys, rise); if (l > x0) rect(slot, x0, l, y0, y1, z, hex); if (x1 > r) rect(slot, r, x1, y0, y1, z, hex); if (yb > y0) rect(slot, l, r, y0, yb, z, hex);
-    for (let i = 0; i < A.length - 1; i++) { const [a, p] = A[i], [b, q] = A[i + 1]; quad(slot, [a, p, z], [b, q, z], [b, y1, z], [a, y1, z], hex); if (near) quad(slot, [a, p, z - d], [b, q, z - d], [b, q, z], [a, p, z], hex, .72); }
-    if (far) return; quad(slot, [l, yb, z], [l, yb, z - d], [l, ys, z - d], [l, ys, z], hex, .86); quad(slot, [r, yb, z - d], [r, yb, z], [r, ys, z], [r, ys, z - d], hex, .86); if (yb > y0) quad(slot, [l, yb, z], [r, yb, z], [r, yb, z - d], [l, yb, z - d], hex, 1.05);
-  }
+  const { S, G, quad, face: rect, add, at, wall, bx, prof, arc, arched, hood, reveal, win, blob, oct, shell, shape: geo, frame } = tiled(k, far, far ? 10 : 12);
+  const v = new THREE.Vector3();
+
   /** Glass filling the same opening. */
   function archPane(slot, cx, w, yb, ys, rise, z, hex) { rect(slot, cx - w / 2, cx + w / 2, yb, ys, z, hex); const A = arc(cx, w, ys, rise); for (let i = 0; i < A.length - 1; i++) quad(slot, [cx, ys, z], [A[i + 1][0], A[i + 1][1], z], [A[i][0], A[i][1], z], [A[i][0], A[i][1], z], hex); }
-  /** Flat ring of moulding round an arch. */
-  function hood(slot, cx, w, ys, rise, t, z, d, hex) { const A = arc(cx, w, ys, rise), B = arc(cx, w + t * 2, ys, rise + t); for (let i = 0; i < A.length - 1; i++) { quad(slot, [A[i][0], A[i][1], z + d], [A[i + 1][0], A[i + 1][1], z + d], [B[i + 1][0], B[i + 1][1], z + d], [B[i][0], B[i][1], z + d], hex); if (near) quad(slot, [B[i][0], B[i][1], z + d], [B[i + 1][0], B[i + 1][1], z + d], [B[i + 1][0], B[i + 1][1], z], [B[i][0], B[i][1], z], hex, 1.05); } }
-  /** Opening in a flat wall: reveal faces only; the caller draws the wall round it. */
-  const reveal = (slot, x0, x1, y0, y1, z, d, hex) => { quad(slot, [x0, y0, z], [x0, y0, z - d], [x0, y1, z - d], [x0, y1, z], hex, .84); quad(slot, [x1, y0, z - d], [x1, y0, z], [x1, y1, z], [x1, y1, z - d], hex, .84); quad(slot, [x0, y1, z - d], [x1, y1, z - d], [x1, y1, z], [x0, y1, z], hex, .62); quad(slot, [x0, y0, z], [x1, y0, z], [x1, y0, z - d], [x0, y0, z - d], hex, 1.05); };
-  /** Sash or casement: glass, frame and bars. */
-  function win(x0, x1, y0, y1, z, nx, ny, hex = 0xd6cfbf, t = .07, slot = 'paint') {
-    rect('window', x0, x1, y0, y1, z, GLASS); if (far) { for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0) * i / nx; rect(slot, x - t * .6, x + t * .6, y0, y1, z + .05, hex); } for (let i = 1; i < ny; i++) { const y = y0 + (y1 - y0) * i / ny; rect(slot, x0, x1, y - t * .5, y + t * .5, z + .05, hex); } return; } const e = z + .05; rect(slot, x0, x0 + t, y0, y1, e, hex); rect(slot, x1 - t, x1, y0, y1, e, hex); rect(slot, x0 + t, x1 - t, y0, y0 + t * 1.3, e, hex); rect(slot, x0 + t, x1 - t, y1 - t, y1, e, hex);
-    for (let i = 1; i < nx; i++) { const x = x0 + (x1 - x0) * i / nx; rect(slot, x - t * .4, x + t * .4, y0, y1, e - .01, hex); } for (let i = 1; i < ny; i++) { const y = y0 + (y1 - y0) * i / ny; bx(slot, x0 + t, x1 - t, y - t * .5, y + t * .5, z, e + .02, hex, 'ft'); }
-  }
-  const blob = (slot, x, y, z, a, b, c, hex, rz = 0) => { const m = Math.max(a, b) < .36, g = new THREE.SphereGeometry(1, m ? 6 : 8, m ? 4 : 6); g.scale(a, b, c); g.rotateZ(rz); add(slot, k.paint(g, hex, x, y, z)); };
-  const oct = (r, a0 = PI / 8) => Array.from({ length: 9 }, (_, i) => { const a = a0 + i * PI / 4; return [Math.sin(a) * r, Math.cos(a) * r]; });
-  /** Eight-sided shell: rows [[r, y], ...]; f draws extra things on each face in its own wall frame. */
-  const shell = (slot, rows, hex, tone) => { for (let i = 0; i < rows.length - 1; i++) { const [r, y] = rows[i], [s, t] = rows[i + 1], A = oct(r), B = oct(s); for (let j = 0; j < 8; j++) quad(slot, [A[j][0], y, A[j][1]], [A[j + 1][0], y, A[j + 1][1]], [B[j + 1][0], t, B[j + 1][1]], [B[j][0], t, B[j][1]], hex, tone ? tone(i, j) : y === t && s > r ? .7 : 1); } };
+
   const faces = (r, f) => { const A = oct(r); for (let j = 0; j < 8; j++) wall([A[j][0], A[j][1]], [A[j + 1][0], A[j + 1][1]], L => f(L, j)); };
   const P = 'paint', bag = () => ({ p: [], c: [], u: [] }), glassy = bag(), tiles = bag(), rooms = bag(), into = (list, name, f) => { S[name] = list; f(); delete S[name]; };
   /** A tyre: axis towards the viewer, or upright when flat. */
@@ -77,7 +39,7 @@ export function build(k, detail) {
   const picture = (x0, x1, y0, y1, z, n) => { const c = n % 4, r = n >> 2 & 1; pane(tiles, 'tiles', x0, x1, y0, y1, z, [c / 4 + .004, r ? .005 : .505, c / 4 + .246, r ? .495 : .995]); };
   const room = (x0, x1, y0, y1, z, n) => pane(rooms, 'rooms', x0, x1, y0, y1, z, [n % 2 / 2 + .003, .005, n % 2 / 2 + .497, .995]);
   /** The coloured windows: a picture laid over an arched opening. */
-  const stained = (cx, w, yb, ys, r, z, u0) => into(glassy, 'glassy', () => { const n = far ? 8 : 20, H = ys + r - yb, U = x => u0 + .5 * ((x - cx) / w + .5), V = y => (y - yb) / H, Q = arc(cx, w, ys, r, n), o = S.glassy; const tri = (...p) => { for (const [x, y] of p) { const q = v.set(x, y, z).applyMatrix4(mx); o.p.push(q.x, q.y, q.z); o.c.push(1, 1, 1); o.u.push(U(x), V(y)); } }; const L = cx - w / 2, R = cx + w / 2; tri([L, yb], [R, yb], [R, ys]); tri([L, yb], [R, ys], [L, ys]); for (let i = 0; i < n; i++) tri([cx, ys], Q[i + 1], Q[i]); });
+  const stained = (cx, w, yb, ys, r, z, u0) => into(glassy, 'glassy', () => { const n = far ? 8 : 20, H = ys + r - yb, U = x => u0 + .5 * ((x - cx) / w + .5), V = y => (y - yb) / H, Q = arc(cx, w, ys, r, n), o = S.glassy; const tri = (...p) => { for (const [x, y] of p) { const q = v.set(x, y, z).applyMatrix4(frame()); o.p.push(q.x, q.y, q.z); o.c.push(1, 1, 1); o.u.push(U(x), V(y)); } }; const L = cx - w / 2, R = cx + w / 2; tri([L, yb], [R, yb], [R, ys]); tri([L, yb], [R, ys], [L, ys]); for (let i = 0; i < n; i++) tri([cx, ys], Q[i + 1], Q[i]); });
   /** Curved open pediment holding a tyre, as on the parapets. */
   function crest(cx, y, z, w) { const n = far ? 9 : 12, R = w / 2; for (let i = 0; i < n; i++) { const a = PI * (1 - i / n), b = PI * (1 - (i + 1) / n), e = w * .33, p = (t, r) => [cx + Math.cos(t) * r, y + Math.sin(t) * r * e / R]; const [q0, q1, q2, q3] = [p(a, R - .2), p(b, R - .2), p(b, R + .06), p(a, R + .06)]; quad(P, [...q0, z + .16], [...q1, z + .16], [...q2, z + .16], [...q3, z + .16], W2); quad(P, [...q3, z + .16], [...q2, z + .16], [...q2, z - .4], [...q3, z - .4], W2); quad(P, [...q0, z - .1], [...q1, z - .1], [...q1, z + .16], [...q0, z + .16], WD); quad(P, [cx, y, z], [...q1, z], [...q0, z], [...q0, z], W); } wheel(cx, y + w * .145, z, w * .125); leaves(cx + w * .2, y + .12, z, w * .2, 1, .8); leaves(cx - w * .2, y + .12, z, w * .2, -1, .8); }
   const cornice = (x0, x1, o = {}) => { prof(P, x0, x1, [[.02, F1 - .05], [.12, F1], [.16, F1 + .12], [.04, F1 + .14], [.04, F2 - .1], [.2, F2 - .05], [.24, F2 + .08], [0, F2 + .14]], W2, o); prof(P, x0, x1, [[.02, TOP - .1], [.1, TOP], [.14, TOP + .18], [.42, TOP + .26], [.46, TOP + .46], [0, TOP + .54]], W2, o); if (near) { const n = Math.round((x1 - x0) / .32); for (let i = 0; i < n; i++) { const x = x0 + (i + .5) * (x1 - x0) / n; bx(P, x - .08, x + .08, TOP + .04, TOP + .2, .1, .34, W2, 'flrb'); } } };
@@ -143,7 +105,7 @@ export function build(k, detail) {
   const sideP = (n, t, d) => { const [p, q, i] = n ? [B, C1, [.704, -.7106]] : [A, D1, [-.517, .856]]; return [p[0] + (q[0] - p[0]) * t + i[0] * d, p[1] + (q[1] - p[1]) * t + i[1] * d]; }, slab = (t0, u0, t1, u1, d, y0, y1, hex) => add('plain', k.prism([sideP(0, t0, d), sideP(1, u0, d), sideP(1, u1, d), sideP(0, t1, d)], y0, y1, hex));
   slab(.115, .115, .985, .985, .7, .02, PAR - .35, 0x4a4844); slab(0, 0, .53, .28, .3, PAR - .3, PAR, 0x77756f); slab(.055, .05, .52, .27, 3.5, PAR - .1, 13.8, 0x77756f); slab(.505, .255, .985, .985, .7, PAR - .3, 13.62, 0x77756f); slab(.52, .27, .94, .945, 3, 13.5, 16.5, 0x82817b);
   wall(sideP(0, .05, 3.3), sideP(1, .045, 3.3), L => curtain(0, L, PAR - .1, 13.7, 1, 1.6)); wall(sideP(0, .52, 2.6), sideP(1, .27, 2.6), L => curtain(0, L, 13.6, 16.4, 1, 2)); for (const [x, y, w] of [[14, 8, 7], [30, 26, 9], [36, 24, 5]]) add('plain', k.box(w, 1.8, 4, 0x8f8e88, x, (x > 15 ? 16.5 : 13.7) + .9, y, 0, -.65));
-  const parts = {}, geo = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.computeVertexNormals(); return g; };
+  const parts = {};
   for (const s of new Set([...Object.keys(S), ...Object.keys(G)])) parts[s] = [S[s] ? geo(S[s]) : [], G[s] || []].flat();
   // coloured glass: a wheel over hills and road on the left (front), a rose of vines on the right (sides). Leading in black.
   const lead = decal(geo(glassy), 1024, 512, (c, Wd, H) => { for (let s = 0; s < 2; s++) { const w = Wd / 2; c.save(); c.translate(s * w, 0); c.beginPath(); c.rect(0, 0, w, H); c.clip(); const cx = w / 2, cy = s ? H * .47 : H * .5; const seg = (r0, r1, n, col, off = 0) => { for (let i = 0; i < n; i++) { const a = (i + off) / n * 2 * PI, b = (i + 1 + off) / n * 2 * PI; c.beginPath(); c.arc(cx, cy, r1, a, b); c.arc(cx, cy, r0, b, a, true); c.closePath(); c.fillStyle = col(i); c.fill(); c.lineWidth = 3; c.strokeStyle = '#0c0f12'; c.stroke(); } };

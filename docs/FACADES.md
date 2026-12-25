@@ -17,8 +17,8 @@ node tools/facade.mjs <id>                    five plots of your style on a samp
 node tools/facade.mjs <id> --quick            three views only
 node tools/facade.mjs <id> --w 5,6,7 --h 12 --use shop,house --mat red --seed 2 --gap 4
 node tools/facade.mjs <id> --cam "2,1.6,-3 > 0,3,-6.6 @50"     your own camera; x along the street, z towards the viewer, walls at z = -6.6
-node tools/facade.mjs --where <id>            ten real places that use the style, ready for the next line
-node work/road.mjs try "51.51900,-.13850,340,morning"          the view from the saddle there -> work/v/try0.png (make the folder work/v first)
+node tools/facade.mjs --where <id>            ten real places that use the style (lat, lon, direction), for the next line
+node tools/game.mjs work/try.png "51.51900,-.13850,1.6,340,0,66" --time morning     the view from the saddle there: lat, lon, height, direction, pitch, field of view
 ```
 
 The sheet shows: `opposite` (from the pavement across the road), `close`, `oblique` (from the saddle), `row`, `up`, `roof`, `shader` (the mouldings switched off, to judge the layout alone), `night`. **Open the pictures at full size** and compare them with photographs of the real thing. `opposite` and `shader` should look like the same building. Try two or three `--seed` values: a style that looks the same each time is not finished.
@@ -69,7 +69,7 @@ No imports are needed. No `Math.random`: use the helpers in `h`. `layout` and `d
 | `count`, `index` | how many plots the footprint was cut into, and which one this is |
 | `roof` | what the roof became: `'parapet' 'pitched' 'mansard'` (known in `layout` and `dress`) |
 
-Districts: mayfair stjames belgravia pimlico victoria westminster regent oxford marylebone fitzrovia bloomsbury soho covent strand holborn temple hatton clerkenwell fleet city barbican spitalfields towerhill southbank waterloo southwark borough bermondsey londonbridge butlerswharf lambeth.
+Districts: mayfair stjames belgravia pimlico victoria westminster regent oxford marylebone fitzrovia bloomsbury soho covent strand holborn temple hatton clerkenwell fleet city barbican spitalfields towerhill southbank waterloo southwark borough bermondsey londonbridge butlerswharf lambeth pimlicosouth hanstown southken chelsea battersea.
 
 **`fits`** must return 0 for anything the style cannot do (wrong material, too low, too high, too wide). Give 1 only to a plot that is exactly right. A plot that no style claims with more than .08 gets a plain front. Good shape:
 
@@ -243,7 +243,7 @@ Parts that lie across a bend in the wall follow the wall, so a cornice's blocks 
 Everything at street level behind and on the glass is in `src/facade/shops.js`; a style only says `sells`, `paint`, `sign` and the sizes. From these `look()` picks a room, furniture with people, a window display and a kind of lettering, always the same for the same door, and matching the trade when the board names one (`TRADE`, in the order of `TRADES` in `textures.js`).
 
 - The pictures are one sheet, `public/data/shops.webp` (4096 x 4608; `shops-s.webp` at half size for phones and for saved quality low or medium). Rooms 1024 x 512, four to a row: a box 6 x 3 x 5 m seen through the glass from 8 m in front of it, laid back on the walls of the box by `shopRoom()`. Then cut-outs with alpha: furniture 2 m in, displays .45 m in, shutters, bills; in the last 512 rows the street that the glass mirrors (left half) and four more displays. Colour is stored as c / (1 + .75 c), so that lamps can glow, and multiplied by alpha.
-- Made in `work/bake`: `panos.py` (rooms from Poly Haven photographs, brands blurred in `pack.py`), `rooms.py`, `cards.py`, `more.py` (Blender, headless), `prints.mjs` (invented bills and menus), `pack.py` (the sheet; the places on it are repeated in `ROOM`, `MID`, `SHOW`). Credits: `src/facade/shopcredits.js`.
-- By day the room is dim and the glass mirrors a real row of the game's own shops (`over()`): `work/strip.mjs` photographs it square on, 42 x 10 m, day in the colours and what is lit at night in the alpha, which is not multiplied in. Take it again if the shops change much. At night the room glows, two in five shops that are not cafes stand dark or lit only in the window, a few have the shutter down.
+- The rooms come from Poly Haven photographs, brands blurred, the rest from Blender, with invented bills and menus. The scripts that made them are not in the repository. The places on the sheet are repeated in `ROOM`, `MID`, `SHOW`. Credits: `src/facade/shopcredits.js`.
+- By day the room is dim and the glass mirrors a real row of the game's own shops (`over()`), photographed square on, 42 x 10 m, day in the colours and what is lit at night in the alpha, which is not multiplied in. At night the room glows, two in five shops that are not cafes stand dark or lit only in the window, a few have the shutter down.
 - The same picture serves many shops, so they are told apart in the shader: dummies wear other colours (`dyed()`), some pubs have etched glass, some cafes a net on a rod, some offices blinds, and about one shop in twenty stands empty behind whitewash with a To Let bill (`SHOW.vacant`).
 - Lettering (`BOARD`): painted, cut letters with a thickness, gilded, lit from behind, a glowing box, a glass tube; two kinds come with a row of `fascialamp`s. The kind travels to the mouldings as `index + 1024 * kind`.

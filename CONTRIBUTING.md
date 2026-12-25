@@ -7,7 +7,7 @@ Pull requests are welcome.
 3. If you changed how the game plays, run the suites of `tools/test.mjs` that cover it and say which. They need a real graphics card, so the automatic checks do not run them.
 4. If it can be seen, add a picture.
 
-The automatic checks build the game, check its map, see that it starts, and test the shared London and the visitor counter. The built site is attached to each run, to download and try.
+The automatic checks build the game, check its map, see that it starts, test the shared London and the visitor counter, and build both Docker images. The built site is attached to each run, to download and try.
 
 ## Licence
 

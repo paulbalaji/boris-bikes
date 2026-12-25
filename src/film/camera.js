@@ -1,6 +1,5 @@
 // The film camera: a crane, a helicopter and a pair of hands. Keys give place, target, lens and focus; any key may ride with the lead.
 import * as THREE from 'three';
-import { clamp, lerp } from '../data.js';
 import { track, spline, drift } from './track.js';
 export const FILM_H = 20.25; // height in mm of a 36 mm wide 16:9 negative
 export const fovOf = mm => 2 * Math.atan(FILM_H / 2 / mm) * 180 / Math.PI;

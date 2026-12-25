@@ -4,12 +4,8 @@ export const meta = {
   kind: 'treasure',
 };
 
-// a shared slot with a little warmth of its own after dark, so the treasure can be seen in the tray; rim adds a cool edge light for black things
-const own = {}; const lit = (k, slot, warm, rim = 0) => own[slot] ??= (() => { const a = k.materials()[slot], m = a.clone(); m.name = slot + '-lit'; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'lit' + warm + '/' + rim; m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += uNight * (diffuseColor.rgb * vec3(1., .82, .6) * ${warm.toFixed(3)} + vec3(.55, .7, 1.) * ${rim.toFixed(3)} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5));`); }; return m; })();
-
 export function build(k, detail) {
-  const { THREE, clamp, lerp } = k, far = detail > 0, { PI, sin, cos, abs, max, min } = Math, C = h => new THREE.Color(h);
+  const { THREE, clamp, lerp, lit } = k, far = detail > 0, { PI, sin, cos, abs, max, min } = Math, C = h => new THREE.Color(h);
   // colour a skin() by its own grid: f(row, column) -> THREE.Color
   const ink = (g, m, f) => { const c = g.attributes.color, R = [0, 0, 1, 0, 1, 1], Q = [0, 1, 0, 1, 1, 0]; for (let v = 0; v < c.count; v++) { const q = Math.floor(v / 6), s = v % 6; f(Math.floor(q / m) + R[s], (q % m + Q[s]) % m).toArray(c.array, v * 3); } return g; };
   const ramp = (T, x) => { let i = 0; while (i < T.length - 2 && x > T[i + 1][0]) i++; const [a, p] = T[i], [b, q] = T[i + 1]; return lerp(p, q, clamp((x - a) / (b - a), 0, 1)); };
@@ -78,7 +74,7 @@ export function build(k, detail) {
   for (let i = 0; i < 12; i++) { const t = (lo + hi) / 2, m0 = hatM(t, 0), y = -min(...edge.map(p => v.set(...p).applyMatrix4(m0).y)); mat = hatM(t, y); const inv = mat.clone().invert(); let hit = false; for (const p of cl) { v.copy(p).applyMatrix4(inv); const e = Math.hypot(v.x / A, v.z / B); if (e > .97 && e < 1.56 && v.y > -.0012 + brim(Math.atan2(-v.z / B, v.x / A), clamp((e - 1) / .5, 0, 1))[1]) { hit = true; break; } } if (hit) lo = t; else { hi = t; best = mat; } }
   mat = best || mat;
   const go = (a, m4) => a.map(g => g.applyMatrix4(m4));
-  const as = (slot, warm, rim, ...g) => ({ geo: k.merge(g.flat(2)), mat: lit(k, slot, warm, rim) });
+  const as = (slot, warm, rim, ...g) => ({ geo: k.merge(g.flat(2)), mat: lit(slot, warm, rim) });
   return { extra: [
     as('cloth', .5, .16, go(hat.cloth, mat)),
     as('matte', .5, .1, go(um.silk, M), go(hat.lining, mat)),

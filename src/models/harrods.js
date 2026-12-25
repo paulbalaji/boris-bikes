@@ -1,5 +1,6 @@
 // The terracotta store on Brompton Road (C. W. Stephens, 1901-05) with its later sides on Hans Road, Hans Crescent and Basil Street.
 // Walls are drawn in "wall frames": x runs to the viewer's right along the wall, y up, z out towards the viewer.
+import { tiled } from './_walls.js';
 export const meta = {
   id: 'harrods', name: 'Harrods',
   about: 'Harrods tried out one of England’s first moving staircases in 1898. About 12,000 light bulbs trace the front each night.',
@@ -13,42 +14,11 @@ const Y1 = 5.9, Y2 = 11, Y3 = 21.8, Y4 = 23.7, Y5 = 27.7, Y6 = 29.7, RT = 33.4;
 
 export function build(k, detail) {
   const far = !!detail, near = !far, { THREE, hash, decal } = k, PI = Math.PI;
-  const S = {}, G = {}, C = new Map(), v = new THREE.Vector3(); let mx = new THREE.Matrix4(), seed = 1;
-  const rnd = () => hash(seed++, 23), lin = h => { let c = C.get(h); if (!c) C.set(h, c = new THREE.Color(h)); return c; };
-  // --- raw quads, anticlockwise as seen from outside. f: brightness, one or one per corner
-  function quad(slot, a, b, c, d, hex, f = 1, uv) {
-    const o = S[slot] ||= { p: [], c: [], u: [] }, q = lin(hex), Q = [a, b, c, d].map(p => v.set(p[0], p[1], p[2]).applyMatrix4(mx).toArray()), T = uv || [0, 0, 1, 1], t = [[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]];
-    for (const i of d === c ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) { const m = Array.isArray(f) ? f[i] : f; o.p.push(Q[i][0], Q[i][1], Q[i][2]); o.c.push(q.r * m, q.g * m, q.b * m); o.u.push(t[i][0], t[i][1]); }
-  }
-  const rect = (slot, x0, x1, y0, y1, z, hex, f, uv) => quad(slot, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], hex, f, uv);
-  const add = (slot, g) => { for (const q of [g].flat(3)) { const n = q.index ? q.toNonIndexed() : q; n.applyMatrix4(mx); (G[slot] ||= []).push(n); } };
-  const within = (m, f) => { const old = mx; mx = old.clone().multiply(m); f(); mx = old; };
-  const at = (x, y, z, ry, f) => within(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), f);
-  const wall = (a, b, f) => { const dx = b[0] - a[0], dz = b[1] - a[1]; at(a[0], 0, a[1], Math.atan2(-dz, dx), () => f(Math.hypot(dx, dz))); };
-  /** Box without a back. F: which faces to draw (f l r t b). */
-  function bx(slot, x0, x1, y0, y1, z0, z1, hex, F = 'flrt', f = 1) {
-    for (const s of F) s === 'f' ? rect(slot, x0, x1, y0, y1, z1, hex, f)
-      : s === 'l' ? quad(slot, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], hex, f * .94) : s === 'r' ? quad(slot, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], hex, f * .94)
-        : s === 't' ? quad(slot, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], hex, f) : quad(slot, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], hex, f * .7);
-  }
-  /** Moulding along the wall: pts [[z, y], ...] from the bottom up. m0, m1: how far each end grows per metre of z (mitres). */
-  function prof(slot, x0, x1, pts, hex, { m0 = 0, m1 = 0, caps = false, z = 0 } = {}) {
-    for (let i = 0; i < pts.length - 1; i++) { const [a, y] = pts[i], [b, t] = pts[i + 1]; if (y === t && a < b && far) continue; quad(slot, [x0 - m0 * a, y, z + a], [x1 + m1 * a, y, z + a], [x1 + m1 * b, t, z + b], [x0 - m0 * b, t, z + b], hex, y === t ? (b > a ? .66 : 1.05) : 1);
-      if (caps && y !== t) { quad(slot, [x1, y, z + a], [x1, y, z], [x1, t, z], [x1, t, z + b], hex, .94); quad(slot, [x0, y, z], [x0, y, z + a], [x0, t, z + b], [x0, t, z], hex, .94); } }
-  }
-  const N = far ? 6 : 12, arc = (cx, w, ys, rise, n = N) => Array.from({ length: n + 1 }, (_, i) => { const a = PI - i / n * PI; return [cx + Math.cos(a) * w / 2, ys + Math.sin(a) * rise]; });
-  /** Wall panel with one arch-topped opening from yb up to spring ys and rise above it. d: depth of the reveal. */
-  function arched(slot, x0, x1, y0, y1, z, cx, w, yb, ys, rise, hex, d = .4) {
-    const l = cx - w / 2, r = cx + w / 2, A = arc(cx, w, ys, rise); if (l > x0) rect(slot, x0, l, y0, y1, z, hex); if (x1 > r) rect(slot, r, x1, y0, y1, z, hex); if (yb > y0) rect(slot, l, r, y0, yb, z, hex);
-    for (let i = 0; i < A.length - 1; i++) { const [a, p] = A[i], [b, q] = A[i + 1]; quad(slot, [a, p, z], [b, q, z], [b, y1, z], [a, y1, z], hex); if (near) quad(slot, [a, p, z - d], [b, q, z - d], [b, q, z], [a, p, z], hex, .72); }
-    if (far) return; quad(slot, [l, yb, z], [l, yb, z - d], [l, ys, z - d], [l, ys, z], hex, .86); quad(slot, [r, yb, z - d], [r, yb, z], [r, ys, z], [r, ys, z - d], hex, .86); if (yb > y0) quad(slot, [l, yb, z], [r, yb, z], [r, yb, z - d], [l, yb, z - d], hex, 1.05);
-  }
+  const { S, G, rnd, quad, face: rect, add, within, at, wall, bx, prof, arc, arched, hood, reveal, blob, oct, shell, shape: geo } = tiled(k, far, far ? 6 : 12);
+
   /** Glass filling the same opening. */
   function archPane(slot, cx, w, yb, ys, rise, z, hex, flush = z) { if (far) z = flush; rect(slot, cx - w / 2, cx + w / 2, yb, ys, z, hex); const A = arc(cx, w, ys, rise); for (let i = 0; i < A.length - 1; i++) quad(slot, [cx, ys, z], [A[i + 1][0], A[i + 1][1], z], [A[i][0], A[i][1], z], [A[i][0], A[i][1], z], hex); }
-  /** Flat ring of moulding round an arch. */
-  function hood(slot, cx, w, ys, rise, t, z, d, hex) { const A = arc(cx, w, ys, rise), B = arc(cx, w + t * 2, ys, rise + t); for (let i = 0; i < A.length - 1; i++) { quad(slot, [A[i][0], A[i][1], z + d], [A[i + 1][0], A[i + 1][1], z + d], [B[i + 1][0], B[i + 1][1], z + d], [B[i][0], B[i][1], z + d], hex); if (near) quad(slot, [B[i][0], B[i][1], z + d], [B[i + 1][0], B[i + 1][1], z + d], [B[i + 1][0], B[i + 1][1], z], [B[i][0], B[i][1], z], hex, 1.05); } }
-  /** Opening in a flat wall: reveal faces only; the caller draws the wall round it. */
-  const reveal = (slot, x0, x1, y0, y1, z, d, hex) => { quad(slot, [x0, y0, z], [x0, y0, z - d], [x0, y1, z - d], [x0, y1, z], hex, .84); quad(slot, [x1, y0, z - d], [x1, y0, z], [x1, y1, z], [x1, y1, z - d], hex, .84); quad(slot, [x0, y1, z - d], [x1, y1, z - d], [x1, y1, z], [x0, y1, z], hex, .62); quad(slot, [x0, y0, z], [x1, y0, z], [x1, y0, z - d], [x0, y0, z - d], hex, 1.05); };
+
   /** Sash or casement: glass, frame and bars. */
   function win(x0, x1, y0, y1, z, nx, ny, hex = 0xd6cfbf, t = .07, slot = 'paint') {
     rect('window', x0, x1, y0, y1, z, GLASS); if (far) return; const e = z + .05; rect(slot, x0, x0 + t, y0, y1, e, hex); rect(slot, x1 - t, x1, y0, y1, e, hex); rect(slot, x0 + t, x1 - t, y0, y0 + t * 1.3, e, hex); rect(slot, x0 + t, x1 - t, y1 - t, y1, e, hex);
@@ -60,7 +30,7 @@ export function build(k, detail) {
     if (far) { const flat = Math.abs(a[1] - b[1]) < Math.abs(a[0] - b[0]), w = .055; flat ? quad('glow', [a[0], a[1] - w, a[2]], [b[0], b[1] - w, b[2]], [b[0], b[1] + w, b[2]], [a[0], a[1] + w, a[2]], 0x6e4826) : quad('glow', [a[0] - w, a[1], a[2]], [a[0] + w, a[1], a[2]], [b[0] + w, b[1], b[2]], [b[0] - w, b[1], b[2]], 0x6e4826); return; }
     const n = Math.max(1, Math.round(l / step)); for (let i = 0; i < n; i++) { const [x, y, z] = A.clone().lerp(B, (i + .5) / n).toArray(), q = [[x - s, y, z], [x, y - s, z], [x + s, y, z], [x, y + s, z]], t = [x, y, z + s * 1.2]; for (let j = 0; j < 4; j++) quad('glow', q[j], q[(j + 1) % 4], t, t, BULB); }
   }
-  const blob = (slot, x, y, z, a, b, c, hex, rz = 0) => { const m = Math.max(a, b) < .36, g = new THREE.SphereGeometry(1, m ? 6 : 8, m ? 4 : 6); g.scale(a, b, c); g.rotateZ(rz); add(slot, k.paint(g, hex, x, y, z)); };
+
   // --- giant Ionic pilaster
   function pilaster(cx, w, y0, y1, z, d, q, hex, ionic = true) {
     const a = cx - w / 2, b = cx + w / 2, ch = .95; if (q < 2) { bx('stone', a, b, y0, y1, z, z + d, hex, 'flr'); if (q) { bx('stone', a - .1, b + .1, y0 - .2, y0 + .7, z, z + d + .1, hex); bx('stone', a - .16, b + .16, y1 - .85, y1, z, z + d + .14, TL, 'flrb'); } return; }
@@ -157,9 +127,7 @@ export function build(k, detail) {
     bands(x0, x1, z, q, o); if (o.roof !== false) mansard(x0, x1, z, q, o.dorm || Array.from({ length: Math.floor(n / 2) }, (_, i) => x0 + w * (n % 2 ? 1.5 + i * 2 : 1 + i * 2)).filter(x => x < x1 - 1), o.m0 || 0, o.m1 || 0);
     if (o.caps) for (const [x, s] of [[x0, -1], [x1, 1]]) { const F = s > 0 ? 'r' : 'l'; bx('stone', x, x, 0, Y5 + .8, z - 1.2, z, TC, F); } // the step in plan
   }
-  const oct = (r, a0 = PI / 8) => Array.from({ length: 9 }, (_, i) => { const a = a0 + i * PI / 4; return [Math.sin(a) * r, Math.cos(a) * r]; });
-  /** Eight-sided shell: rows [[r, y], ...]; f draws extra things on each face in its own wall frame. */
-  const shell = (slot, rows, hex, tone) => { for (let i = 0; i < rows.length - 1; i++) { const [r, y] = rows[i], [s, t] = rows[i + 1], A = oct(r), B = oct(s); for (let j = 0; j < 8; j++) quad(slot, [A[j][0], y, A[j][1]], [A[j + 1][0], y, A[j + 1][1]], [B[j + 1][0], t, B[j + 1][1]], [B[j][0], t, B[j][1]], hex, tone ? tone(i, j) : y === t && s > r ? .7 : 1); } };
+
   const faces = (r, f) => { const A = oct(r); for (let j = 0; j < 8; j++) wall([A[j][0], A[j][1]], [A[j + 1][0], A[j + 1][1]], L => f(L, j)); };
   const ribs = (rows, w, d, hex, slot = 'stone') => { for (let j = 0; j < 8; j++) { const a = PI / 8 + j * PI / 4, sx = Math.sin(a), cz = Math.cos(a), q = (r, o, y) => [sx * r + cz * o, y, cz * r - sx * o]; for (let i = 0; i < rows.length - 1; i++) { const [r, y] = rows[i], [s, t] = rows[i + 1]; quad(slot, q(r + d, -w, y), q(r + d, w, y), q(s + d, w, t), q(s + d, -w, t), hex); if (near) { quad(slot, q(r + d, w, y), q(r - .2, w, y), q(s - .2, w, t), q(s + d, w, t), hex, .85); quad(slot, q(r - .2, -w, y), q(r + d, -w, y), q(s + d, -w, t), q(s - .2, -w, t), hex, .85); } } } };
   function dome() {                                          // origin at its centre, ground level
@@ -217,7 +185,7 @@ for (const [x, w, d] of [[5.3, 10, -1], [L - 5.5, 10.4, 1]]) { const a = x - w /
   const deck = new THREE.ShapeGeometry(new THREE.Shape(inset(3.1).map(p => new THREE.Vector2(p[0], -p[1])))); deck.rotateX(-PI / 2); add('plain', k.paint(deck, 0x7d7a73, 0, RT, 0));
   at(26, 0, 22, .745, () => { for (const [x, z, w, d, h] of [[0, 0, 34, 14, 3.4], [-30, 6, 14, 18, 2.4], [28, -14, 16, 10, 2.8], [30, 14, 12, 12, 4], [-6, 28, 26, 8, 2.2], [-4, -24, 22, 7, 2]]) add('plain', k.box(w, h, d, 0x98938a, x, RT + h / 2, z)); if (near) for (let i = 0; i < 9; i++) add('metal', k.box(1.8, 1.2, 1.4, 0x7d8285, -14 + i * 3.4, RT + 4, 1 + i % 2 * 3)); });
   // ---------- finish
-  const parts = {}, geo = o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.computeVertexNormals(); return g; };
+  const parts = {};
   delete S.shop; delete S.awn; for (const s of new Set([...Object.keys(S), ...Object.keys(G)])) parts[s] = [S[s] ? geo(S[s]) : [], G[s] || []].flat();
   // six window sets, painted once: a lit back wall, plinths, figures and parcels
   const sets = decal(geo(shop), 2048, 1024, (c, W, H) => { for (let n = 0; n < 8; n++) { const w = W / 4, h = H / 2, y = h * .88; c.save(); c.translate(n % 4 * w, n > 3 ? 0 : h); c.beginPath(); c.rect(0, 0, w, h); c.clip(); const lobby = n > 5, hue = ['#4a2220', '#6b5532', '#23392f', '#4a3a3c', '#5e4a40', '#3a4040', '#7a6240', '#6d5638'][n], g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1a1410'); g.addColorStop(.3, hue); g.addColorStop(.85, hue); g.addColorStop(1, '#0d0a08'); c.fillStyle = g; c.fillRect(0, 0, w, h);

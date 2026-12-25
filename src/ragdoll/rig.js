@@ -456,4 +456,3 @@ export const SIDE = [
     toe: I.toeR,
   },
 ];
-export const TRUNK = [I.pelvis, I.spine, I.spine1, I.chest];
