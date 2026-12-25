@@ -266,6 +266,9 @@ function skeleton(c) { const root = new THREE.Object3D(), J = { root }; for (con
 export function single(c) {
   const { root, J } = skeleton(c); root.meshes = []; for (const p of c.list) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = !p.mat.userData.noShadow; m.receiveShadow = true; J[p.joint].add(m); root.meshes.push(m); } root.J = J; root.tick = (t, s = {}) => c.animate?.(J, t, s); return root;
 }
+// The sun's pass draws everything with one material of three.js, which looks its shader up again whenever a mesh with
+// colours per copy follows one without. Colours do not matter to a shadow, so each kind keeps a material of its own.
+const DEPTH = new THREE.MeshDepthMaterial(), DEPTH_TINTED = new THREE.MeshDepthMaterial();
 /** Many copies. set(list) each time the neighbourhood changes; list items: {x,y,z,yaw,scale,color,state}. yaw is a compass bearing for models whose front faces -z. */
 export class Crowd {
   constructor(scene, c, max = 64) {
@@ -280,6 +283,7 @@ export class Crowd {
       m.receiveShadow = true;
       m.count = 0; m.visible = false; m.joint = J[p.joint];
       m.coat = p.slot === 'car' || !!p.tint; m.tinted = p.slot === 'tint' || m.coat;
+      if (!p.mat.alphaTest) m.customDepthMaterial = m.tinted ? DEPTH_TINTED : DEPTH; // cut-out shapes need their picture
       scene.add(m);
       return m;
     });
