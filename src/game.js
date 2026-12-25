@@ -70,12 +70,13 @@ export class Game {
     for (const s of L) if (!S.album[s.id]) { S.album[s.id] = 1; fresh.push(s); } if (L[0]) { this.ui.shots[L[0].id] = url; for (const s of fresh) this.ui.shots[s.id] ||= url; this.ui.saveShots(); } this.ui.save(); this.sound.shutter(); this.unlocks(); return { all: L, fresh, url };
   }
 
-  update(dt, t, riding) {
+  /** afoot: she has come off. The clock runs on, but a delivery needs the bike. */
+  update(dt, t, riding, afoot = false) {
     const p = this.bike.pos, J = this.job; this.beam.material.uniforms.t.value = t; this.beam.rotation.y = t; for (const b of this.bells || []) b.yaw = t * 1.6 + b.phase; if (this.bellFleet) { this.bellFleet.place(p.x, p.z); this.bellFleet.draw(t); } if (this.tray) this.tray.tick(t, {}); if (!riding) return null;
     this.trip.t += dt; this.trip.m += Math.abs(this.bike.v) * dt; if (this.trip.t > HALF - 300 && !this.trip.told) { this.trip.told = true; this.ui.toast('Five minutes left', `After half an hour the hire costs another £${FARE}. Dock and hire again to start afresh.`, ''); }
     for (const b of this.bells || []) if (!b.gone && Math.hypot(b.x - p.x, b.z - p.z) < 2.3) { b.gone = true; const S = this.ui.saved; S.bells.push(b.id); this.ui.save(); this.sound.bell(); setTimeout(() => this.sound.bell(), 260); this.unlocks(); return { title: 'A golden bell', text: b.street, note: `${S.bells.length} of ${this.bells.length} bells` }; }
     const O = this.startups.at(p.x, p.z); if (O) { const S = this.ui.saved; S.startups.push(O.name); this.ui.save(); this.ui.marks(); this.sound.found(); const n = S.startups.length, all = this.startups.list.length, on = J?.tour; if (on && J.tour === O && !this.tour(p)) this.stop(); return { title: O.name, text: `${O.address}. ${O.line}`, note: n === all ? `All ${all} startups. The tour is done.` : `${n} of ${all} startups` }; }
-    if (J) { if (!J.on && this.bike.v > .8) J.on = true; if (J.on) J.t += dt; const d = Math.hypot(J.x - p.x, J.z - p.z); this.ui.goal(J, d, Math.atan2(J.x - p.x, -(J.z - p.z)) - this.bike.camYaw, this.bike.camYaw, p); if (!J.dock && !J.tour && (d < 5 || d < 9 && this.bike.v < 5)) return this.finish(); if (J.far = (J.far || 0) + dt, J.far > 4) { J.far = 0; const off = this.offRoute(p); if (off > 45) this.route = this.path(p.x, p.z, J.x, J.z) || this.route; } } return null;
+    if (J) { if (!J.on && this.bike.v > .8) J.on = true; if (J.on) J.t += dt; const d = Math.hypot(J.x - p.x, J.z - p.z); this.ui.goal(J, d, Math.atan2(J.x - p.x, -(J.z - p.z)) - this.bike.camYaw, this.bike.camYaw, p); if (!afoot && !J.dock && !J.tour && (d < 5 || d < 9 && this.bike.v < 5)) return this.finish(); if (J.far = (J.far || 0) + dt, J.far > 4) { J.far = 0; const off = this.offRoute(p); if (off > 45) this.route = this.path(p.x, p.z, J.x, J.z) || this.route; } } return null;
   }
   offRoute(p) { let b = 1e9; const L = this.route?.pts || []; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, q = clamp(((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); b = Math.min(b, Math.hypot(ax + dx * q - p.x, az + dz * q - p.z)); } return b; }
 }

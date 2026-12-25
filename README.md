@@ -4,7 +4,9 @@ A 3D cycling game set in central London, in the browser. Take a hire bike from o
 
 - Real streets, buildings, trees, docks and plaques, with modelled landmarks
 - Deliveries, a photo album of London symbols, golden bells and a tour of startup offices
+- Other people riding the same streets, if you run the shared London
 - Morning, noon, golden hour and night, dry or in the rain
+- Pedal for real with a smart trainer, smart bike or power meter, see your heart rate, steer with Zwift Play and keep the ride as a .fit file: see [docs/DEVICES.md](docs/DEVICES.md)
 
 ## Run it
 
@@ -21,6 +23,8 @@ It is a static site: install with `npm ci`, build with `npm run build`, publish 
 
 Let browsers revalidate `index.html` on each visit. The files in `assets/` and the `data-*` folder have versioned paths and can be cached long term. Publish them before the new page. Keep the previous build available for open tabs and roll back by restoring its page.
 
+To let people see each other ride, use the `Dockerfile` instead: it serves the site and the shared London from one small service. See [`world/`](world/README.md).
+
 The build zips the map, models and code because some hosts serve files as they are. The map packer (`tools/zip.mjs`) stores steps between neighbouring values. It uses integer grid steps for coordinates that convert back to the exact original float. The game (`src/data.js`) restores the original bits. The data folder changes as a unit when the data or either file changes. After adding something that loads at the start, run `node tools/first.mjs` with the dev server going: it refreshes the list of models and textures fetched while the town is built. `SITE=dist node tools/test.mjs keys` tests the built copy.
 
 `W` pedals, `Shift` sprints, `A` and `D` steer, `S` brakes, `M` opens the map. The rest is under Keys in the menu.
@@ -36,7 +40,7 @@ node tools/test.mjs report
 
 Run `npm run build && node tools/check-map.mjs && node tools/check-crowds.mjs && node tools/smoke.mjs` for the game checks on every pull request. They compare every packed map section with the source data, check the bounds of moving and parked objects and start the built game through dock setup, checking for missing files and duplicate picture downloads. They need Chrome but no graphics card.
 
-Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run. Known fault: buildings stick out in 96 narrow lanes.
+Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes, falls, devices, spill, crashes. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run. Known fault: buildings stick out in 96 narrow lanes.
 
 To time the first ride, build the site and run `node tools/bench-load.mjs`. Each run opens a fresh Chrome profile at 1100 x 700 with 20 Mbps down and 35 ms latency. It reports milliseconds from navigation to Ready and the files requested from the data folder, including duplicates. Use `SITE=/path/to/other/dist` to test another build. Alternate builds on the same machine and compare medians.
 
@@ -48,6 +52,7 @@ To time the first ride, build the site and run `node tools/bench-load.mjs`. Each
 | `src/film/` | The launch film, shot inside the game (`node tools/film.mjs`) |
 | `public/data/` | The packed map, pictures and scans |
 | `tools/` | Map building, tests and picture tools |
+| `world/` | The shared London, a small service. `src/together.js` is its part in the game |
 | `counter/` | The visitor counter, a separate small service. `tools/count.mjs` is its part in the page |
 | `docs/` | How each part works. Read [MEMORY.md](docs/MEMORY.md) before adding shapes |
 
@@ -60,6 +65,7 @@ Map data, scans and textures come from many authors under open licences. Each is
 | Map data in `public/data/` (streets, buildings, ground, horizon and what is placed from them) | Made from © OpenStreetMap contributors and Overture Maps: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Dock positions: Powered by TfL Open Data |
 | Scanned 3D models in `public/data/m/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, as said in `src/credits/<id>.json` |
 | Photographs of skies, surfaces and shop windows | CC0, from Poly Haven and ambientCG |
+| Recordings of people getting up, in `public/data/getups.json` | From the [CMU motion capture database](http://mocap.cs.cmu.edu): free to use, also in products that are sold, but the data itself may not be resold |
 | Everything else, the game's own code included | [MIT](LICENSE) |
 
 Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
