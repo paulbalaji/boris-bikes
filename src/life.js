@@ -30,7 +30,15 @@ const REACH = [[5128, 5676], [6088, 6924], [8152, 8640], [4416, 5088], [672, 183
 /** Where a boat is after u metres of its round: down on the right-hand side, about, and back up on the other. */
 function round([a, z], u) { a += ROOM; z -= ROOM; const L = z - a, T = Math.PI * TURN; u %= 2 * (L + T); let s, off, f = 1, r = 0; const about = u >= L && u < L + T || u >= 2 * L + T; if (u < L) { s = a + u; off = TURN; } else if (u < L + T) { const k = (u - L) / TURN; s = z + Math.sin(k) * TURN; off = Math.cos(k) * TURN; f = Math.cos(k); r = -Math.sin(k); } else if (u < 2 * L + T) { s = z - (u - L - T); off = -TURN; f = -1; } else { const k = (u - 2 * L - T) / TURN; s = a - Math.sin(k) * TURN; off = -Math.cos(k) * TURN; f = -Math.cos(k); r = Math.sin(k); }
   const p = along(ROUTE, s), g = along(ROUTE, s - 25), h = along(ROUTE, s + 25), l = Math.hypot(h[0] - g[0], h[1] - g[1]) || 1, q = [p[0], p[1], (h[0] - g[0]) / l, (h[1] - g[1]) / l]; /* bends taken gently */ return { x: q[0] - q[3] * off, z: q[1] + q[2] * off, yaw: Math.atan2(q[2] * f - q[3] * r, -(q[3] * f + q[2] * r)), about, lap: 2 * (L + T) }; }
+function land(b) {
+  b.f = 0;
+  b.x = b.home[0];
+  b.z = b.home[1];
+  b.y = KERB;
+}
+
 export class Life {
+  #local;
   constructor(scene, streets, world, props) { this.s = streets; this.w = world; this.scene = scene; this.props = props; this.live = []; this.birds = []; this.k = 1; this.rl = total(ROUTE); this.route = ROUTE; this.along = along; }
   async fleet(id, list, o) { if (!has(id)) return null; const f = await new Fleet(this.scene, id, list, { live: true, maxFar: 0, ...o }).load(); if (f) this.live.push(f); return f; }
   async build(say) {
@@ -42,6 +50,11 @@ export class Life {
     // and three or four wherever rubbish is waiting on the kerb: they know the timetable
     (this.props.L.things?.bin_bags || []).forEach((q, i) => { if (hash(i, 61) > .16) return; const n = 2 + Math.floor(hash(i, 62) * 4); for (let j = 0; j < n; j++) { const a = q.yaw + 1.7 + hash(i, j + 63) * 2.9, r = .95 + hash(j, i + 64) * .9, x = q.x + Math.sin(a) * r, z = q.z - Math.cos(a) * r; this.birds.push({ hop: q, ox: x, oz: z, x, y: KERB, z, yaw: hash(i, j) * 6.283, phase: hash(j, i) * 8, state: { fly: 0 }, f: 0, i: i * 5 + j, fl: 90 + i, home: [x, z] }); } });
     const T = this.s.g.tile, tiled = L => L.map((q, i) => [q, i, Math.floor(q.x / T) * 1e4 + Math.floor(q.z / T)]).sort((a, b) => a[2] - b[2] || a[1] - b[1]); /* tile by tile, or the ground map is drawn anew for every one */ [['waste', .026, 300], ['bistro', .026, 500]].forEach(([id, p, s]) => tiled(this.props.L.things?.[id] || []).forEach(([q, i]) => { if (hash(i, s) > p) return; const n = 2 + Math.floor(hash(i, s + 1) * 5); for (let j = 0; j < n; j++) { const a = q.yaw + 1.2 + hash(i, s + 3 + j) * 3.9, r = 1.1 + hash(j, i + s) * 1.3, x = q.x + Math.sin(a) * r, z = q.z - Math.cos(a) * r; { const k = this.s.nearest(x, z, 16, 6); if (k && k.d < this.s.w[k.e] / 2 + .15) continue; } this.birds.push({ hop: q, ox: x, oz: z, x, y: KERB, z, yaw: hash(i, j) * 6.283, phase: hash(j, i) * 8, state: { fly: 0 }, f: 0, i: i * 5 + j, fl: s + i, home: [x, z] }); } }));
+    // Index by home, in draw order. Cover the larger of the 130 m
+    // animation range and the film’s 176 m draw distance, plus the walk
+    // around home (about 1.4 m) and a 13 m flight.
+    this.flocks = new Grid(128);
+    for (const b of this.birds) this.flocks.add(b, b.x - 200, b.z - 200, b.x + 200, b.z + 200);
     await this.fleet('pigeon', this.birds, { near: 34, far: 110, maxNear: 60, maxFar: 90, farShadow: false }); say?.();
     // swans on the lakes, squirrels under the park trees, gulls over the river
     const ponds = this.props.ponds || [], lakes = []; for (const q of [[51.50245, -.1345], [51.5029, -.1322], [51.5023, -.1364], [51.5027, -.1335]]) { const [x, z] = project(...q); lakes.push({ x, z }); } this.swans = lakes.flatMap((q, k) => [0, 1].map(i => ({ cx: q.x + i * 5, cz: q.z + i * 2, x: q.x, y: -.45, z: q.z, yaw: 0, phase: k * 3 + i, state: { speed: 1 } }))); await this.fleet('swan', this.swans, { near: 70, far: 200, maxNear: 8, maxFar: 8 });
@@ -60,7 +73,13 @@ export class Life {
   update(dt, x, z, t, high, speed) {
     this.t = t; this.air?.update(dt, x, z, high); const night = U.uNight.value; if (!high) { if (night > .4) { this.stray(this.fox, x, z, 1, 1.7, 22); this.stray(this.dogs, x, z, 1, 1.3); } else { this.fox.length = 0; this.stray(this.dogs, x, z, 4, 1.3); } this.walk(this.fox, dt, x, z, speed); this.walk(this.dogs, dt, x, z, speed); }
     // pigeons lift off when a bike comes at them, circle, and settle again
-    this.flap = 0; for (const b of this.birds) { const d = Math.hypot(b.x - x, b.z - z); if (d > 130) { if (b.f) { b.f = 0; b.x = b.home[0]; b.z = b.home[1]; } b.y = KERB; continue; } if (!b.f && !high && d < 4.2 && speed > 1.2) { b.f = 5 + hash(b.i, 4) * 3.5; b.T = b.f; b.away = Math.atan2(b.z - z, b.x - x) + (hash(b.i, 8) - .5) * 1.2; b.fx = b.x; b.fz = b.z; }
+    const birds = this.flocks.cell(x, z) || [];
+    // On crossing a cell boundary (or teleporting), settle birds left in flight.
+    if (this.#local && this.#local !== birds) {
+      for (const b of this.#local) if (b.f && !birds.includes(b)) land(b);
+    }
+    this.#local = birds;
+    this.flap = 0; for (const b of birds) { const d = Math.hypot(b.x - x, b.z - z); if (d > 130) { if (b.f) land(b); continue; } if (!b.f && !high && d < 4.2 && speed > 1.2) { b.f = 5 + hash(b.i, 4) * 3.5; b.T = b.f; b.away = Math.atan2(b.z - z, b.x - x) + (hash(b.i, 8) - .5) * 1.2; b.fx = b.x; b.fz = b.z; }
       if (b.f) { b.f = Math.max(0, b.f - dt); const u = 1 - b.f / b.T, up = Math.sin(Math.PI * Math.min(1, u)) , r = Math.sin(Math.PI * u) * 13, a = b.away + u * 2.2, px = b.x, pz = b.z, k = u > .6 ? (u - .6) / .4 : 0, tx = b.fx + Math.cos(a) * r, tz = b.fz + Math.sin(a) * r; b.x = tx + (b.home[0] - tx) * k * k; b.z = tz + (b.home[1] - tz) * k * k; b.y = KERB + up * (4.5 + b.i % 5 * .7); if (dt && Math.hypot(b.x - px, b.z - pz) > .003) b.yaw = Math.atan2(b.x - px, -(b.z - pz)); b.state.fly = damp(b.state.fly, b.f > .25 ? 1 : 0, 9, dt); if (d < 30) this.flap = Math.max(this.flap, b.state.fly * (1 - d / 30)); if (!b.f) b.y = KERB; }
       else { b.state.fly = damp(b.state.fly, 0, 8, dt); const w = Math.sin(t * .4 + b.phase * 5); if (w > .3) { b.x += Math.sin(b.yaw) * .22 * dt; b.z -= Math.cos(b.yaw) * .22 * dt; } if (Math.hypot(b.x - b.home[0], b.z - b.home[1]) > 1.4) b.yaw = Math.atan2(b.home[0] - b.x, -(b.home[1] - b.z)); else b.yaw += Math.sin(t * .7 + b.phase) * dt * .5; } }
     for (const o of this.swans) { const a = t * .07 + o.phase; o.x = o.cx + Math.cos(a) * 5; o.z = o.cz + Math.sin(a) * 3.4; o.yaw = Math.atan2(-Math.sin(a) * 5, -Math.cos(a) * 3.4); }
@@ -68,6 +87,6 @@ export class Life {
     for (const b of this.boats) { const q = round(b.r, b.s); b.v = damp(b.v, q.about ? 3 : 6.2, .5, dt); b.s = (b.s + b.v * dt) % q.lap; b.x = q.x; b.z = q.z; b.yaw = b.first ? b.yaw + angleTo(b.yaw, q.yaw) * Math.min(1, dt * 1.5) : q.yaw; b.first = 1; b.y = WATER + Math.sin(t * .8 + b.phase) * .06; b.roll = Math.sin(t * .6 + b.phase) * .012; }
     if (this.barge[0]) { const b = this.barge[0], q = along(ROUTE, SAILS[0] + Math.sin(t * .012) * SAILS[1]), c = Math.cos(t * .012) > 0 ? 1 : -1; b.x = q[0]; b.z = q[1]; const y = Math.atan2(q[2] * c, -q[3] * c); b.yaw = b.first ? b.yaw + angleTo(b.yaw, y) * Math.min(1, dt * .25) : y; b.first = 1; b.roll = .04 + Math.sin(t * .7) * .02; }
     { const L = Math.hypot(this.march[0].b.x - this.march[0].a.x, this.march[0].b.z - this.march[0].a.z), s = (t * .95) % (L * 2), back = s > L, u = (back ? 2 * L - s : s) / L, A = this.march[0].a, Z = this.march[0].b, dx = (Z.x - A.x) / L * (back ? -1 : 1), dz = (Z.z - A.z) / L * (back ? -1 : 1); for (const m of this.march) { const r = Math.floor(m.i / 3) - 1, c = m.i % 3 - 1; m.x = A.x + (Z.x - A.x) * u - dx * r * 1.5 - dz * c * 1.1; m.z = A.z + (Z.z - A.z) * u - dz * r * 1.5 + dx * c * 1.1; m.yaw = Math.atan2(dx, -dz); } }
-    for (const f of this.live) { f.place(x, z, high); f.draw(t); }
+    for (const f of this.live) { f.place(x, z, high, f.list === this.birds ? birds : f.list); f.draw(t); }
   }
 }

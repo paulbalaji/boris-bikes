@@ -25,6 +25,9 @@ async function picture(id) {
   const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t;
 }
 
+/** What the sun draws: the box of its shadow map. A shape can ask `f === SUN` in intersectsFrustum(f) to tell the sun's pass from the camera's. */
+export let SUN;
+
 export class Sky {
   constructor(renderer, scene, noise) {
     this.r = renderer; this.scene = scene; this.wet = 0; this.wetTo = 0;
@@ -48,17 +51,25 @@ export class Sky {
           c = mix(c, p, pic); } if (env < .5) c = mix(c, hazeAt(v, haze, dir, lGlow), exp(-y * 16.)); else c = mix(c, haze, exp(-y * 20.));
         if (v.y < 0.) c = haze; if (env > .5) { float l = dot(c, vec3(.3, .59, .11)); c = mix(c, vec3(l) * vec3(1.04, 1., .95), mix(.5, .28, pic)); if (v.y < 0.) c = mix(c, vec3(dot(hor, vec3(.33))) * vec3(.34, .31, .27) * mix(1., .6, night), smoothstep(0., -.25, v.y)); } gl_FragColor = vec4(c, 1.); }` }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome);
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; sh.mapSize.set(4096, 4096); sh.camera.near = 1; sh.camera.far = 900; sh.bias = -.00018; sh.normalBias = .035; sh.radius = 2.2; scene.add(this.sun, this.sun.target); this.half = 0; this.setReach(82);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; sh.mapSize.set(4096, 4096); sh.camera.near = 1; sh.camera.far = 900; sh.bias = -.00018; sh.normalBias = .035; sh.radius = 2.2; SUN = sh.getFrustum(); scene.add(this.sun, this.sun.target); this.half = 0; this.setReach(82);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x665f55, .3); scene.add(this.hemi); scene.fog = new THREE.FogExp2(0xffffff, .0005);
     this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene(); this.envDome = new THREE.Mesh(this.dome.geometry, this.dome.material); this.envDome.frustumCulled = false; this.envScene.add(this.envDome);
     this.rain = new Rain(); scene.add(this.rain); this.beams = new Beams(scene); this.pics = new Map(); this.set('morning', 0); this.live = true;
   }
   setReach(h) { if (h === this.half) return; this.half = h; const c = this.sun.shadow.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); }
   /** Makes the town's light map; call once, when buildings, lamps and trees are known. */
-  raise(pack, bounds, lamps, trees, streets) { this.town = new Town(this.r, pack, bounds, lamps, trees, streets); this.far = new FarShade(this.r, this.town); this.town.sun(this.dir, true); this.scene.add(this.halo = this.halos(lamps)); this.halo.visible = this.t.night > .5; }
+  raise(pack, bounds, lamps, trees, streets) { this.town = new Town(this.r, pack, bounds, lamps, trees, streets); if (this.town.walls) this.far = new FarShade(this.r, this.town); this.town.sun(this.dir, true); this.scene.add(this.halo = this.halos(lamps)); this.halo.visible = this.t.night > .5; }
   set(key, wet = this.wetTo) {
     const t = TIMES[key]; this.key = key; this.t = t; this.wetTo = wet; this.wet = wet; U.uWet.value = wet; U.uNight.value = t.night; U.uDay.value = 1 - t.night;
-    const az = t.az * Math.PI / 180, el = t.el * Math.PI / 180; this.dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); this.u.dir.value.copy(this.dir); this.town?.sun(this.dir);
+    const az = t.az * Math.PI / 180, el = t.el * Math.PI / 180;
+    const previous = this.dir;
+    this.dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+    this.u.dir.value.copy(this.dir);
+    // Rain changes the light's strength. Only a new angle changes the shade map.
+    if (!previous?.equals(this.dir)) {
+      this.sun.shadow.needsUpdate = true;
+      this.town?.sun(this.dir);
+    }
     const g = c => { const q = new THREE.Color(c), l = q.r * .3 + q.g * .59 + q.b * .11; return q.lerp(new THREE.Color(l, l * 1.01, l * 1.04), wet * .85); };
     this.u.zen.value.copy(g(t.zen)).lerp(g(t.hor), wet * .55).multiplyScalar(lerp(1, .72, wet)); this.u.hor.value.copy(g(t.hor)).multiplyScalar(lerp(1, .74, wet)); this.u.glow.value.set(t.glow); this.u.sunC.value.set(t.sun); this.u.cov.value = t.cloud; this.u.grey.value = wet;
     this.sun.color.set(t.sun); this.sun.intensity = t.si * lerp(1, .03, wet); this.hemi.color.copy(this.u.zen.value).lerp(this.u.hor.value, .5); this.hemi.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(.7), t.night ? 0 : .6); this.hemi.intensity = t.night > .5 ? .3 : .12; this.scene.fog.color.copy(this.u.hor.value).lerp(this.u.zen.value, .12); this.fog = t.fog * lerp(1, 2, wet); this.scene.fog.density = this.fog; this.exposure = t.exp * lerp(1, 1.6, wet * (1 - t.night));
@@ -92,7 +103,7 @@ export class Sky {
     if (!this.asked) this.load(); if (this.at && this.show < 1) { this.show = Math.min(1, (performance.now() - this.at) / 900); this.u.pic.value = this.show * this.show * (3 - 2 * this.show); }
     this.setReach(high > 60 ? 900 : high > 14 ? 260 : 82); const h = this.half, a = high > 14 ? 0 : h * .62, tx = at.x + fx * a, tz = at.z + fz * a, s = h * 2 / (this.res || 4096), d = this.dir; const r = new THREE.Vector3(0, 1, 0).cross(d).normalize(), u = new THREE.Vector3().crossVectors(d, r); const c = new THREE.Vector3(tx, 0, tz), cr = Math.round(c.dot(r) / s) * s, cu = Math.round(c.dot(u) / s) * s, cd = c.dot(d); c.copy(r).multiplyScalar(cr).addScaledVector(u, cu).addScaledVector(d, cd);
     this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(d, h > 300 ? 800 : 420); const cam = this.sun.shadow.camera; const f = h > 300 ? 1900 : 900; if (cam.far !== f) { cam.far = f; cam.updateProjectionMatrix(); } if (high < 60) this.sun.shadow.autoUpdate = true; /* the horizon stops the shadow map high up, and starts it again only if a frame falls between 20 and 60 m: after a jump to the street all sun shadows stayed those of the air */
-    this.sun.shadow.normalBias = h > 300 ? 1.3 : h > 100 ? .25 : .035; this.town?.tick(); this.beams.update(this.cars, at.x, at.z, this.t.night > .5 && high < 60); if (high < 200) this.far?.update(at.x + fx * 200, at.z + fz * 200, d); const q = this.res || 4096; L.lSh.value.x = .5 / h; L.lSh.value.y = 1 / (f - 1); L.lQ.value.set(q > 3500 ? 3 : 1, this.far && q > 2500 ? 1 : 0, q > 2500 ? 1 : 0, 1);
+    this.sun.shadow.normalBias = h > 300 ? 1.3 : h > 100 ? .25 : .035; this.town?.tick(); this.beams.update(this.cars, at.x, at.z, this.t.night > .5 && high < 60); const q = this.res || 4096; if (high < 200 && q > 2500) this.far?.update(at.x + fx * 200, at.z + fz * 200, d); L.lSh.value.x = .5 / h; L.lSh.value.y = 1 / (f - 1); L.lQ.value.set(q > 3500 ? 3 : 1, this.far && q > 2500 ? 1 : 0, q > 2500 ? 1 : 0, 1);
     this.scene.fog.density = high > 60 ? Math.max(this.fog * .45, .00021) : this.fog;
   }
 }

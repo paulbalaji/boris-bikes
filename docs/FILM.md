@@ -39,7 +39,7 @@ In a browser, `?film` plays the film, `?film=soho` one shot, `?film&standin` use
 
 - `src/film.js` stages a shot and draws it. `src/film/track.js`: curves and roads. `camera.js`: the lens. `look.js`: hours and the print. `lead.js`: Rosie. `town.js`: a settled, detailed town. `actors.js`: extras.
 - The game steps at exactly 1/60 s. Camera, Rosie and extras are plain functions of time, and traffic is read between two steps, so each final frame is the average of 12 moments with the shutter open for half the frame. The same 12 pictures give smooth edges and a real lens blur.
-- `Star` in `lead.js` is the only place that knows `src/hero.js`. If that file is missing, the old rider takes the part.
+- `Star` in `lead.js` is the only place that knows `src/hero.js`.
 - `tools/score.py` reads the cut, so music and street sound follow when a shot changes length. Every shot opens a bar, so any whole number of beats works. Voices: work/film/voices/README.md.
 
 ## Extras with a part, and the film stock

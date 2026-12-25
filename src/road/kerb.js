@@ -40,7 +40,7 @@ export class Kerbs {
     this.L.push([pts, h]); this.n += pts.length / 2;
   }
   mesh(mat, top) {
-    const n = this.n, P = new Float32Array(n * 15), N = new Int8Array(n * 20), K = new Float32Array(n * 10), I = new Uint32Array(this.L.reduce((t, [l]) => t + (l.length / 2 - 1) * 24, 0)); let v = 0, i = 0, id = 0;
+    const n = this.n, P = new Float32Array(n * 15), N = new Int8Array(n * 20), K = new Float32Array(n * 10), I = new (n * 5 < 65536 ? Uint16Array : Uint32Array)(this.L.reduce((t, [l]) => t + (l.length / 2 - 1) * 24, 0)); let v = 0, i = 0, id = 0;
     // profile across the stone: distance from the kerb line (minus is the road), height, slope of the surface
     const prof = [[.165, .003, 0, 0], [-.114, .003, .05, .225], [-.129, -.003, .62, .243], [-.136, -.017, .97, .26], [-.139, -.17, 1, .41]]; // a flat top and a crisp edge, rubbed round by a century of wheels: 2 cm, no more
     for (const [l, drop] of this.L) { const m = l.length / 2, closed = Math.hypot(l[0] - l[m * 2 - 2], l[1] - l[m * 2 - 1]) < .01; let s = Math.floor(hash(id, 17) * 400) * .915; id++;
