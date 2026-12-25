@@ -1,6 +1,6 @@
 // The shared London: every rider sends where they are, and the server passes it on to the riders nearby. Nothing is stored: when somebody leaves, all that is known about them is gone.
 //   GET /world    the WebSocket (see README.md for the messages)
-//   GET /healthz  answers "ok"
+//   GET /healthz  answers "ok", or 503 if SITE holds no game
 //   GET /...      the built game, if SITE names its folder
 import http from 'node:http'; import net from 'node:net'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { createReadStream } from 'node:fs'; import { stat } from 'node:fs/promises'; import { pipeline } from 'node:stream';
 import { WebSocketServer } from 'ws';
@@ -128,11 +128,13 @@ async function file(q, r, url) {
   const tag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, h = { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: tag, vary: 'Accept-Encoding', ...zip && { 'content-encoding': 'gzip' }, 'cache-control': /^\/(assets|data-\w+)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // those two folders carry a fingerprint in their names
   if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); } r.writeHead(200, { ...h, 'content-length': s.size }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(zip ? f + '.gz' : f), r, () => {}); // unlike pipe(), this also closes the file when somebody leaves halfway
 }
+/** What is wrong, or ''. */
+const ill = async () => SITE && !(await stat(path.join(SITE, 'index.html')).catch(() => null))?.isFile() ? 'no index.html in SITE' : '';
 const idle = new Set(); // connections that wait for a question
-const server = http.createServer((q, r) => {
+const server = http.createServer(async (q, r) => {
   idle.delete(q.socket); r.on('finish', () => { if (!server.listening) q.socket.end(); else if (!q.socket.destroyed) idle.add(q.socket); });
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
-  if (url === '/healthz') { r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end('ok'); }
+  if (url === '/healthz') { const bad = await ill(); r.writeHead(bad ? 503 : 200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end(bad || 'ok'); }
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
 server.on('connection', s => { idle.add(s); s.on('close', () => idle.delete(s)); });
