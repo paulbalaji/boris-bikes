@@ -3,11 +3,11 @@
 Pull requests are welcome.
 
 1. `npm install`, then `npm run dev`. See the [README](README.md) for how to find your way around, and `docs/` for how each part works.
-2. Before you open a pull request, run `npm run build && node tools/smoke.mjs`. It needs Chrome, but no graphics card.
+2. Before you open a pull request, run the game checks in the [README](README.md) (they need Chrome, but no graphics card) and `npm test` in `world/`.
 3. If you changed how the game plays, run the suites of `tools/test.mjs` that cover it and say which. They need a real graphics card, so the automatic checks do not run them.
 4. If it can be seen, add a picture.
 
-The automatic checks build the game, see that it starts, and test the visitor counter. The built site is attached to each run, to download and try.
+The automatic checks build the game, check its map, see that it starts, and test the shared London and the visitor counter. The built site is attached to each run, to download and try.
 
 ## Licence
 

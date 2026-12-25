@@ -1,6 +1,6 @@
 // The mass of the hair, in the head's centimetres: smooth over the crown, parted near the middle, then a dozen long clumps that fall in soft waves,
 // some before each shoulder, the rest over the hood and the top of the rucksack. Loose locks are laid over it (curls.mjs).
-import { clamp, lerp, sstep, gau, smin, smax, cut, ell, noise, curve } from './sdf.mjs'; import * as W from './wear.mjs'; import * as H from './head.mjs'; import { V3, HEAD } from '../../src/hero/rig.js';
+import { clamp, lerp, sstep, gau, smin, cut, ell, noise, curve } from './sdf.mjs'; import * as W from './wear.mjs'; import * as H from './head.mjs'; import { V3, HEAD } from '../../src/hero/rig.js';
 const { add, sub, dot, cross, norm } = V3;
 export const PART = (y, z) => 1.0 - .06 * z; // where the parting runs
 /** how far round the head a strand lies, in cm: strands run across this */

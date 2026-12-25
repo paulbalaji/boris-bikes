@@ -1,0 +1,78 @@
+// Check the actual production packs against the uncompressed game data, including
+// the bit patterns of the coordinates and every section the opening ride skips.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { zip } from './zip.mjs';
+import { gunzipSync } from 'node:zlib';
+import { readPack } from '../src/data.js';
+import { Streets } from '../src/streets.js';
+import { pack } from './pack.mjs';
+import { openLists } from '../src/road/open.js';
+
+const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+const dirs = fs.readdirSync('dist').filter(n => n.startsWith('data-'));
+assert.equal(dirs.length, 1);
+for (const name of ['ground', 'buildings', 'streets']) {
+  const source = pack(name), path = `dist/${dirs[0]}/${name}.z`;
+  const built = readPack(gunzipSync(fs.readFileSync(path)), path);
+  for (const [key, section] of Object.entries(built.head.sections)) {
+    section.length = 3; // discard the packing metadata
+    assert.ok(bytes(source.get(key)).equals(bytes(built.get(key))), name + ': ' + key);
+  }
+  assert.deepEqual(built.head, source.head);
+  console.log(name, Object.keys(source.head.sections).length, 'sections match');
+}
+
+// Every street shares one length table. Check both ends of each edge and
+// the bends in between, independent of how the table is indexed.
+const streets = new Streets(pack('streets'), null, [], pack('ground'));
+for (let e = 0; e < streets.n; e++) {
+  const p = streets.pts.of(e);
+  let distance = 0;
+  for (let k = 0; k < p.length; k += 2) {
+    if (k) distance += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
+    const { x, z } = streets.at(e, distance);
+    assert.ok(Math.hypot(x - p[k], z - p[k + 1]) < 1e-8, `street ${e} point ${k / 2}`);
+  }
+}
+console.log(streets.n, 'street paths match');
+
+const green = JSON.parse(fs.readFileSync('public/data/green.json'));
+const file = `dist/${dirs[0]}/green.z`;
+const built = readPack(gunzipSync(fs.readFileSync(file)), file);
+for (const key of ['trees', 'plants']) {
+  assert.ok(bytes(built.get(key)).equals(Buffer.from(green[key], 'base64')), key);
+}
+console.log('greenery rows match');
+
+// Off-grid coordinates normally keep their float bits. A subnormal whose
+// bits look like a grid integer forces the entire section back to raw deltas.
+const dir = fs.mkdtempSync(join(tmpdir(), 'london-map-'));
+try {
+  for (const end of [0x3f800000, 1]) {
+    const raw = new Uint32Array([0, 0x80000000, 0x7fc12345, 0x7f800000, 0xff800000, end]);
+    const header = Buffer.alloc(64, 32);
+    header.write('LDN1');
+    header.writeUInt32LE(header.length - 8, 4);
+    header.write(JSON.stringify({ sections: { nodes: ['float32', 0, raw.length] } }), 8);
+    const input = Buffer.concat([header, bytes(raw)]).toString('base64');
+    fs.writeFileSync(join(dir, 'test.json'), JSON.stringify([input]));
+    await zip(dir);
+    const result = readPack(gunzipSync(fs.readFileSync(join(dir, 'test.z'))));
+    assert.equal(!!result.head.sections.nodes[4], end !== 1);
+    assert.deepEqual(bytes(result.get('nodes')), bytes(raw));
+  }
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// Two benches in one group can share a square. For later groups the last
+// object in layout order wins, even when the benches were added more recently.
+const layout = { bench: [], things: { bin: [{ x: 1.8, z: 0 }] } };
+const things = { bench: [[.1, 0, 0], [.2, 0, 0]], lamp: [[.2, 0, 0], [1.8, 0, 0]], post: [[.3, 0, 0]] };
+openLists({ open: { things } }, layout);
+assert.deepEqual(layout.bench.map(o => o.x), [.1, .2]);
+assert.deepEqual(layout.things.lamp.map(o => o.x), [.2]);
+assert.equal(layout.things.post.length, 0);

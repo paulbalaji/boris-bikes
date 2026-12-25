@@ -1,7 +1,7 @@
-// Every surface is drawn here at start-up, so the street is never bare. Photographs of real asphalt, flagstones,
-// brick, stone, lawn, gravel and bark (public/data/tx-*.webp) then take the place of the drawings as they arrive.
+// Use photographs when ready. If the town needs a surface first, draw its fallback
+// and update the same textures when the photograph arrives.
 import * as THREE from 'three';
-import { drop } from './lean.js';
+import { drop, lettering, phone } from './lean.js';
 import { hash, clamp, lerp } from './data.js';
 
 const NS = 256, noise = new Float32Array(NS * NS);
@@ -45,89 +45,70 @@ function surface(size, fn, bump = 2, srgb = true) {
 }
 
 export function noiseTexture() { const d = new Uint8Array(NS * NS * 4); for (let i = 0; i < NS * NS; i++) { const x = i % NS, y = (i / NS) | 0; d[i * 4] = noise[i] * 255; d[i * 4 + 1] = nz(x + 71, y + 133) * 255; d[i * 4 + 2] = hash(i, 3) * 255; d[i * 4 + 3] = nz(x * 4, y * 4) * 255; } return finish(d, NS, NS, false, 4); }
-export function makeTextures(tick = () => {}) {
-  const T = {};
-  T.noise = noiseTexture();
-  // dressed stone, 0.9 x 0.4 m blocks. 3.6 m x 2.4 m
-  T.ashlar = surface(1024, (x, y, o) => {
-    const bh = 1024 / 6, c = Math.floor(y / bh), u = (x + (c & 1) * 128) % 1024, k = Math.floor(u / 256), d = Math.min(u % 256, 256 - u % 256, y % bh, bh - y % bh), m = clamp((d - 1) / 2.2, 0, 1), h = hash(c * 17 + k, 9), g = nz(x * .7, y * .7), f = nz(x * 3, y * 3);
-    const v = .47 + (h - .5) * .09 + (g - .5) * .2 + (f - .5) * .1; o[0] = v * lerp(.66, 1, m); o[1] = v * lerp(.65, 1, m); o[2] = v * lerp(.62, 1, m); o[3] = m; o[4] = m * .6 + f * .12;
-  }, 2.4, false); tick();
-  // hot rolled asphalt with pale chippings, 4 m
-  T.asphalt = surface(1024, (x, y, o) => {
-    const s = hash(Math.floor(x / 3) + Math.floor(y / 3) * 341, 4), a = nz(x * 2.2, y * 2.2), b = nz(x * .25, y * .25), f = hash(x + y * 1024, 8), chip = s > .8 ? (s - .8) * .85 : 0;
-    const v = .3 + (b - .5) * .1 + (a - .5) * .13 + (f - .5) * .07 + chip * .42; o[0] = v * 1.01; o[1] = v; o[2] = v * .985; o[4] = a * .5 + chip * 2 + f * .14;
-  }, 2.6); tick();
-  // York stone and concrete flags laid in courses, 4 m
-  const rows = []; { let y = 0; let i = 0; const hs = [150, 120, 170, 130, 160, 140, 154]; for (const h of hs) { const cuts = []; let x = Math.floor(hash(i, 21) * 200); const x0 = x; while (x < 1024 + x0 - 90) { cuts.push(x); x += 130 + Math.floor(hash(i * 9 + cuts.length, 22) * 150); } rows.push([y, h, cuts]); y += h; i++; } }
-  T.paving = surface(1024, (x, y, o) => {
-    let r = rows[0], ri = 0; for (let i = 0; i < rows.length; i++) if (y >= rows[i][0]) { r = rows[i]; ri = i; }
-    const c = r[2]; let k = c.length - 1; for (let i = 0; i < c.length; i++) if (x >= c[i]) k = i; const xx = x < c[0] ? x + 1024 : x; if (x < c[0]) k = c.length - 1;
-    const a = c[k], b = k + 1 < c.length ? c[k + 1] : c[0] + 1024, d = Math.min(xx - a, b - xx, y - r[0], r[0] + r[1] - y) + (nz(x * .8, y * .8) - .5) * 1.6, m = clamp((d - 1) / 2, 0, 1), id = ri * 13 + k, h = hash(id, 31), g = nz(x * .6 + id * 40, y * .6), f = nz(x * 3, y * 3), warm = hash(id, 32);
-    const v = (.55 + (h - .5) * .13 + (g - .5) * .2 + (f - .5) * .12) * lerp(.5, 1, m); o[0] = v * lerp(1, 1.06, warm); o[1] = v * lerp(.985, 1, warm); o[2] = v * lerp(.95, .88, warm); o[4] = m * .7 + f * .18 + h * .12;
-  }, 2.2); tick();
-  T.grass = surface(512, (x, y, o) => {
-    const a = nz(x * 2.1, y * 2.1), b = nz(x * .5, y * .5), f = hash(x + y * 512, 6), leaf = hash(Math.floor(x / 5) + Math.floor(y / 4) * 103, 77) > .988 ? 1 : 0, v = .5 + (a - .5) * .7 + (f - .5) * .5;
-    o[0] = lerp(.17, .27, b) * (v + .45); o[1] = lerp(.27, .33, b) * (v + .45); o[2] = .1 * (v + .4); if (leaf) { o[0] = .5; o[1] = .33; o[2] = .12; } o[4] = a * .6 + f * .4;
-  }, 1.6); tick();
-  T.gravel = surface(512, (x, y, o) => {
-    const s = hash(Math.floor(x / 4 + nz(x, y)) + Math.floor(y / 4) * 131, 14), a = nz(x, y), v = .5 + (s - .5) * .22 + (a - .5) * .22; o[0] = v; o[1] = v * .9; o[2] = v * .73; o[4] = s * .5 + a * .3;
-  }, 2); tick();
-  T.water = surface(512, (x, y, o) => { o[0] = o[1] = o[2] = .5; o[4] = nz(x * .5, y * .5) * .7 + nz(x * 1.5 + 90, y * 1.5) * .25 + nz(x * 4, y * 4 + 31) * .08; }, 9); tick();
-  T.leaf = leaves(); T.bark = surface(256, (x, y, o) => { // plane-tree camouflage bark
-    const a = nz(x * .9, y * .55), b = nz(x * 2.4 + 50, y * 1.5), p = a > .53 ? 1 : a > .47 ? .55 : .2; o[0] = lerp(.3, .62, p) + (b - .5) * .12; o[1] = lerp(.27, .58, p) + (b - .5) * .12; o[2] = lerp(.21, .43, p) + (b - .5) * .1; o[4] = p * .4 + b * .4;
-  }, 2);
-  T.photos = photographs(T);
-  return T;
+export function makeTextures() {
+  const ready = {};
+  return {
+    noise: noiseTexture(),
+    photos: photographs(ready),
+    // dressed stone, 0.9 x 0.4 m blocks. 3.6 m x 2.4 m
+    get ashlar() { return ready.ashlar ??= surface(1024, (x, y, o) => {
+      const bh = 1024 / 6, c = Math.floor(y / bh), u = (x + (c & 1) * 128) % 1024, k = Math.floor(u / 256), d = Math.min(u % 256, 256 - u % 256, y % bh, bh - y % bh), m = clamp((d - 1) / 2.2, 0, 1), h = hash(c * 17 + k, 9), g = nz(x * .7, y * .7), f = nz(x * 3, y * 3);
+      const v = .47 + (h - .5) * .09 + (g - .5) * .2 + (f - .5) * .1; o[0] = v * lerp(.66, 1, m); o[1] = v * lerp(.65, 1, m); o[2] = v * lerp(.62, 1, m); o[3] = m; o[4] = m * .6 + f * .12;
+    }, 2.4, false); },
+    // hot rolled asphalt with pale chippings, 4 m
+    get asphalt() { return ready.asphalt ??= surface(1024, (x, y, o) => {
+      const s = hash(Math.floor(x / 3) + Math.floor(y / 3) * 341, 4), a = nz(x * 2.2, y * 2.2), b = nz(x * .25, y * .25), f = hash(x + y * 1024, 8), chip = s > .8 ? (s - .8) * .85 : 0;
+      const v = .3 + (b - .5) * .1 + (a - .5) * .13 + (f - .5) * .07 + chip * .42; o[0] = v * 1.01; o[1] = v; o[2] = v * .985; o[4] = a * .5 + chip * 2 + f * .14;
+    }, 2.6); },
+    get grass() { return ready.grass ??= surface(512, (x, y, o) => {
+      const a = nz(x * 2.1, y * 2.1), b = nz(x * .5, y * .5), f = hash(x + y * 512, 6), leaf = hash(Math.floor(x / 5) + Math.floor(y / 4) * 103, 77) > .988 ? 1 : 0, v = .5 + (a - .5) * .7 + (f - .5) * .5;
+      o[0] = lerp(.17, .27, b) * (v + .45); o[1] = lerp(.27, .33, b) * (v + .45); o[2] = .1 * (v + .4); if (leaf) { o[0] = .5; o[1] = .33; o[2] = .12; } o[4] = a * .6 + f * .4;
+    }, 1.6); },
+    get gravel() { return ready.gravel ??= surface(512, (x, y, o) => {
+      const s = hash(Math.floor(x / 4 + nz(x, y)) + Math.floor(y / 4) * 131, 14), a = nz(x, y), v = .5 + (s - .5) * .22 + (a - .5) * .22; o[0] = v; o[1] = v * .9; o[2] = v * .73; o[4] = s * .5 + a * .3;
+    }, 2); },
+    water: surface(512, (x, y, o) => { o[0] = o[1] = o[2] = .5; o[4] = nz(x * .5, y * .5) * .7 + nz(x * 1.5 + 90, y * 1.5) * .25 + nz(x * 4, y * 4 + 31) * .08; }, 9),
+  };
 }
 
-// ---- photographs. Each surface has a colour picture and a height picture; brick also has a mask that is dark on the mortar.
+// ---- photographs. Each surface has a colour picture and a height picture.
 // They keep the size in metres, mean brightness and channels of the drawings, so no shader needs to know. The number is the depth of the relief.
-const PHOTOS = [['asphalt', 1.42], ['paving', 1.82], ['ashlar', 2.07], ['grass', 1.51], ['gravel', 2.5], ['bark', 3.95]];
-async function pixels(name, size) { // RGBA bytes, bottom row first as in the drawings
+const PHOTOS = [['asphalt', 1.42], ['ashlar', 2.07], ['grass', 1.51], ['gravel', 2.5]];
+async function pixels(name) { // RGBA bytes, bottom row first as in the drawings
   const r = await fetch(`./data/${name}.webp`); if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  const b = await createImageBitmap(await r.blob()), w = size ?? b.width, c = document.createElement('canvas'); c.width = c.height = w;
+  const b = await createImageBitmap(await r.blob()), w = b.width, c = document.createElement('canvas'); c.width = c.height = w;
   const g = c.getContext('2d', { willReadFrequently: true }); g.translate(0, w); g.scale(1, -1); g.drawImage(b, 0, 0, w, w); b.close(); return { d: g.getImageData(0, 0, w, w).data, w };
 }
 function swap(t, data, w) { if (t.image.width !== w) t.dispose(); t.image = { data, width: w, height: w }; t.needsUpdate = true; drop(t); }
 async function photographs(T) {
   if (typeof createImageBitmap !== 'function') return;
-  const got = PHOTOS.map(([k, , mask]) => { const p = Promise.all([pixels('tx-' + k), pixels(`tx-${k}-h`), mask ? pixels(mask, 1024) : null]); p.catch(() => {}); return p; });
+  const got = PHOTOS.map(([k]) => { const p = Promise.all([pixels('tx-' + k), pixels(`tx-${k}-h`)]); p.catch(() => {}); return p; });
   for (let i = 0; i < PHOTOS.length; i++) try { // one at a time, so that a late arrival costs no visible pause
-    const [k, bump] = PHOTOS[i], [col, hgt, mask] = await got[i], w = col.w, c = new Uint8Array(col.d.buffer), H = new Float32Array(w * w); if (hgt.w !== w || mask && mask.w !== w) throw new Error(k + ': sizes differ');
-    for (let q = 0; q < H.length; q++) { H[q] = hgt.d[q * 4] / 255; if (mask) c[q * 4 + 3] = mask.d[q * 4]; }
-    const n = relief(H, w, bump); swap(T[k].map, c, w); swap(T[k].normal, n, w); await new Promise(f => setTimeout(f, 40));
+    const [k, bump] = PHOTOS[i], [col, hgt] = await got[i], w = col.w, c = new Uint8Array(col.d.buffer), H = new Float32Array(w * w); if (hgt.w !== w) throw new Error(k + ': sizes differ');
+    for (let q = 0; q < H.length; q++) H[q] = hgt.d[q * 4] / 255;
+    const n = relief(H, w, bump);
+    if (T[k]) {
+      swap(T[k].map, c, w);
+      swap(T[k].normal, n, w);
+    } else {
+      T[k] = { map: drop(finish(c, w, w, k !== 'ashlar')), normal: drop(finish(n, w, w, false)) };
+    }
+    await new Promise(f => setTimeout(f, 40));
   } catch (e) { console.warn('Keeping the drawn surface:', e.message); }
 }
 
-function leaves() { // a spray of plane leaves on twigs
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); let s = 3; const r = () => hash(s++, 40);
-  g.translate(256, 256);
-  for (let i = 0; i < 9; i++) { g.strokeStyle = '#4a3c2a'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); const a = r() * 6.28, l = 120 + r() * 100; g.quadraticCurveTo(Math.cos(a + .4) * l * .5, Math.sin(a + .4) * l * .5, Math.cos(a) * l, Math.sin(a) * l); g.stroke(); }
-  for (let i = 0; i < 120; i++) {
-    const a = r() * 6.28, d = Math.sqrt(r()) * 212, sz = 17 + r() * 19, k = r(), hue = k < .5 ? 72 + r() * 26 : k < .82 ? 48 + r() * 18 : 32 + r() * 12;
-    g.save(); g.translate(Math.cos(a) * d, Math.sin(a) * d); g.rotate(r() * 6.28); g.scale(1, .65 + r() * .35); g.fillStyle = `hsl(${hue} ${42 + r() * 22}% ${27 + r() * 22}%)`; g.beginPath();
-    for (let p = 0; p < 10; p++) { const t = p / 10 * 6.283, q = p & 1 ? sz * .5 : sz * (p === 4 ? .7 : 1); g[p ? 'lineTo' : 'moveTo'](Math.cos(t) * q, Math.sin(t) * q); } g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(255,240,180,.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-sz * .6, 0); g.lineTo(sz * .8, 0); g.stroke(); g.restore();
-  }
-  // bleed colour outward so mipmaps do not darken the edges
-  const im = g.getImageData(0, 0, 512, 512), d = im.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) { d[i] = 118; d[i + 1] = 108; d[i + 2] = 48; }
-  const t = finish(new Uint8Array(d.buffer.slice(0)), 512, 512, true, 4); return t;
-}
-
-// ---- lettering: shop fascias and pub names. 8 columns x 85 rows of 512 x 48
+// ---- lettering: shop fascias and pub names. 8 columns x 106 rows of 512 x 48, room for every name on the map
 const TRADES = ['Books', 'Bakery', 'Tailor', 'Flowers', 'Coffee', 'Fishmonger', 'Umbrellas', 'Hatter', 'Chemist', 'Cheese', 'Records', 'Stationers', 'Barber', 'Wine Merchant', 'Greengrocer', 'Antiques', 'Tea Rooms', 'Shoe Repairs', 'Newsagent', 'Butcher', 'Pie & Mash', 'Fish & Chips', 'Ironmonger', 'Opticians', 'Curry House', 'Noodle Bar', 'Sandwiches', 'Dry Cleaners', 'Framing', 'Luggage', 'Prints & Maps', 'Watchmaker', 'Bicycles', 'Theatre Tickets', 'Toys', 'Music', 'Haberdasher', 'Estate Agents', 'Travel', 'Gallery'];
 const SUR = ['Hartley', 'Pemberton', 'Okafor', 'Marlowe', 'Singh', 'Ashdown', 'Kaur', 'Whitlock', 'Rahman', 'Bellamy', 'Dunmore', 'Castell', 'Yilmaz', 'Fenwick', 'Adeyemi', 'Prewett', 'Tolliver', 'Chaudhry', 'Larkin', 'Wren', 'Abbott', 'Mistry', 'Greaves', 'Osei', 'Penrose', 'Quill', 'Rossi', 'Sandhu', 'Thackray', 'Underhill', 'Vane', 'Corrigan', 'Zeller', 'Hargreave', 'Nwosu', 'Ibbotson', 'Jessop', 'Khan', 'Lovelace', 'Malik', 'Norrington', 'Demir', 'Pike', 'Rook'];
-export const SIGN = { cols: 8, rows: 85, shops: 200 };
+export const SIGN = { cols: 8, rows: 106, shops: 200 };
 export function makeSigns(pubs) {
-  const c = document.createElement('canvas'); c.width = 4096; c.height = 4096; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 4096, 4096); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const c = document.createElement('canvas'), k = phone ? .75 : 1; /* iPhones and iPads allow a canvas 16.8 million pixels, older phones 4096 a side */ c.width = 4096 * k; c.height = 5120 * k; const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = '#000'; g.fillRect(0, 0, 4096, 5120); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const put = (i, s, f) => { g.font = f; const x = (i % 8) * 512, y = Math.floor(i / 8) * 48; const w = g.measureText(s).width; g.save(); g.translate(x + 256, y + 25); if (w > 480) g.scale(480 / w, 1); g.fillText(s, 0, 0); g.restore(); };
   const F = ['600 37px Georgia, serif', '700 33px "Gill Sans", "Gill Sans Nova", Optima, sans-serif', '500 36px Baskerville, Georgia, serif', '700 31px "Helvetica Neue", Arial, sans-serif', 'italic 600 37px Georgia, serif'];
   for (let i = 0; i < SIGN.shops; i++) { const t = TRADES[i % TRADES.length], s = SUR[Math.floor(hash(i, 51) * SUR.length)], k = hash(i, 52); let n = k < .34 ? `${s} ${t}` : k < .55 ? `${s} & ${SUR[Math.floor(hash(i, 53) * SUR.length)]}` : k < .8 ? t : `${s}’s`; const f = Math.floor(hash(i, 54) * F.length); if (f === 1 || f === 3) n = n.toUpperCase(); put(i, n, F[f]); }
-  const max = 680 - SIGN.shops; pubs.slice(0, max).forEach((p, i) => put(SIGN.shops + i, p, i % 3 ? F[0] : F[2]));
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return t;
+  const max = SIGN.cols * SIGN.rows - SIGN.shops; pubs.slice(0, max).forEach((p, i) => put(SIGN.shops + i, p, i % 3 ? F[0] : F[2]));
+  const t = lettering(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return t;
 }
-export function textTexture(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 // ---- close-up detail for every material in kit.js. One tile of 512: slopes of a fine grain in red and green, slopes of rain beads in blue and alpha
 export function detailTexture() {

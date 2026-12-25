@@ -1,6 +1,6 @@
 // Folds of worn cloth. A sewn and hung garment is still too smooth, so its fine mesh is creased here: rings that tilt and zigzag round limbs, a fan inside the elbow,
 // pulls from the armpit and the crotch, a pile above cuffs and shoes, long falls in a coat. Heights are metres; valleys are narrow and ridges round, as in cloth.
-import { V, clamp, smooth, lerp, noise, fbm } from './geo.mjs';
+import { V, clamp, smooth, lerp, noise } from './geo.mjs';
 const bell = (x, w) => Math.exp(-((x / w) ** 2)), crease = n => { const t = Math.min(1, Math.abs(n - .5) * 2.4); return t * (1.7 - .7 * t); }; // 0 in the valley, 1 on the ridge
 /** o.crease: how much this cloth folds (1 wool or cotton, .4 thick or stiff). Returns the height at body point b; info from over(). */
 export function foldAt(p, q, kind, o) {
