@@ -132,20 +132,20 @@ async function file(q, r, url) {
 }
 /** What is wrong, or ''. */
 const ill = async () => SITE && !(await stat(path.join(SITE, 'index.html')).catch(() => null))?.isFile() ? 'no index.html in SITE' : '';
-const idle = new Set(); // connections that wait for a question
+const asked = new Map(); // every connection, and how many of its questions are not answered yet: it may send the next one early
 const server = http.createServer(async (q, r) => {
-  idle.delete(q.socket); r.on('finish', () => { if (!server.listening) q.socket.end(); else if (!q.socket.destroyed) idle.add(q.socket); });
+  const s = q.socket; asked.set(s, asked.get(s) + 1); r.on('finish', () => { const n = asked.get(s) - 1; if (!(n >= 0)) return; /* gone */ asked.set(s, n); if (!n && !server.listening) s.end(); });
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
   if (url === '/healthz') { const bad = await ill(); r.writeHead(bad ? 503 : 200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end(bad || 'ok'); }
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
-server.on('connection', s => { idle.add(s); s.on('close', () => idle.delete(s)); });
+server.on('connection', s => { asked.set(s, 0); s.on('close', () => asked.delete(s)); });
 
 // ---- the line
 const wss = new WebSocketServer({ noServer: true, maxPayload: BIG, perMessageDeflate: false, closeTimeout: 5000 /* not 30 s: whoever is sent away and does not answer keeps their place until then */ });
 const ours = q => { const o = q.headers.origin; if (FROM.length) return FROM.includes(o); try { return new URL(o).host === (q.headers['x-forwarded-host'] || q.headers.host); } catch { return false; } };
 server.on('upgrade', (q, s, h) => {
-  idle.delete(s); s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => s.destroy()); // or it stays open for as long as the other side likes
+  asked.delete(s); s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => s.destroy()); // or it stays open for as long as the other side likes
   wss.handleUpgrade(q, s, h, ws => {
     ws.on('error', () => {}); // first of all: even a line that is being turned away can still send nonsense, and nobody listening would end the server for everybody
     if (riders.size >= MOST + 5) return full(ws);
@@ -158,4 +158,4 @@ server.listen(+PORT, async () => { const bad = await ill(); console.log(`London 
 // Hosts allow about 10 s between SIGTERM and pulling the plug. Riders go at once, and their games look for the next server; whoever is still fetching the game has 8 s to get the rest.
 // Every connection is ended rather than cut, and this waits until the other side has hung up as well (http's own close() cuts; net's only stops listening). Then one second more:
 // whoever asked for the connection to be closed after the answer is not waited for, and what the system has not sent yet when the process ends is lost with the container.
-process.on('SIGTERM', () => { console.error('London is closing'); const bye = ms => setTimeout(() => process.exit(0), ms); net.Server.prototype.close.call(server, () => bye(1000)); for (const s of idle) s.end(); for (const r of riders) r.ws.close(1001, 'back in a moment'); bye(8000); });
+process.on('SIGTERM', () => { console.error('London is closing'); const bye = ms => setTimeout(() => process.exit(0), ms); net.Server.prototype.close.call(server, () => bye(1000)); for (const [s, n] of asked) if (!n) s.end(); for (const r of riders) r.ws.close(1001, 'back in a moment'); bye(8000); });
