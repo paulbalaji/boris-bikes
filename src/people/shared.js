@@ -14,6 +14,8 @@ export class Shared {
   cold() { if (this.P.t - this.fresh < 5 && this.joined) return; this.fresh = this.P.t; this.joined = false; }
   /** Is another rider within r of here? */
   seen(x, z, r) { return this.R.some(o => Math.hypot(o.x - x, o.z - z) < r); }
+  /** Whichever of the riders R is nearest to this place, if any is nearer than the square root of g. On its own, because within the long update() of people.js every number in it went on the heap, for each person and rider in every frame. */
+  closest(R, x, z, g) { let by = null; for (const o of R) { const a = x - o.x, b = z - o.z, q = a * a + b * b; if (q < g) { g = q; by = o; } } return by; }
   /** Once a frame, before anybody walks. Returns the other riders near who are on their bikes: { id, x, z, f, v }. */
   update(dt, B, want) {
     this.B = B; const R = this.R = [...this.T.near.values()].filter(r => r.S.length && Math.hypot(r.x - B.x, r.z - B.z) < 260).map(r => { const leap = r.px === undefined || Math.hypot(r.x - r.px, r.z - r.pz) > 30 * dt + .4; /* put somewhere else, not ridden there */ r.px = r.x; r.pz = r.z; return { id: r.id, leap, fell: !!r.fell /* on foot, or on the way there */, off: r.gone, x: r.x, z: r.z, f: [Math.sin(r.yaw), -Math.cos(r.yaw)], v: r.fell ? 0 : Math.abs(r.v) }; });
