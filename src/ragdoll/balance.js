@@ -626,7 +626,7 @@ function chooseStep(i, t, n, s) {
     let x = t.feet[1 - t.shift.k],
       S = inside2(footprint(i, 1 - t.shift.k, x), _[0], _[1]).d,
       M = t.shift.wide;
-    (M ? S < 0.09 : S < 0.03 && b < 0.42) ? ((E = t.shift), M && (E.T = 0.32), (t.shift = null)) : t.shift.t > 1.2 && ((t.tidied = t.shift.k), (t.shift = null));
+    (M ? S < 0.09 : S < 0.03 && b < 0.42) ? ((E = t.shift), M && (E.T = 0.32), (t.shift = null)) : t.shift.t > 1.2 && ((t.stuck = t.shift.k), (t.shift = null));
   } else if (
     f < 0.95 &&
     b < 1.1 &&
@@ -659,11 +659,13 @@ function chooseStep(i, t, n, s) {
           (t.tidied === N ? -0.3 : 0)
         );
       };
-      t.shift = tidyStep(t, R(0) > R(1) ? 0 : 1, u, d);
+      // a foot that would not come is not tried twice running, however badly it stands
+      t.shift = tidyStep(t, t.stuck !== undefined ? 1 - t.stuck : R(0) > R(1) ? 0 : 1, u, d);
     }
   }
   if (!E) return;
   t.tidied = E.tidy ? E.k : undefined;
+  t.stuck = undefined;
   let g = t.feet[E.k],
     v = i.b[SIDE[E.k].foot],
     k = Math.hypot(E.px - v.p[0], E.pz - v.p[2]);
