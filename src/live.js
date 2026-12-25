@@ -69,6 +69,6 @@ export class LiveRoads {
   /** London in a few words. */
   get news() {
     const u = this.on && this.data?.usual; if (!u) return null; const shut = [...new Set(this.M.spots.filter(q => q.shut).map(q => q.name))], busy = u.busy > .85 ? 'busy' : u.busy > .55 ? 'steady' : 'quiet';
-    return [`London’s roads should be ${busy} now`, `${u.day}, ${u.hour === 0 || u.hour === 12 ? 'about ' + HOURS(u.hour) : 'after ' + HOURS(u.hour)}.${u.buses ? '' : ' No buses run today.'}`, shut.length ? `Closed for real: ${shut.slice(0, 3).join(', ')}${shut.length > 3 ? ` and ${shut.length - 3} more` : ''}` : ''];
+    return [`London’s roads should be ${busy} now`, `${u.day}, ${u.hour === 0 || u.hour === 12 ? 'about ' + HOURS(u.hour) : 'after ' + HOURS(u.hour)}.${u.buses ? '' : ' No buses run today.'}`, shut.length ? `Closed today: ${shut.slice(0, 3).join(', ')}${shut.length > 3 ? ` and ${shut.length - 3} more` : ''}` : ''];
   }
 }

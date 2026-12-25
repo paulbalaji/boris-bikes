@@ -35,6 +35,6 @@ export const place = (x, z) => [LAT0 - z / KZ, LON0 + x / KX];
 
 // uniforms every shader shares
 export const U = {
-  uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uDay: { value: 1 }, uWind: { value: 1 },
+  uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uDay: { value: 1 }, uWind: { value: 1 },
   uAir: { value: null }, uRise: { value: 0 },
 };

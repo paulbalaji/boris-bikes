@@ -1,8 +1,8 @@
-// What London's roads are like at this moment, from TfL's open data: which streets are closed, where there are road works, and how many bikes stand at each hire dock.
+// What London is like at this moment. From TfL's open data: which streets are closed, where there are road works, and how many bikes stand at each hire dock. From the airports' weather reports: rain, cloud, fog, wind and warmth.
 // Asked for only when a game wants it, and then at most every few minutes, however many are playing. Nothing about the players is sent. See docs/LIVE.md.
-// Powered by TfL Open Data.
+// Powered by TfL Open Data. The weather reports are read from the Aviation Weather Center of the US National Weather Service, which gives them to everybody.
 const BOX = { w: -.186, e: -.067, s: 51.478, n: 51.525 }; // the map, with a little to spare
-const ROADS = 180e3, DOCKS = 60e3, WAIT = 12e3; // how long an answer is good for; how long TfL may take
+const ROADS = 180e3, DOCKS = 60e3, SKY = 300e3, WAIT = 12e3; // how long an answer is good for; how long TfL may take
 const STALE = 30 * 60e3; // when TfL does not answer, its last word counts this long and is then forgotten
 const DAY = 86400e3;
 
@@ -49,7 +49,21 @@ export function docks(raw) {
 }
 export const dockName = s => words(s, 80).replace(/\s+,/g, ',');
 
-/** Keeps one answer of TfL's until it is too old. */
+const PORTS = [['EGLC', 'London City Airport'], ['EGLL', 'Heathrow']], OLD = 2 * 3600e3; // the nearer to Trafalgar Square first; how old a report may be
+const COVER = { SKC: 0, CLR: 0, NSC: 0, NCD: 0, CAVOK: 0, FEW: .2, SCT: .45, BKN: .75, OVC: 1, OVX: 1 };
+/** The weather in London, from the airports' half-hourly reports (METAR): { temp, wind (m/s), cloud, rain, wet (each 0 to 1), see (metres, or null if far), snow, words, by, at }, or null. */
+export function weather(raw, now = Date.now()) {
+  const L = PORTS.map(([id, by]) => [list(raw).filter(q => q?.icaoId === id && now - q.obsTime * 1e3 < OLD && q.obsTime * 1e3 < now + 6e5 && Number.isFinite(q.temp)).sort((a, b) => b.obsTime - a.obsTime)[0], by]).filter(q => q[0]); if (!L.length) return null;
+  const [q, by] = L[0], obs = String(q.rawOb || '').replace(/ (TEMPO|BECMG|NOSIG|RMK)\b.*/, ''), sky = r => { const o = String(r.rawOb || ''), C = [r.cover, ...list(r.clouds).map(c => c?.cover)].map(c => COVER[c]).filter(v => v !== undefined); return C.length ? Math.max(...C) : /CAVOK|NSC|NCD|SKC/.test(o) ? 0 : null; };
+  let rain = 0, snow = false, mist = '', kind = '', thunder = false; for (const w of String(q.wxString || '').split(/\s+/)) {
+    if (/^VC/.test(w)) continue; /* near, not here */ const m = /^([+-]?)(?:MI|BC|PR|DR|BL|SH|TS|FZ)*((?:DZ|RA|SN|SG|PL|GR|GS|UP)*)(BR|FG|HZ|FU)?$/.exec(w); if (!m) continue; if (w.includes('TS')) thunder = true; if (m[3]) mist = { BR: 'Mist', FG: 'Fog', HZ: 'Haze', FU: 'Haze' }[m[3]];
+    if (m[2]) { const hard = m[1] === '+' ? 2 : m[1] === '-' ? 0 : 1, white = /SN|SG/.test(m[2]), dz = /^DZ$/.test(m[2]), k = (dz ? [.3, .4, .55] : [.45, .75, 1])[hard]; if (k > rain) { rain = k; snow = white; const s = white ? /RA/.test(m[2]) ? 'sleet' : 'snow' : dz ? 'drizzle' : /GR|GS|PL/.test(m[2]) ? 'hail' : w.includes('SH') ? 'showers' : 'rain'; kind = `${['light ', '', 'heavy '][hard]}${s}`; } }
+  }
+  const cloud = sky(q) ?? (L[1] && sky(L[1][0])) ?? (rain ? 1 : .45), far = /\+/.test(String(q.visib)) ? null : Math.round(+q.visib * 1609), see = far > 0 && far < 9000 ? far : null, up = s => s[0].toUpperCase() + s.slice(1), w = Number.isFinite(q.wspd) ? Math.min(+(q.wspd * .514).toFixed(1), 40) : 0;
+  return { temp: Math.round(q.temp), wind: w, cloud, rain, wet: rain ? Math.min(1, .5 + rain * .6) : / RE\w*(RA|DZ|SN)/.test(obs) ? .45 : 0, see, snow, words: thunder ? 'Thunder' + (kind ? ' and ' + kind : '') : kind ? up(kind) : mist || (cloud >= 1 ? 'Overcast' : cloud > .6 ? 'Mostly cloudy' : cloud > .3 ? 'Some cloud' : cloud > 0 ? 'Hardly a cloud' : 'Clear'), by, at: q.obsTime * 1e3 };
+}
+
+/** Keeps one answer until it is too old. */
 class Feed {
   constructor(url, good, read, get) { Object.assign(this, { url, good, read, get, at: 0, tried: 0, value: null }); }
   async fresh(now) {
@@ -60,14 +74,14 @@ class Feed {
 }
 
 export class Live {
-  /** from: where TfL is (or a stand-in for tests); key: a TfL app key, for more than 50 questions a minute. */
-  constructor({ from = 'https://api.tfl.gov.uk', key = '', get = fetch } = {}) {
+  /** from: where TfL is (or a stand-in for tests, which then answers for the weather too); key: a TfL app key, for more than 50 questions a minute. */
+  constructor({ from = 'https://api.tfl.gov.uk', sky = from.includes('tfl.gov.uk') ? 'https://aviationweather.gov' : from, key = '', get = fetch } = {}) {
     const at = (p, q = {}) => { const u = new URL(from + p); for (const k in q) u.searchParams.set(k, q[k]); if (key) u.searchParams.set('app_key', key); return u.href; }, day = t => new Date(t).toISOString().slice(0, 10), same = j => j;
-    this.shut = new Feed(t => at('/Road/all/Street/Disruption', { startDate: day(t), endDate: day(t + DAY) }), ROADS, same, get); this.road = new Feed(() => at('/Road/all/Disruption'), ROADS, same, get); this.dock = new Feed(() => at('/BikePoint'), DOCKS, docks, get);
+    this.shut = new Feed(t => at('/Road/all/Street/Disruption', { startDate: day(t), endDate: day(t + DAY) }), ROADS, same, get); this.road = new Feed(() => at('/Road/all/Disruption'), ROADS, same, get); this.dock = new Feed(() => at('/BikePoint'), DOCKS, docks, get); this.sky = new Feed(() => `${sky}/api/data/metar?ids=${PORTS.map(p => p[0]).join()}&format=json&hours=2`, SKY, same, get);
   }
-  /** Everything a game needs. A part that TfL would not tell is null, and the game then goes without it. */
+  /** Everything a game needs. A part that nobody would tell is null, and the game then goes without it. */
   async now(t = Date.now()) {
-    const [a, b, d] = await Promise.all([this.shut.fresh(t), this.road.fresh(t), this.dock.fresh(t)]), closed = a && closures(a, t); return { at: Math.max(this.shut.at, this.road.at, this.dock.at) || null, usual: usual(new Date(t)), closed, slow: b && a ? troubles(b, closed, t) : null, docks: d };
+    const [a, b, d, w] = await Promise.all([this.shut.fresh(t), this.road.fresh(t), this.dock.fresh(t), this.sky.fresh(t)]), closed = a && closures(a, t); return { time: t, at: Math.max(this.shut.at, this.road.at, this.dock.at) || null, usual: usual(new Date(t)), closed, slow: b && a ? troubles(b, closed, t) : null, docks: d, weather: w && weather(w, t) };
   }
   /** Answers GET /live. */
   async answer(q, r) {
