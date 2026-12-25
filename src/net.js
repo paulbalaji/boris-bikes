@@ -1,7 +1,7 @@
 // Each early download belongs to one consumer. If it asks before its turn in the
 // queue, remove the entry and fetch normally. Never clone a response body.
 const early = new Map();
-const packed = url => import.meta.env?.PROD && url.endsWith('.json');
+const packed = url => import.meta.env?.PROD && /\.(json|wasm)$/.test(url);
 
 async function request(url) {
   const r = await fetch(packed(url) ? url.slice(0, -5) + '.z' : url);

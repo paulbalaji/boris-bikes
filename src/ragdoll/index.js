@@ -3,9 +3,10 @@
 import initJolt from 'jolt-physics/wasm';
 import wasm from 'jolt-physics/jolt-physics.wasm.wasm?url';
 import { KERB } from '../ground.js';
-import { json } from '../net.js';
+import { asset, json } from '../net.js';
 import { Falls } from './falls.js';
 export async function load(streets, most) {
-  const [clips, J] = await Promise.all([json('./data/getups.json'), initJolt({ locateFile: () => wasm })]);
+  const [clips, engine] = await Promise.all([json('./data/getups.json'), asset(wasm).then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b))]);
+  const J = await initJolt({ instantiateWasm(imports, done) { WebAssembly.instantiate(engine, imports).then(done); } });
   return new Falls(J, clips, streets, { most, kerb: KERB });
 }
