@@ -16,16 +16,13 @@ export const meta = {
 const G = 0x2f5142, G2 = 0x3d6552, G3 = 0x233e33, DARK = 0x131d19, AU = 0xd0a345, LEAF = 0xe0b352, GRAN = 0x98938a, GRAN2 = 0xaaa59a, GRAN3 = 0x827d74, LAMP = 0xffe2b0;
 
 export function build(k, detail) {
-  const { THREE, box, plate, paint, shade, prism } = k, far = detail > 0, S = {}, extra = [], V = p => new THREE.Vector3(...p), put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o);
+  const { THREE, box, plate, paint, shade, prism, quads, oct, bar, ring } = k, far = detail > 0, S = {}, extra = [], put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o);
   const add = (s, ...g) => { (S[s] ??= []).push(...g.flat(5).filter(Boolean)); };
-  const tris = (T, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); g.computeVertexNormals(); return paint(g, hex); };
-  const quads = (Q, hex) => { const T = []; for (const [a, b, c, d] of Q) T.push(...a, ...b, ...c, ...a, ...c, ...d); return tris(T, hex); };
-  const oct = (pts, hex, x = 0, y = 0, z = 0, n = 8) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(); g.rotateY(Math.PI / n); g.computeVertexNormals(); return paint(g, hex, x, y, z); };
-  const bar = (a, b, r, hex, n = 5, r2 = r) => { const A = V(a), B = V(b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), n, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V([0, 1, 0]), d.normalize())); const m = A.add(B).multiplyScalar(.5); return paint(g, hex, m.x, m.y, m.z); };
+
   const ext = (prof, L, hex) => put(plate(prof.map(([w, y]) => [-w, y]), L, hex), { rot: [0, Math.PI / 2, 0] }); // section [outward, up] run along x
   const face = (pts, hex, x = 0, y = 0, z = 0) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p)))); return paint(g, hex, x, y, z); };
   const strip = (w, h, d, hex, x, y, z, s = 1) => { const a = w / 2, b = h / 2, g = quads([[[-a, -b, d], [a, -b, d], [a, b, d], [-a, b, d]], [[a, -b, d], [a, -b, 0], [a, b, 0], [a, b, d]], [[-a, -b, 0], [-a, -b, d], [-a, b, d], [-a, b, 0]]], hex); if (s < 0) g.rotateY(Math.PI); return g.translate(x, y, z); }; // a raised strip: front and two sides only
-  const ring = (n, r, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
+
   const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), at = (g, x, y, z, ry = 0) => put(g, { at: [x, y, z], rot: [0, ry, 0] }), css = x => '#' + x.toString(16).padStart(6, '0');
   const tide = g => shade(g, (x, y, z, c) => { if (y < -4.3) c.multiply(new THREE.Color(.5, .55, .42)); else if (y < -3.6) c.multiplyScalar(.82); });
   const cards = [], Y0 = .14, Y1 = 1.02;

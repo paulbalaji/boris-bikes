@@ -7,9 +7,7 @@ export const meta = {
 };
 
 const POT = [0, .007, .082], PS = 1.06, CUP = [.052, .007, -.152];
-// a shared slot with a little warmth of its own after dark, so the treasure can be seen in the tray; rim adds a cool edge light for black things
-const own = {}; const lit = (k, slot, warm, rim = 0) => own[slot] ??= (() => { const a = k.materials()[slot], m = a.clone(); m.name = slot + '-lit'; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'lit' + warm + '/' + rim; m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += uNight * (diffuseColor.rgb * vec3(1., .82, .6) * ${warm.toFixed(3)} + vec3(.55, .7, 1.) * ${rim.toFixed(3)} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5));`); }; return m; })();
+
 let mats = null; const T = { value: 0 };
 
 // ---------- materials of its own: treacle glaze, printed china, silver, steam
@@ -115,7 +113,7 @@ function london(c) { // 512 wide, ground line at y=322, foot of the cup at y=410
 }
 
 export function build(k, detail) {
-  const { THREE } = k, far = detail > 0, m = materials(k), hexa = h => new THREE.Color(h);
+  const { THREE, lit } = k, far = detail > 0, m = materials(k), hexa = h => new THREE.Color(h);
   const DARK = hexa(0x34130a), MID = hexa(0x76300f), AMBER = hexa(0xb4621f), CLAY = hexa(0xa8573a);
   const curve = (pts, n) => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getSpacedPoints(n).map(p => [Math.max(p.x, 0), p.y]);
   // tapered tube along a path in the xy plane: pts [x, y, in-plane radius, z radius]
@@ -164,7 +162,7 @@ export function build(k, detail) {
   const wisp = (x, y, z, w, h, seed) => { const g = k.card(w, h, x, y + h / 2, z), n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, seed, w, 0); return g; };
   const steam = k.merge([wisp(POT[0] + .2 * PS, POT[1] + .194 * PS, POT[2], .13, .2, .2), wisp(CUP[0], CUP[1] + .069, CUP[2], .15, .17, .75)]);
   return {
-    extra: [bake.length && { geo: k.merge(bake.flat()), mat: lit(k, 'matte', .25) }, { geo: china, mat: m.china }, { geo: tea, mat: m.tea }, { geo: k.merge(silver), mat: m.silver }, { geo: steam, mat: m.steam }],
+    extra: [bake.length && { geo: k.merge(bake.flat()), mat: lit('matte', .25) }, { geo: china, mat: m.china }, { geo: tea, mat: m.tea }, { geo: k.merge(silver), mat: m.silver }, { geo: steam, mat: m.steam }],
     joints: {
       pot: { at: POT, extra: [{ geo: k.put(k.merge([body, spout, ...hole, handle]), { scale: PS }), mat: m.glaze }] },
       lid: { at: [POT[0], POT[1] + .1925 * PS, POT[2]], extra: [{ geo: k.put(lid, { scale: PS }), mat: m.glaze }] },

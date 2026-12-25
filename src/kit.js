@@ -73,6 +73,28 @@ export function shade(g, f) { const p = g.attributes.position, c = g.attributes.
 export const card = (w, h, ...p) => paint(new THREE.PlaneGeometry(w, h), 0xffffff, ...p);
 export const bounds = g => { g.computeBoundingBox(); return g.boundingBox; };
 
+// ---------- made the same way by several models
+/** Flat-shaded triangles from a list of numbers, three to a corner. */
+export const tris = (T, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); g.computeVertexNormals(); return paint(g, hex); };
+/** Four-cornered faces [[a, b, c, d], ...], each corner [x,y,z], anticlockwise from outside. */
+export const quads = (Q, hex) => { const T = []; for (const [a, b, c, d] of Q) T.push(...a, ...b, ...c, ...a, ...c, ...d); return tris(T, hex); };
+/** Open rod from a to b, r thick at a and r2 at b. */
+export const bar = (a, b, r, hex, n = 5, r2 = r) => { const A = V(...a), B = V(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), n, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); const m = A.add(B).multiplyScalar(.5); return paint(g, hex, m.x, m.y, m.z); };
+/** Turned like a lathe, but with n flat sides that face the axes. */
+export const oct = (pts, hex, x = 0, y = 0, z = 0, n = 8) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(); g.rotateY(Math.PI / n); g.computeVertexNormals(); return paint(g, hex, x, y, z); };
+/** n points on a circle round x, y. */
+export const ring = (n, r, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
+/** Outline of an n-lobed foil that reaches R, first lobe upright (or turned by a0), counter-clockwise. */
+export const foil = (n, R, seg, x = 0, y = 0, a0 = Math.PI / 2) => { const r = R * (n === 3 ? .47 : .42), d = R - r, h = Math.PI / n, c = d * Math.cos(h) + Math.sqrt(r * r - (d * Math.sin(h)) ** 2), e = Math.atan2(c * Math.sin(h), c * Math.cos(h) - d), p = []; for (let i = 0; i < n; i++) { const a = a0 + i * 2 * h; for (let j = 0; j < seg; j++) { const b = a - e + j / seg * 2 * e; p.push([x + Math.cos(a) * d + Math.cos(b) * r, y + Math.sin(a) * d + Math.sin(b) * r]); } } return p; };
+/** Slab w by h by d with its four long edges cut off by c. */
+export const cham = (w, h, d, c, hex, ...p) => { const a = w / 2, b = h / 2, L = [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]], g = new THREE.ExtrudeGeometry(new THREE.Shape(L.map(v => new THREE.Vector2(...v))), { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return paint(g, hex, ...p); };
+/** Leaves out triangles nobody can see: hide(normal, centre) -> true. */
+export const trim = (list, hide) => [list].flat(9).filter(Boolean).map(g0 => { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position.array, keep = []; for (let t = 0; t < p.length; t += 9) { const u = [p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]], v = [p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l > 1e-10 && !hide(n.map(q => q / l), [0, 1, 2].map(i => (p[t + i] + p[t + 3 + i] + p[t + 6 + i]) / 3))) keep.push(t / 9); } if (!keep.length) return null; const o = g.clone(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize * 3, A = new a.array.constructor(keep.length * w); keep.forEach((t, i) => A.set(a.array.subarray(t * w, t * w + w), i * w)); const b = a.clone(); b.array = A; b.count = keep.length * 3; o.setAttribute(k, b); } return o; }).filter(Boolean);
+/** Keeps the triangles whose corner normal passes f(x, y, z). */
+export const keepFaces = (g, f) => { const N = g.attributes.normal.array, keep = []; for (let i = 0; i < N.length / 9; i++) if (f(N[i * 9], N[i * 9 + 1], N[i * 9 + 2])) keep.push(i); for (const n of Object.keys(g.attributes)) { const at = g.attributes[n], s = at.itemSize * 3, o = new Float32Array(keep.length * s); keep.forEach((i, j) => { for (let q = 0; q < s; q++) o[j * s + q] = at.array[i * s + q]; }); g.setAttribute(n, new THREE.BufferAttribute(o, at.itemSize)); } return g; };
+/** Geometry from lists of numbers: p places, n normals, c colours, u uv. */
+export const surface = S => { const g = new THREE.BufferGeometry(); for (const [n, d, i] of [['position', S.p, 3], ['normal', S.n, 3], ['color', S.c, 3], ['uv', S.u, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(d, i)); return g; };
+
 // ---------- materials, shared by every model so that hundreds of parts cost few draw calls. docs/MATERIALS.md explains them
 const NOISE = { value: null }, GRAIN = { value: null }, FRONTS = { value: null }; export const setNoise = t => { NOISE.value = t; GRAIN.value ??= detailTexture(); FRONTS.value ??= streetTexture(); };
 // Shiny things reflect a street, not an empty sky: two rows of house fronts along an axis, with the road between them.
@@ -230,6 +252,27 @@ export function decal(geo, w, h, draw, o = {}) {
   const key = o.key; let m = key && texCache.get(key); if (!m) { const t = lettering(() => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map: t, roughness: o.rough ?? .5, transparent: !!o.clear, alphaTest: o.clear ? .35 : 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (o.glow) { m.emissiveMap = t; m.emissive.set(0xffffff); const glow = { value: +(+o.glow === 1 ? 1.4 : +o.glow).toFixed(2) }; m.onBeforeCompile = s => { s.uniforms.uNight = U.uNight; s.uniforms.dGlow = glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float dGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(.12, dGlow, uNight);'); }; m.customProgramCacheKey = () => 'dg'; } if (o.shiny) reflective(m); m.userData.noShadow = true; if (key) texCache.set(key, m); }
   return { geo, mat: m };
 }
+
+// ---------- shared materials with light of their own after dark
+const LIT = {};
+/** src with warm floodlight: glsl sets f, its strength at the place kP with the normal kN. */
+export function flood(src, key, glsl) {
+  if (LIT[key]) return LIT[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
+  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
+  return LIT[key] = m;
+}
+/** Office glass, near and far alike: the shared `curtain` cladding by day, but at night it has rooms: warm and cool lamps, brighter at the
+ *  ceiling, some floors gone home. lob = height of the lit lobby, share = how much of the building is still at work. */
+export function officeGlass(lob, share) {
+  const key = 'office' + lob + '/' + share; if (LIT[key]) return LIT[key]; const base = materials().curtain, m = LIT[key] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: base.roughness, metalness: base.metalness });
+  m.onBeforeCompile = s => { base.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('float fl = fract(kP.y / 3.9)', `float fl = kP.y < ${lob.toFixed(2)} ? .5 : fract(kP.y / 3.9)`).replace('.85 + kh(', '.93 + kh(').replace('* .3 * vv', '* .14 * vv')
+    .replace(/if \(uNight > \.05\) \{[^]*?uNight; \}/, `if (uNight > .05) { vec3 q = vec3(kP.x * .33, kP.y / 3.9, kP.z * .33), c = floor(q), g = floor(vec3(kP.x * .085, c.y, kP.z * .085)); float h = kh(c), v = fract(q.y), a = h * .3 + kh(vec3(c.y, 4., 1.)) * .32 + kh(g + 7.) * .38; vec3 lamp = mix(vec3(1., .74, .42), vec3(.82, .92, 1.), step(.7, kh(g + 3.)));
+      if (kP.y < ${lob.toFixed(2)}) totalEmissiveRadiance += vec3(1., .74, .46) * (.1 + .24 * smoothstep(0., 1., kP.y / ${Math.max(lob, .01).toFixed(2)})) * uNight; else totalEmissiveRadiance += lamp * step(${(1 - share).toFixed(2)}, a) * (1. - smoothstep(.84, .9, v)) * (.2 + .8 * smoothstep(.1, .8, v)) * (.2 + h * .3) * uNight; }`); };
+  m.customProgramCacheKey = () => key; m.name = 'office'; return m;
+}
+/** A slot with a little warmth, so that a treasure can be seen in the tray; rim adds a cool edge light for black things. */
+export const lit = (slot, warm, rim = 0) => LIT[slot + warm + '/' + rim] ??= (() => { const a = materials()[slot], m = a.clone(); m.name = slot + '-lit'; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'lit' + warm + '/' + rim; m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += uNight * (diffuseColor.rgb * vec3(1., .82, .6) * ${warm.toFixed(3)} + vec3(.55, .7, 1.) * ${rim.toFixed(3)} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5));`); }; return m; })();
 
 // ---------- scans: real-world models shipped as packed files, loaded when first needed
 export const scans = new Map();

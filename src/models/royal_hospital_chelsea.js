@@ -15,15 +15,8 @@ export const meta = {
   solid: [[[-1.5, 15.5], [1.5, 15.5], [1.5, 18.5], [-1.5, 18.5]].map(toMap)],
 };
 
-/** A shared material with warm floodlights that come up after dark; glsl sets float f from kP (place) and kN (facing). */
-const floodMats = {}; function flood(src, key, glsl) {
-  if (floodMats[key]) return floodMats[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
-  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
-  return floodMats[key] = m;
-}
-
 export function build(k, detail) {
-  const { THREE, box, cyl, lathe, plate, wallWith, put, mirror, hash, card, spire, column, rod, archPts, pediment } = k;
+  const { THREE, box, cyl, lathe, plate, wallWith, put, mirror, hash, card, spire, column, rod, archPts, pediment, flood } = k;
   const far = detail > 0, PI = Math.PI, q = (a, b) => far ? b : a;
   const STONE = 0xcbc5b6, PALE = 0xd6d1c4, GREY = 0xb5afa1, DARKST = 0x9d978a, BRICK = 0x7d5a48, DARK = 0x6b5042, RUB = 0x865241, WHITE = 0xdcd8cd, SLATE = 0x5b6067, LEAD = 0x868c90, GLASS = far ? 0x4b535a : 0x20272c, DOOR = 0x2b2a27;
 

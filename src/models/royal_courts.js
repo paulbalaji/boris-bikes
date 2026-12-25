@@ -9,13 +9,13 @@ export const meta = {
 const YAW = .318, ST = 0xd5cfc1, ST2 = 0xcbc4b4, DEEP = 0x9b9484, SOOT = 0xb3ac9c, SLATE = 0x59616a, SLATE2 = 0x4d555d, LEAD = 0x858c90, BRICK = 0x8d5a49, AU = 0xd9a63a, IRON = 0x17191b, OAK = 0x4b3423;
 
 export function build(k, detail) {
-  const { THREE, box, cyl, archPts, spire, hash, paint } = k, far = detail > 0, GL = far ? 0x3a444d : 0x1b232b, PI = Math.PI, CX = 2.3; // CX: the centre line of the Great Hall
+  const { THREE, box, cyl, archPts, spire, hash, paint, tris } = k, far = detail > 0, GL = far ? 0x3a444d : 0x1b232b, PI = Math.PI, CX = 2.3; // CX: the centre line of the Great Hall
   const P = { stone: [], plain: [], brick: [], roof: [], window: [], gold: [], paint: [], matte: [], glow: [] }, extra = [];
   // everything is built square to the Strand front (+z), then a stack of transforms sets it down; YAW turns it to the map
   let T = new THREE.Matrix4().makeRotationY(YAW);
   const at = (x, y, z, ry, f) => { const o = T; T = o.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); f(); T = o; };
   const emit = (s, ...g) => { for (const q of g.flat(4)) if (q) { q.applyMatrix4(T); P[s].push(q); } };
-  const tris = (p, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return paint(g, hex); };
+
   const V2 = p => new THREE.Vector2(p[0], p[1]);
 
   // ---------- the mason's kit

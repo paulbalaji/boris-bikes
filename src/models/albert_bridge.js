@@ -19,16 +19,12 @@ export const meta = {
 const PINK = 0xe4b4ac, PINK2 = 0xecccc2, CREAM = 0xeae3cf, CREAM2 = 0xd9d1b9, BLUE = 0xa2c3d0, BLUE2 = 0x86aebf, GREEN = 0x9cbca6, GREEN2 = 0x769b84, AU = 0xd0a548, LAMP = 0xffe0ac, BULB = 0xffd9a0, WIRE = 0xb08d5e, IRON = 0x9aa79d, LEAD = 0x767d80, CONC = 0xa39f95, DARK = 0x3a4442;
 
 export function build(k, detail) {
-  const { THREE, box, plate, paint, shade, merge, prism } = k, far = detail > 0, put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o), S = {}, extra = [], V = p => new THREE.Vector3(...p);
+  const { THREE, box, plate, paint, shade, merge, prism, tris, quads, oct, bar, ring, foil } = k, far = detail > 0, put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o), S = {}, extra = [], V = p => new THREE.Vector3(...p);
   const add = (s, ...g) => { (S[s] ??= []).push(...g.flat(5).filter(Boolean)); };
-  const tris = (T, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); g.computeVertexNormals(); return paint(g, hex); };
-  const quads = (Q, hex) => { const T = []; for (const [a, b, c, d] of Q) T.push(...a, ...b, ...c, ...a, ...c, ...d); return tris(T, hex); };
-  const oct = (pts, hex, x = 0, y = 0, z = 0, n = 8) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(); g.rotateY(Math.PI / n); g.computeVertexNormals(); return paint(g, hex, x, y, z); };
-  const bar = (a, b, r, hex, n = 5, r2 = r) => { const A = V(a), B = V(b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), n, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V([0, 1, 0]), d.normalize())); const m = A.add(B).multiplyScalar(.5); return paint(g, hex, m.x, m.y, m.z); };
+
   const beam = (a, b, w, h, hex) => { const A = V(a), B = V(b), d = B.clone().sub(A), L = d.length(); d.normalize(); let sx = V([0, 1, 0]).cross(d); if (sx.lengthSq() < 1e-3) sx.set(1, 0, 0); sx.normalize(); const sy = d.clone().cross(sx), g = new THREE.BoxGeometry(w, h, L); g.applyMatrix4(new THREE.Matrix4().makeBasis(sx, sy, d).setPosition(A.add(B).multiplyScalar(.5))); return paint(g, hex); };
   const ext = (prof, L, hex) => put(plate(prof.map(([w, y]) => [-w, y]), L, hex), { rot: [0, Math.PI / 2, 0] }); // section [outward, up] run along x
-  const ring = (n, r, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
-  const foil = (n, R, seg, x = 0, y = 0, a0 = Math.PI / 2) => { const r = R * (n === 3 ? .47 : .42), d = R - r, h = Math.PI / n, c = d * Math.cos(h) + Math.sqrt(r * r - (d * Math.sin(h)) ** 2), e = Math.atan2(c * Math.sin(h), c * Math.cos(h) - d), p = []; for (let i = 0; i < n; i++) { const a = a0 + i * 2 * h; for (let j = 0; j < seg; j++) { const b = a - e + j / seg * 2 * e; p.push([x + Math.cos(a) * d + Math.cos(b) * r, y + Math.sin(a) * d + Math.sin(b) * r]); } } return p; };
+
   const face = (pts, hex, x, y, z) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p)))); return paint(g, hex, x, y, z); }, strip = (w, h, d, hex, x, y, z, s = 1) => { const a = w / 2, b = h / 2, Q = [[[-a, -b, d], [a, -b, d], [a, b, d], [-a, b, d]], [[a, -b, d], [a, -b, 0], [a, b, 0], [a, b, d]], [[-a, -b, 0], [-a, -b, d], [-a, b, d], [-a, b, 0]]], g = quads(Q, hex); if (s < 0) g.rotateY(Math.PI); return g.translate(x, y, z); }; // a raised strip: front and two sides only
   const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), at = (g, x, y, z, ry = 0) => put(g, { at: [x, y, z], rot: [0, ry, 0] });
   // bulbs: one little diamond each, all in a single mesh. Far away a thin thread of light stands in for a string of them
