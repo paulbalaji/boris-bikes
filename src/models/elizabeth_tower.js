@@ -157,7 +157,7 @@ export function build(k, detail) {
 
   // ---------- turn everything onto the footprint; floodlit stone, iron and gold at night
   const turn = { rot: [0, YAW, 0] }; for (const s in P) put(P[s], turn); put(discs, turn); put(words, turn); put(span, turn);
-  const M = k.materials(), flood = (slot, code) => { const b = M[slot], m = b.clone(); m.vertexColors = true; m.onBeforeCompile = s => { b.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${code}`); }; m.customProgramCacheKey = () => b.customProgramCacheKey() + 'flood-et'; m.name = 'flood-' + slot; return { geo: k.merge(P[slot].map(g => g.index ? g.toNonIndexed() : g)), mat: m }; };
+  const M = k.materials(), flood = (slot, code) => { const b = M[slot], m = b.clone(); m.vertexColors = true; m.onBeforeCompile = s => { b.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${code}`); }; m.customProgramCacheKey = () => b.customProgramCacheKey() + 'flood-et-' + slot; m.name = 'flood-' + slot; return { geo: k.merge(P[slot].map(g => g.index ? g.toNonIndexed() : g)), mat: m }; };
   const lit = 'float up = .75 - kN.y * .45 + dot(kN.xz, vec2(-.55, -.35)) * .3;';
   const extra = [
     flood('stone', `if (uNight > .01) { ${lit} float g = .17 + .26 * exp(-kP.y / 14.) + .3 * smoothstep(46., 53., kP.y); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .54) * up * g * uNight; }`),
