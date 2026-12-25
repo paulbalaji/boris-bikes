@@ -31,6 +31,8 @@ export class Front {
   at(x, o = {}) { const { S, pts } = this, n = S.length; let i = 1; while (i < n - 1 && x > S[i]) i++; const L = S[i] - S[i - 1] || 1, tx = (pts[i * 2] - pts[i * 2 - 2]) / L, tz = (pts[i * 2 + 1] - pts[i * 2 - 1]) / L, d = x - S[i - 1]; o.x = pts[i * 2 - 2] + tx * d; o.z = pts[i * 2 - 1] + tz * d; o.tx = tx; o.tz = tz; o.nx = -tz; o.nz = tx; o.i = i; return o; }
   /** Whether something w metres wide, its middle at x, reaches into the mouth of a passage. */
   mouth(x, w) { return !!this.gaps?.some(([a, b]) => x + w / 2 > a && x - w / 2 < b); }
+  /** The stretches from x0 to x1 beside the mouths, which lie in order along the front. */
+  beside(x0, x1) { const o = []; for (const [a, b] of this.gaps || []) if (b > x0 && a < x1) { if (a > x0) o.push([x0, a]); x0 = b; } if (x0 < x1) o.push([x0, x1]); return o; }
   rnd(k) { return H.rnd(this, k); } range(k, a, b) { return H.range(this, k, a, b); } chance(k, p) { return H.chance(this, k, p); } pick(k, list) { return H.pick(this, k, list); }
 }
 
