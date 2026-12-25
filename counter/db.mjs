@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-const { DATABASE_URL } = process.env;
+const DATABASE_URL = process.env.DATABASE_URL || '';
 // Some hosts give a socket folder in ?host= and no host name, which new URL() refuses, printing the address and its password. So the address is taken apart with care and never shown.
 const socket = decodeURIComponent(/[?&]host=(\/[^&]*)/.exec(DATABASE_URL || '')?.[1] || '');
 /** The database, or null if no address is set. */

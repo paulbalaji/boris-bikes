@@ -11,7 +11,7 @@ const { PORT = 8080 } = process.env, MOST = +process.env.MAX_RIDERS || 300, SITE
 const FROM = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean); // empty: only pages from this same address
 const TICK = 100, NEAR = 250, LOSE = 300 /* a little further, so that nobody flickers at the edge */, CROWD = 30, QUIET = 5000, REACH = 20000;
 const HEARD = 40 /* metres, as in src/voice.js */, VOICES = 6 /* how many can be heard at once */, SAID = 512; // bytes in one voice message: the game sends about 200
-const IDLE = (+process.env.IDLE || 180) * 1000; // whoever sends no place for this long, such as a tab left in the background, makes room for somebody else
+const IDLE = (+(process.env.IDLE || 180) || 180) * 1000; // whoever sends no place for this long, such as a tab left in the background, makes room for somebody else
 const STREET = 5.5 /* messages a second about pedestrians: the game sends 5, and one more when it hands them all over */, BIG = TOP + MOST_PEOPLE * (LINE + LOOK);
 const NAMES = 1e6, COATS = 12;
 
