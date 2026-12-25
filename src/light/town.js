@@ -80,7 +80,7 @@ export class Town {
 
 /** Shadows of buildings far from the rider: one wide map, drawn again only after a good stretch of road. */
 export class FarShade {
-  constructor(r, town, size = phone ? 1536 : 3072, half = 620) {
+  constructor(r, town, size = 3072, half = 620) {
     this.r = r; this.town = town; this.half = half; this.size = size; this.rt = plainColour(new THREE.WebGLRenderTarget(size, size)); const d = this.rt.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
     this.cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 2400); this.sc = new THREE.Scene(); this.m = new THREE.Mesh(shed(town.walls), new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }' })); this.m.frustumCulled = false; this.sc.add(this.m); this.at = null;
   }
