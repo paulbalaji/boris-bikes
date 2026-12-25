@@ -12,11 +12,11 @@ const FASTEST = 17.5, apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), fell =
 /** On the bike, in the street and up for it. */
 const fit = r => !r.gone && !!r.at && !r.calm && !r.at.off;
 
-/** One rider's game says that they have run into another. True if it counts. say: (rider, message) */
+/** One rider's game says that they have run into another. Gives back whom they knocked off, or nobody if it does not count. say: (rider, message) */
 export function knock(r, m, now, say) {
   let o; for (const q of r.met) if (q.id === m.id) o = q; const l = Math.hypot(m.nx, m.nz), back = r.hitBy === o && now - r.hitAt < BACK; // they ran into each other: both go down, though the server hears of one first
-  if (!o || !(l > 0) || !Number.isFinite(l) || !fit(r) || !fit(o) || now < (r.struck || 0) + 500 || fell(o) || now < o.safe || !back && (fell(r) || now < r.safe) || r.at.v < 2 || apart(r.at, o.at) > 4 + (pace(r) + pace(o)) * .5) { if (o) say(r, { t: 'miss', id: o.id }); return false; } // the places are up to half a second old
-  r.struck = now; o.hitBy = r; o.hitAt = now; o.safe = now + FALL; const v = Math.min(FASTEST, r.at.v), two = n => +n.toFixed(2), q = { t: 'knock', by: r.id, id: o.id, vx: two(Math.sin(r.at.yaw) * v), vz: two(-Math.cos(r.at.yaw) * v), nx: two(m.nx / l), nz: two(m.nz / l) }; say(o, q); say(r, q); return true;
+  if (!o || !(l > 0) || !Number.isFinite(l) || !fit(r) || !fit(o) || now < (r.struck || 0) + 500 || fell(o) || now < o.safe || !back && (fell(r) || now < r.safe) || r.at.v < 2 || apart(r.at, o.at) > 4 + (pace(r) + pace(o)) * .5) { if (o) say(r, { t: 'miss', id: o.id }); return null; } // the places are up to half a second old
+  r.struck = now; o.hitBy = r; o.hitAt = now; o.safe = now + FALL; const v = Math.min(FASTEST, r.at.v), two = n => +n.toFixed(2), q = { t: 'knock', by: r.id, id: o.id, vx: two(Math.sin(r.at.yaw) * v), vz: two(-Math.cos(r.at.yaw) * v), nx: two(m.nx / l), nz: two(m.nz / l) }; say(o, q); say(r, q); return o;
 }
 
 /** To be called with every place that comes in: whoever has fallen, arrived or jumped is left alone for a while. */

@@ -96,7 +96,7 @@ function heard(r, data, binary) {
   if (m.t === 'name' && now - (r.named || 0) > 250) { r.named = now; r.name = nameIn(m.name); for (const o of r.eyes) say(o, { t: 'name', id: r.id, name: r.name }); }
   if (m.t === 'fall') fall(r, m, now);
   if (m.t === 'calm') r.calm = !!m.on;
-  if (m.t === 'knock' && r.at && knock(r, m, now, say)) for (const o of r.met) if (o.id === m.id) tag.knocked(r, o, now);
+  if (m.t === 'knock' && r.at) { const o = knock(r, m, now, say); if (o) tag.knocked(r, o, now); }
   if (m.t === 'bell' && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of r.eyes) say(o, { t: 'bell', id: r.id }); }
 }
 
