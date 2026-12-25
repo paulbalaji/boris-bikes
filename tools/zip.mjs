@@ -3,7 +3,7 @@
 import { bits, KX, KZ, gridLimit } from '../src/data.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { gzip } from 'node:zlib';
+import { deflateSync, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 
 const gz = promisify(gzip);
@@ -16,8 +16,9 @@ function stride(name) {
 
 // OSM uses 1e-7 degree coordinates. Store the exact scales with the data so
 // decoding doesn't depend on the browser's implementation of Math.cos.
-const grid = [KX / 1e7, KZ / 1e7];
-function onGrid(values) {
+// Kerbs and other lines worked out from them are rounded to the centimetre.
+const grids = [[KX / 1e7, KZ / 1e7], [.01, .01]];
+function onGrid(values, grid) {
   const xy = new Float32Array(values.buffer);
   for (let i = 0; i < xy.length; i++) {
     // Integers have no negative zero. Compare against the zero we'd actually decode.
@@ -66,18 +67,29 @@ function pack(parts) {
     const Type = bits[type];
     if (!Type) throw new Error('Unknown map type ' + type);
     const source = new Type(body.buffer, body.byteOffset + off, len);
-    const values = source.slice();
-    if (type === 'float32' && ['nodes', 'edge.xy', 'walk.xy', 'ring.xy'].includes(name)) {
-      if (onGrid(values)) section[4] = grid;
-      else values.set(source);
-    }
     const width = Type.BYTES_PER_ELEMENT, shift = 32 - 8 * width;
-    for (let i = 0; i < len; i++) {
-      // Sign-extend at the section's width, then zigzag so small negative steps also have zero high bytes.
-      const delta = (values[i] - (i < step ? 0 : values[i - step])) << shift >> shift;
-      const zig = (delta << 1) ^ (delta >> 31);
-      for (let j = 0; j < width; j++) body[off + j * len + i] = zig >>> (8 * j);
+    const planes = values => {
+      const out = Buffer.allocUnsafe(len * width);
+      for (let i = 0; i < len; i++) {
+        // Sign-extend at the section's width, then zigzag so small negative steps also have zero high bytes.
+        const delta = (values[i] - (i < step ? 0 : values[i - step])) << shift >> shift;
+        const zig = (delta << 1) ^ (delta >> 31);
+        for (let j = 0; j < width; j++) out[j * len + i] = zig >>> (8 * j);
+      }
+      return out;
+    };
+    let best = planes(source);
+    if (type === 'float32' && step === 2) {
+      // Keep whichever grid leaves the fewest bytes after gzip, or none if every grid costs more.
+      let size = deflateSync(best).length;
+      for (const grid of grids) {
+        const values = source.slice();
+        if (!onGrid(values, grid)) continue;
+        const next = planes(values), n = deflateSync(next).length;
+        if (n < size || (n === size && !section[4])) { best = next; size = n; section[4] = grid; }
+      }
     }
+    best.copy(body, off);
     section[3] = step;
   }
   return world(head, body);
