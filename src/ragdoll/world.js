@@ -1,5 +1,8 @@
 import { QI, add, cross, dot, len, mad, mul, qfromto, sub, vlerp } from './math.js';
 const RAY = 5; // the layer of the rays that look for ground and things: no body is in it
+/** Two more layers: walls, and the parts of people that walls let through. */
+export const WALL = 6,
+  THROUGH = 7;
 export const World = class {
   constructor(t, { gravity: n = -9.81, dt: s = 1 / 240 } = {}) {
     this.J = t;
@@ -7,7 +10,7 @@ export const World = class {
     this.g = -n;
     let A = new t.JoltSettings();
     A.mMaxWorkerThreads = 0;
-    let a = new t.ObjectLayerPairFilterTable(6);
+    let a = new t.ObjectLayerPairFilterTable(8);
     a.EnableCollision(0, 1);
     a.EnableCollision(0, 2);
     a.EnableCollision(1, 1);
@@ -16,16 +19,18 @@ export const World = class {
     // 3 and 4: loose things, such as a bike that has lost its rider. In 3 people pass through them, in 4 they do not; nobody takes either for the ground.
     for (const k of [3, 4]) for (const o of [0, 1, k]) a.EnableCollision(o, k);
     a.EnableCollision(2, 4);
-    for (const o of [0, 1]) a.EnableCollision(o, RAY);
-    let p = new t.BroadPhaseLayerInterfaceTable(6, 2),
+    for (const o of [0, 1, WALL]) a.EnableCollision(o, RAY);
+    for (const o of [2, 3, 4]) a.EnableCollision(o, WALL);
+    for (const o of [0, 1, 2, 4, THROUGH]) a.EnableCollision(o, THROUGH);
+    let p = new t.BroadPhaseLayerInterfaceTable(8, 2),
       c = new t.BroadPhaseLayer(0),
       l = new t.BroadPhaseLayer(1);
-    p.MapObjectToBroadPhaseLayer(0, c);
+    for (const k of [0, WALL]) p.MapObjectToBroadPhaseLayer(k, c);
     p.MapObjectToBroadPhaseLayer(1, l);
-    for (const k of [2, 3, 4, RAY]) p.MapObjectToBroadPhaseLayer(k, l);
+    for (const k of [2, 3, 4, RAY, THROUGH]) p.MapObjectToBroadPhaseLayer(k, l);
     A.mObjectLayerPairFilter = a;
     A.mBroadPhaseLayerInterface = p;
-    A.mObjectVsBroadPhaseLayerFilter = new t.ObjectVsBroadPhaseLayerFilterTable(p, 2, a, 6);
+    A.mObjectVsBroadPhaseLayerFilter = new t.ObjectVsBroadPhaseLayerFilterTable(p, 2, a, 8);
     this.jolt = new t.JoltInterface(A);
     t.destroy(A);
     this.sys = this.jolt.GetPhysicsSystem();
@@ -120,16 +125,17 @@ export const World = class {
       sf: new t.ShapeFilter(),
       any: new t.BodyFilter(),
       lay: new t.DefaultObjectLayerFilter(pairs, RAY),
+      walls: new t.SpecifiedObjectLayerFilter(WALL),
     };
     this._rayObj = new t.RRayCast(new t.RVec3(0, 0, 0), new t.Vec3(0, -1, 0));
   }
-  ray(t, n, s) {
+  ray(t, n, s, walls = false) {
     let c = this._ray;
     if (
       (c.col.Reset(),
       (this._rayObj.mOrigin = this.tr(t)),
       (this._rayObj.mDirection = this.tv(mul(n, s))),
-      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, c.lay, c.any, c.sf),
+      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, walls ? c.walls : c.lay, c.any, c.sf),
       !c.col.HadHit())
     )
       return null;
