@@ -35,7 +35,7 @@ It logs when it opens and closes, and once a minute at most that London is full 
 | `HASTE` | 1 unless set. For the tests: makes the pauses and rounds of tag that many times shorter |
 | `ORIGINS` | Addresses whose pages may connect, separated by commas. Unless set, only pages from the server's own address |
 
-There is no limit for each address. Behind a proxy every line comes from the proxy, `X-Forwarded-For` can be forged unless you know how many proxies add to it, and a school shares one address: a wrong limit would lock out real riders. If somebody takes all the places, limit them at the proxy, which knows who they are.
+There is no limit for each address. Behind a proxy every line comes from the proxy, `X-Forwarded-For` can be forged unless you know how many proxies add to it, and a school shares one address: a wrong limit would lock out real riders. If somebody takes all the places, limit them at the proxy, which knows who they are. Connections that say nothing hold a place too, for 10 to 15 seconds; a stricter rule for them would not help, as saying hello costs nothing.
 
 If the game is hosted elsewhere, build it with `WORLD_URL=wss://your-server/world` and put the game's address in `ORIGINS`. Without `WORLD_URL` the game is built for riding alone.
 
