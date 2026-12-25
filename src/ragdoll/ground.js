@@ -1,6 +1,6 @@
 import { I, NAMES, PARENT, SIDE } from './rig.js';
-import { QI, add, clamp, cross, damp, dot, flat, len, lerp, mul, noise1, norm, qaxis, qconj, qmul, qnlerp, qrot, qvec, sat, smooth, sub, vlerp, wrap } from './math.js';
-import { catchWith, gripWith, regainFeet, scanCatches, startFall } from './fall.js';
+import { QI, add, clamp, cross, damp, dot, flat, len, lerp, mul, noise1, norm, qaxis, qconj, qmul, qnlerp, qrot, qvec, sat, smooth, sub, vlerp } from './math.js';
+import { catchWith, regainFeet, scanCatches, startFall } from './fall.js';
 import { groundReact } from './react.js';
 import { startGetup } from './getup.js';
 const torsoDown = (i) => [I.pelvis, I.spine, I.spine1, I.chest].some((t) => i.touching(t, 0.12));
@@ -17,16 +17,13 @@ export function startGround(i) {
     asym: t.sign(),
     ph: t.next() * 9,
     contact: i.fallS?.contact || [0, 0],
-    down: t.range(0.45, 1.7) + clamp(n * 0.05, 0, 1.1) + (i.wounds.length ? t.range(1.5, 3) : 0),
-    writhe: 0,
-    late: 0,
+    down: t.range(0.45, 1.7) + clamp(n * 0.05, 0, 1.1),
   };
 }
 export function ground(i, t) {
   let n = i.gs;
   n.t += t;
   scanCatches(i, n);
-  for (let b = 0; b < 2; b++) i.grip[b] && gripWith(i, b, n.t < 0.5, t);
   let s = i.b[I.chest],
     A = i.b[0],
     a = len(i.vel),
@@ -59,7 +56,7 @@ export function ground(i, t) {
       A.force(mul(C, 0.4));
     }
   }
-  if (d && !i.held) {
+  if (d) {
     let b = vlerp(i.b[I.calfL].p, i.b[I.calfR].p, 0.5),
       E = i.groundAt(b, 0.1, 3),
       C = Math.max(y, E ? A.p[1] - E.y : 0);
@@ -214,95 +211,11 @@ export function ground(i, t) {
     i.K[I.spine1] = i.K[I.chest] = lerp(i.K[I.chest], 0.35, b);
     let C = i.fwd(I.chest)[1];
     b > 0.4 && (i.mix(I.neck, qvec([C > 0 ? 0.25 : -0.12, 0, 0]), 0.03), (i.K[I.neck] = lerp(i.K[I.neck], 0.45, b)), (i.K[I.head] = lerp(i.K[I.head], 0.45, b)));
-    i.wounds.length && b > 0.3 ? writhe(i, n, t, b) : b > 0.2 && stir(i, n, t, b);
-    b > 0.15 && (i.rx.length || i.held) && groundReact(i, n, t, smooth(0.15, 0.5, b));
-    b > 0.2 && !i.rx.some((g) => g.e > 0.1) && !i.held && settle(i, n, t, b);
-    n.still > n.down && i.opt.getup && !i.stay && !i.held && !(i.wounds.length && i.opt.stayWounded !== false && i.t - i.wounds.at(-1).t < (i.opt.woundTime ?? 7)) && startGetup(i);
+    b > 0.2 && stir(i, n, t, b);
+    b > 0.15 && i.rx.length && groundReact(i, n, smooth(0.15, 0.5, b));
+    b > 0.2 && !i.rx.some((g) => g.e > 0.1) && settle(i, n, t, b);
+    n.still > n.down && startGetup(i);
   }
-}
-function writhe(i, t, n, s) {
-  t.wr = (t.wr || 0) + n;
-  let A = t.wr,
-    a = 0.62 + 0.38 * Math.exp(-A * 0.14),
-    p = 0.75 + 0.5 * Math.max(0, noise1(A * 0.55, t.ph + 40) + 0.3);
-  t.wp = (t.wp ?? 0) + n * (2.1 + 2.4 * a) * p;
-  let c = smooth(0.05, 0.5, A) * s,
-    l = (S, M = 0) => noise1(S, t.ph + M),
-    _ = i.legHurt,
-    u = norm(sub(i.b[I.chest].p, i.b[0].p)),
-    d = i.b[I.chest],
-    f = i.b[0];
-  t.side ??= _ !== undefined ? SIDE[_].s : t.asym;
-  let j = i.fwd(I.chest)[1],
-    y = i.left(I.chest)[1],
-    b = Math.atan2(y, j),
-    E = -t.side * (0.85 + 0.62 * Math.sin(t.wp * 0.5 + t.ph) + 0.3 * l(A * 0.7, 5)),
-    C = wrap(E - b),
-    g = torsoDown(i);
-  if (g) {
-    let S = dot(vlerp(d.w_, f.w_, 0.5), u);
-    t.heave = damp(t.heave || 0, Math.abs(C) > 0.5 && Math.abs(S) < 0.7 ? 1 : 0, 1.6, n);
-    let M = 185 * (1 + 1.2 * t.heave),
-      w = -clamp(C * 170 * (1 + 1.2 * t.heave), -M, M) * c * (0.6 + 0.4 * a),
-      T = mul(u, w - S * 16 * c);
-    d.torque(mul(T, 0.5));
-    f.torque(mul(T, 0.5));
-  }
-  SIDE.forEach((S, M) => {
-    let w = _ === undefined || M !== _,
-      T = 0.5 + 0.5 * Math.sin(t.wp + M * 2.2),
-      R = w ? a : 0.35,
-      N = w ? 0.35 + 1.05 * T * R + 0.15 * l(A, M) : 1.2 + 0.3 * Math.sin(t.wp * 0.5) * a,
-      L = w ? 0.45 + 1.35 * T * R + 0.15 * l(A * 1.1, M + 3) : 1.4 + 0.3 * l(A * 0.9, 8);
-    i.mix(S.thigh, qmul(qaxis([1, 0, 0], -N), qaxis([0, 0, 1], 0.05 * S.s)), c * 0.9);
-    i.mix(S.calf, qaxis([1, 0, 0], L), c * 0.9);
-    i.mix(S.foot, qaxis([1, 0, 0], 0.2 + 0.25 * l(A * 1.4, M + 30)), c * 0.8);
-    i.K[S.thigh] = lerp(i.K[S.thigh], 1, c);
-    i.K[S.calf] = lerp(i.K[S.calf], 0.95, c);
-    i.F[S.thigh] = 1.1;
-    i.F[S.calf] = 1;
-    w || ((i.K[S.thigh] = 1.6), (i.F[S.thigh] = 1.8), (i.K[S.calf] = 1.8), (i.F[S.calf] = 1.8));
-  });
-  let v = (0.17 + 0.17 * Math.sin(t.wp * 0.5 + 1) * a) * (1 - 0.8 * smooth(0.35, 0.8, j));
-  for (let S of [I.spine, I.spine1, I.chest]) {
-    i.mix(S, qvec([v, 0.1 * l(A * 0.8, 13), 0.1 * l(A * 0.7, 17)]), c * 0.9);
-    i.K[S] = lerp(i.K[S], 0.6, c);
-    i.F[S] = 0.8;
-  }
-  let k = nextStir(i, t, n, c, ['kick', 'curl', 'arch', 'kick']);
-  if (k) {
-    let S = k.e * a;
-    if (k.k === 'kick') {
-      let M = _ === undefined ? k.s : 1 - _,
-        w = SIDE[M],
-        T = Math.sin(((Math.PI * k.t) / k.dur) * 2) > 0 ? 1 : 0;
-      i.mix(w.thigh, qaxis([1, 0, 0], -(T ? 0.15 : 1.25)), S * 0.9);
-      i.mix(w.calf, qaxis([1, 0, 0], T ? 0.15 : 1.6), S * 0.9);
-      i.K[w.thigh] = i.K[w.calf] = 1.1;
-    } else {
-      let M = k.k === 'curl' ? 1 : -1;
-      for (let T of [I.spine, I.spine1, I.chest]) i.mix(T, qvec([M > 0 ? 0.33 : -0.1, 0.1 * k.sg, 0]), S * 0.8);
-      i.mix(I.neck, qvec([M * 0.38, 0.2 * k.sg, 0]), S * 0.9);
-      i.mix(I.head, qvec([M * 0.3, 0.15 * k.sg, 0]), S * 0.9);
-      i.K[I.neck] = i.K[I.head] = 0.8;
-      let w = mul(u, k.sg * 45 * S);
-      g && f.torque(w);
-    }
-  }
-  let $ = j > 0.5 ? 1 : 0;
-  (!k || k.k === 'kick') && i.mix(I.neck, qvec([0.2 + 0.22 * l(A * 1.2, 21) - 0.25 * $ * sat(l(A * 0.8, 22)), 0.4 * l(A * 0.9, 23), 0.1 * l(A, 24)]), c * 0.8);
-  i.mix(I.head, qvec([0.1 + 0.2 * l(A * 1.1, 25), 0.3 * l(A * 0.8, 26), 0]), c * 0.7);
-  i.K[I.neck] = lerp(i.K[I.neck], 0.65, c);
-  let x = y > 0 ? 1 : 0;
-  t.heave > 0.15 &&
-    i.reach(x, add(i.b[I.chest].c, mul(i.fwd(I.chest), 0.2)), {
-      w: t.heave * c * 0.8,
-      K: 0.5,
-      F: 0.6,
-    });
-  i.nurse(c, {
-    K: 0.7,
-  });
 }
 function settle(i, t, n, s) {
   t.sag ??= [0, 0, 0];

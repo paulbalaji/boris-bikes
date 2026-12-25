@@ -6,6 +6,7 @@
 const A = 46 * Math.PI / 180, CA = Math.cos(A), SA = Math.sin(A), OX = 26.6, OZ = -24.8;
 const toMap = ([x, z]) => [+(x * CA + z * SA + OX).toFixed(2), +(-x * SA + z * CA + OZ).toFixed(2)];
 
+import { faces } from './_chelsea.js';
 export const meta = {
   id: 'royal_hospital_chelsea', name: 'The Royal Hospital Chelsea',
   about: 'Founded by Charles II and designed by Christopher Wren, it has been home to the Chelsea Pensioners since 1692.',
@@ -15,38 +16,17 @@ export const meta = {
   solid: [[[-1.5, 15.5], [1.5, 15.5], [1.5, 18.5], [-1.5, 18.5]].map(toMap)],
 };
 
-/** A shared material with warm floodlights that come up after dark; glsl sets float f from kP (place) and kN (facing). */
-const floodMats = {}; function flood(src, key, glsl) {
-  if (floodMats[key]) return floodMats[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
-  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
-  return floodMats[key] = m;
-}
-
 export function build(k, detail) {
-  const { THREE, box, cyl, lathe, plate, wallWith, put, mirror, hash, card, spire, column, rod, archPts, pediment } = k;
+  const { THREE, box, cyl, lathe, plate, wallWith, put, mirror, hash, card, spire, column, rod, archPts, pediment, flood } = k;
   const far = detail > 0, PI = Math.PI, q = (a, b) => far ? b : a;
+  const { tri, quad, N, E, P, face, bx, sweep, at, bake } = faces(k, s => T.buf[s] ??= { p: [], n: [], c: [] });
   const STONE = 0xcbc5b6, PALE = 0xd6d1c4, GREY = 0xb5afa1, DARKST = 0x9d978a, BRICK = 0x7d5a48, DARK = 0x6b5042, RUB = 0x865241, WHITE = 0xdcd8cd, SLATE = 0x5b6067, LEAD = 0x868c90, GLASS = far ? 0x4b535a : 0x20272c, DOOR = 0x2b2a27;
 
-  // ================================================================ a quick way to lay many flat faces
-  const cols = new Map(), rgb = h => { let c = cols.get(h); if (!c) { const t = new THREE.Color(h); cols.set(h, c = [t.r, t.g, t.b]); } return c; };
   const mk = () => ({ buf: {}, geo: {} }), H = mk(), C = mk(); let T = H;                  // H is mirrored, C stands once
-  const bufOf = s => T.buf[s] ??= { p: [], n: [], c: [] };
-  const tri = (s, a, b, c, h, m = [1, 1, 1]) => { const B = bufOf(s), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, t = rgb(h); [a, b, c].forEach((p, i) => { B.p.push(p[0], p[1], p[2]); B.n.push(n[0] / l, n[1] / l, n[2] / l); B.c.push(t[0] * m[i], t[1] * m[i], t[2] * m[i]); }); };
-  const quad = (s, a, b, c, d, h, lo = 1, hi = lo) => { tri(s, a, b, c, h, [lo, lo, hi]); tri(s, a, c, d, h, [lo, hi, hi]); };
   const ring3 = (R, r, h) => k.paint(new THREE.TorusGeometry(R, r, 5, 18), h);
   const add = (s, ...g) => (T.geo[s] ??= []).push(...g.flat(4));
   // a frame on a wall: s metres to the right as you face it, y up, o out of the wall
-  const S = (z, x0) => ({ x: x0, z, dx: 1, dz: 0 }), N = (z, x1) => ({ x: x1, z, dx: -1, dz: 0 }), E = (x, z1) => ({ x, z: z1, dx: 0, dz: -1 }), W = (x, z0) => ({ x, z: z0, dx: 0, dz: 1 });
-  const P = (F, s, y, o) => [F.x + F.dx * s - F.dz * o, y, F.z + F.dz * s + F.dx * o], ang = F => Math.atan2(-F.dz, F.dx);
-  const face = (sl, F, s0, s1, y0, y1, o, h, lo, hi) => quad(sl, P(F, s0, y0, o), P(F, s1, y0, o), P(F, s1, y1, o), P(F, s0, y1, o), h, lo, hi);
-  /** A box standing out of the wall from o0 to o1, no back. Letters in `no` leave faces out: l r t b f. */
-  const bx = (sl, F, s0, s1, y0, y1, o0, o1, h, no = '') => {
-    const p = (s, y, o) => P(F, s, y, o); if (!no.includes('f')) quad(sl, p(s0, y0, o1), p(s1, y0, o1), p(s1, y1, o1), p(s0, y1, o1), h); if (!no.includes('l')) quad(sl, p(s0, y0, o0), p(s0, y0, o1), p(s0, y1, o1), p(s0, y1, o0), h);
-    if (!no.includes('r')) quad(sl, p(s1, y0, o1), p(s1, y0, o0), p(s1, y1, o0), p(s1, y1, o1), h); if (!no.includes('t')) quad(sl, p(s0, y1, o1), p(s1, y1, o1), p(s1, y1, o0), p(s0, y1, o0), h); if (!no.includes('b')) quad(sl, p(s0, y0, o0), p(s1, y0, o0), p(s1, y0, o1), p(s0, y0, o1), h);
-  };
-  /** A moulding: profile [[out, y], ...] going up the wall, mitred: e = 1 round an outer corner, -1 into an inner one, 0 square. */
-  const sweep = (sl, F, len, prof, h, e0 = 0, e1 = 0) => { for (let i = 0; i < prof.length - 1; i++) { const [a, y] = prof[i], [b, z] = prof[i + 1]; quad(sl, P(F, -a * e0, y, a), P(F, len + a * e1, y, a), P(F, len + b * e1, z, b), P(F, -b * e0, z, b), Array.isArray(h) ? h[i % h.length] : h); } };
-  const at = (F, s, o, g, y = 0) => put(g, { at: P(F, s, y, o), rot: [0, ang(F), 0] });
+  const S = (z, x0) => ({ x: x0, z, dx: 1, dz: 0 }), W = (x, z0) => ({ x, z: z0, dx: 0, dz: 1 });
 
   // ================================================================ windows and walls
   const sash = (F, s, y, w, h, cx = 3, cy = 6, tall = 0) => {                              // white box sash, nearly flush as in 1690
@@ -255,8 +235,6 @@ export function build(k, detail) {
       g.push(rod([-.29, .8, .37], [-.29, 1.34, .33], .022, G, .026, 8), k.skin([[.0, .1, 1], [.45, .5, 1], [.8, .85, 1], [1, 1, .6]].map(([v, , w]) => Array.from({ length: 9 }, (_, i) => { const u = i / 8 * 2 - 1; return [-u * (.36 - v * .16) , .12 + v * 1.36, -.2 - .1 * w * (1 - u * u) - (i % 2) * .035 * w - (1 - v) * .06]; }).reverse()).map(r => r.reverse()), G), k.skin([[0], [.5], [1]].map(([v]) => Array.from({ length: 5 }, (_, i) => { const u = i / 4 * 2 - 1; return [u * (.36 - v * .16), .12 + v * 1.36, -.2 - (1 - v) * .06]; })), G)); }
     add('gold', g.map(m => put(m, { at: [0, 2.35, Z], scale: 1.12 }))); }
 
-  // ================================================================ gather: bake the flat faces, mirror the halves
-  const bake = b => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(b.p.length / 3 * 2), 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); return g; };
   const parts = {}, collect = (t, m) => { for (const s of new Set([...Object.keys(t.buf), ...Object.keys(t.geo)])) { const a = [...(t.buf[s] ? [bake(t.buf[s])] : []), ...(t.geo[s] || [])]; const g = k.merge(a.map(x => x.index ? x.toNonIndexed() : x)); (parts[s] ??= []).push(...(m ? mirror(g) : [g])); } };
   collect(H, true); const mid = {}; { const keep = C.buf.plain, kg = C.geo.plain; mid.g = k.merge([...(keep ? [bake(keep)] : []), ...kg.map(x => x.index ? x.toNonIndexed() : x)]); delete C.buf.plain; delete C.geo.plain; } collect(C, false);
   // floodlights on the portico and the lantern

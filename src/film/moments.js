@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { model } from '../world.js';
 import { compile, decal, card } from '../kit.js';
-import { box, rbox, cyl, lathe, rod, merge, tube, ball } from '../shapes.js';
+import { box, cyl, lathe, merge } from '../shapes.js';
 import { loadBody, unpack } from '../people/crowd.js';
 import { solve, stride, NB, HOLD } from '../people/pose.js';
 import { palette, CAST } from '../people/cast.js';

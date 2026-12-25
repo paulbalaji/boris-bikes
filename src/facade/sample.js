@@ -1,6 +1,6 @@
 // A made-up street with five plots of one style, for tools/facade.mjs. Not part of the game.
 import * as THREE from 'three';
-import { noiseTexture, makeTextures, makeSigns } from '../textures.js';
+import { makeTextures, makeSigns } from '../textures.js';
 import { setNoise } from '../kit.js';
 import { Sky, Finish } from '../sky.js';
 import { STYLES } from './index.js';

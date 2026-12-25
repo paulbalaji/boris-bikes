@@ -30,7 +30,7 @@ const LIT = {}; function lamplit(k, slot) {
 }
 
 export function build(k, detail) {
-  const { THREE, cyl, lathe, plate, archPts, wallWith, put, roof, balustrade, column, body, hash, decal } = k, far = detail > 0, PI = Math.PI;
+  const { THREE, cyl, lathe, plate, archPts, wallWith, put, roof, balustrade, column, body, hash, decal, surface: geo } = k, far = detail > 0, PI = Math.PI;
   // ---- a fast bag: triangles go straight into arrays, through the current placement
   const bags = {}, M0 = new THREE.Matrix4().makeRotationY(TURN); let X = M0.clone(), flip = false; const cc = new Map(), tc = new THREE.Color();
   const lin = h => { let c = cc.get(h); if (!c) { tc.set(h); cc.set(h, c = [tc.r, tc.g, tc.b]); } return c; }, bag = s => bags[s] ||= { p: [], n: [], c: [], u: [] };
@@ -215,7 +215,7 @@ export function build(k, detail) {
   }));
 
   // ================= hand over
-  const geo = b => { const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', b.p, 3], ['normal', b.n, 3], ['color', b.c, 3], ['uv', b.u, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); return g; }, { atlas, carved, ...rest } = bags;
+  const { atlas, carved, ...rest } = bags;
   const lamps = far ? [] : ['stone', 'plain', 'brick', 'paint', 'matte', 'cloth', 'gold'].filter(s => rest[s]).map(s => { const g = geo(rest[s]); delete rest[s]; return { geo: g, mat: lamplit(k, s) }; });
   return { parts: Object.fromEntries(Object.entries(rest).map(([s, b]) => [s, geo(b)])), extra: [...lamps, atlas && decal(geo(atlas), 2048, 1024, (c, w, h) => paintAtlas(c, k), { glow: .9, key: 'covent-atlas', rough: .4 }), carved && decal(geo(carved), 1024, 240, (c, w, h) => { c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `600 60px ${k.FONT}`; c.fillStyle = '#4b453a'; if ('letterSpacing' in c) c.letterSpacing = '7px'; ['COVENT GARDEN MARKET', 'CENTRAL AVENUE', 'EAST COLONNADE'].forEach((t, i) => c.fillText(t, w / 2, 42 + i * 80, w - 20)); }, { clear: 1, key: 'covent-carved', rough: .9 })] };
 }

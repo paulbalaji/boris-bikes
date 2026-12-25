@@ -5,13 +5,10 @@ export const meta = {
   kind: 'treasure',
 };
 
-// a shared slot with a little warmth of its own after dark, so the treasure can be seen in the tray; rim adds a cool edge light for black things
-const own = {}; const lit = (k, slot, warm, rim = 0) => own[slot] ??= (() => { const a = k.materials()[slot], m = a.clone(); m.name = slot + '-lit'; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'lit' + warm + '/' + rim; m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += uNight * (diffuseColor.rgb * vec3(1., .82, .6) * ${warm.toFixed(3)} + vec3(.55, .7, 1.) * ${rim.toFixed(3)} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5));`); }; return m; })();
 const JAM = 0xffffff /* coloured by the china atlas */, CREAM = 0xfff0cc, TAU = Math.PI * 2;
 
 export function build(k, detail) {
-  const { THREE, put, lathe, tube, paint, hash, shade, lerp } = k, far = detail > 0, q = (a, b) => far ? b : a;
+  const { THREE, put, lathe, tube, paint, hash, shade, lerp, lit } = k, far = detail > 0, q = (a, b) => far ? b : a;
   const gold = [], china = [], food = [], leaf = [];
   const wob = (x, y, z, s) => (Math.sin(x * 2.3 + s) + Math.sin(y * 3.1 + s * 1.7 + x) + Math.sin(z * 2.7 - s * 2.1 + y * 1.3)) / 3;
 
@@ -134,5 +131,5 @@ export function build(k, detail) {
   const dc = k.decal(clean(k.merge(china)), 1024, 512, drawChina, { key: 'cream-tea-china', rough: .16 }), df = k.decal(clean(k.merge(food)), 1024, 512, drawFood, { key: 'cream-tea-food', rough: .82 }); for (const d of [dc, df]) { d.mat.userData.noShadow = false; d.mat.polygonOffset = false; } // these are solid things, not stickers
   df.mat.vertexColors = true;
   for (const [d, w] of [[dc, .16], [df, .26]]) { d.mat.onBeforeCompile = s => { s.uniforms.uNight = k.U.uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .6) * ${w} * uNight;`); }; d.mat.customProgramCacheKey = () => 'cream-tea' + w; }
-  return { parts: { leaf }, extra: [{ geo: clean(k.merge(gold)), mat: lit(k, 'gold', .18) }, dc, df] };
+  return { parts: { leaf }, extra: [{ geo: clean(k.merge(gold)), mat: lit('gold', .18) }, dc, df] };
 }

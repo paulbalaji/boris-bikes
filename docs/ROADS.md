@@ -15,7 +15,7 @@
 | `road/decals.js` | small flat things: ironwork, words, stains, leaves |
 | `road/water.js` | the Thames, lakes, river walls, foam |
 
-`tools/kerb-ease.mjs` has been run over `public/data/ground.json`: where a street changes its width the map made the kerb jump sideways by half a metre to two metres in one step; about 4,800 such steps are now tapers of roughly 1 in 4, in road, paving, kerb and yellow lines alike. Some 1,000 steps are left where the triangles would have folded or something stands beside the kerb. Run it again after `tools/build_map.py`, before the bakes. `tools/lane-ease.mjs` does the same for `buildings.json`: it moves the corners of buildings that stood in the left lane of 89 small streets. Queenhithe and St Michael's Mews are left: no corner to move there.
+`tools/kerb-ease.mjs` has been run over `public/data/ground.json`: where a street changes its width the map made the kerb jump sideways by half a metre to two metres in one step; about 4,800 such steps are now tapers of roughly 1 in 4, in road, paving, kerb and yellow lines alike. Some 1,000 steps are left where the triangles would have folded or something stands beside the kerb. Run it again after `tools/build_map.py`, before the bakes. `tools/lane-ease.mjs` does the same for `buildings.json`: it moves the corners of buildings that stood in the left lane of 89 small streets. Two streets had no corner to move. The passage of St Michael's Mews was cut a metre short at both ends, which left a wall across each: such a passage is carried through to the street and the yard. Queenhithe has only 2.9 m between the river wall and the houses, not the 7.2 m that the map gives a street of its kind: such a street gets the width it has, in `streets.json`.
 
 Heights are never changed for riding: road is y = 0, paving is y = .12. Camber is shading only.
 
@@ -35,7 +35,7 @@ Paving at least 4.4 m from a kerb and 2.4 m from a wall counts as open ground. `
 
 1. Make one file, `src/road/decals/<id>.js`, which exports `kind` (or `kinds`, a list).
 2. Run `node tools/catalogue.mjs`. It writes `src/road/decals/index.js`; never edit that by hand. Files starting with `_` are helpers and are skipped. The tool also reports on models: lines saying MISSING scan file only mean the raw downloads are not on this machine. Success is the last line, `5 decal files` (one more than before).
-3. Look, from the saddle: make the folder `work/v`, then `node work/look.mjs name "lat,lon,yaw,morning,0"` writes `work/v/name0.png`. `yaw` there is in degrees. For kinds you place yourself, `node work/kinds.mjs name "your_kind:3,morning,0"` finds the third one on the map and photographs it.
+3. Look, from the saddle: `node tools/game.mjs work/try.png "lat,lon,1.6,yaw,0,66" --time morning`, with `yaw` in degrees.
 
 ```js
 import { grain } from './_draw.js';

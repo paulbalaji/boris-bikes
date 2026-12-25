@@ -1,5 +1,6 @@
 // A Chelsea Pensioner in ceremonial scarlets: long coat with brass buttons, five medals, white gloves, tricorne, stick. Front faces -z, so his right is +x.
 // Nobody in particular. The face and hair are painted on one small canvas, the way the Yeoman Warder's are; everything else is plain geometry.
+import { tailor, brush } from './_veteran.js';
 export const meta = {
   id: 'chelsea_pensioner', name: 'Chelsea Pensioner',
   about: 'Residents of the Royal Hospital are retired soldiers. The three-cornered hat comes out for ceremonies, the peaked cap for other days.',
@@ -10,9 +11,7 @@ const STICK = [.372, 0, -.185], GRIP = .93, WAIST = 1.0, CHIN = 1.522, D = Math.
 
 // the painted sheet, 512 x 384 units: x by angle, 110 degrees either side of the nose; y .19 at the top to -.04. Hair and beard along the foot
 function draw(c, W, k) {
-  const { hash, lerp } = k; c.scale(W / 512, W / 512); const cs = h => '#' + h.toString(16).padStart(6, '0');
-  const oval = (x, y, a, b, col, r = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, r, 0, 7); c.fill(); };
-  const blob = (x, y, r, col, sy = 1) => { c.save(); c.translate(x, y); c.scale(1, sy); const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(-r, -r, 2 * r, 2 * r); c.restore(); };
+  const { hash, lerp } = k; c.scale(W / 512, W / 512); const { cs, oval, blob } = brush(c);
   const curve = (w, col, ...p) => { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[2], p[3], p[4], p[5]); c.stroke(); };
   c.lineCap = 'round'; c.fillStyle = cs(SKIN); c.fillRect(0, 0, 512, 512); c.translate(256, 0); const FY = y => (.19 - y) / .23 * 384;
   for (let i = 0; i < 1500; i++) { c.fillStyle = i & 1 ? 'rgba(150,55,40,.10)' : 'rgba(255,228,205,.09)'; c.fillRect(hash(i, 25) * 512 - 256, hash(i, 26) * 384, 2.6, 2.2); }
@@ -38,17 +37,8 @@ function draw(c, W, k) {
 
 export function build(k, detail) {
   const { THREE, skin, rod, lathe, box, paint, plate, put, shade, lerp, clamp, merge, decal, tube } = k, far = detail > 0, q = (a, b) => far ? b : a, V = (...a) => new THREE.Vector3(...a);
-  const mix = (T, y, n) => { let i = 0; while (i < T.length - 2 && y > T[i + 1][0]) i++; const a = T[i], b = T[i + 1], f = clamp((y - a[0]) / (b[0] - a[0]), 0, 1); return lerp(a[n], b[n], f); };
-  const gauss = (x, y, x0, y0, sx, sy) => Math.exp(-(((x - x0) / sx) ** 2) - ((y - y0) / sy) ** 2);
-  const grid = (rows, uv, hex = 0xffffff, o = {}) => { const g = skin(rows, hex, o), n = rows.length, m = rows[0].length, A = []; for (let i = 0; i < n - 1; i++) for (let j = 0; j < (o.closeU ? m : m - 1); j++) for (const [a, b] of [[i, j], [i, j + 1], [i + 1, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]) { const [x, y] = uv ? uv(a, b) : [0, 0]; A.push(x / 512, 1 - y / 512); } g.setAttribute('uv', new THREE.Float32BufferAttribute(A, 2)); return g; };
-  const smooth = g => { const p = g.attributes.position, n = g.attributes.normal, M = new Map(), key = i => `${Math.round(p.getX(i) * 5e3)},${Math.round(p.getY(i) * 5e3)},${Math.round(p.getZ(i) * 5e3)}`; for (let i = 0; i < p.count; i++) { const K = key(i), v = M.get(K) || V(0, 0, 0); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); M.set(K, v); } for (const v of M.values()) v.normalize(); for (let i = 0; i < p.count; i++) { const v = M.get(key(i)); n.setXYZ(i, v.x, v.y, v.z); } return g; };
-  // tube of changing section through [x, y, z, r, r2]
-  const loft = (c, seg, n, hex, { ref = [1, 0, 0], cap = false, uv } = {}) => {
-    const cu = new THREE.CatmullRomCurve3(c.map(p => V(p[0], p[1], p[2])), false, 'centripetal'), F = V(...ref), m = c.length - 1, rows = [];
-    for (let i = 0; i <= n; i++) { const u = i / n, p = cu.getPoint(u), t = cu.getTangent(u), sx = F.clone().addScaledVector(t, -F.dot(t)).normalize(), sy = t.clone().cross(sx), a = Math.min(m - 1, Math.floor(u * m)), f = u * m - a, ff = f * f * (3 - 2 * f), r = lerp(c[a][3], c[a + 1][3], ff), s = lerp(c[a][4] ?? c[a][3], c[a + 1][4] ?? c[a + 1][3], ff); rows.push(Array.from({ length: seg }, (_, j) => { const w = j / seg * Math.PI * 2; return p.clone().addScaledVector(sx, Math.cos(w) * r).addScaledVector(sy, Math.sin(w) * s).toArray(); })); }
-    if (cap) { const mid = r => r.reduce((s, p) => s.map((v, x) => v + p[x] / seg), [0, 0, 0]), a = mid(rows[0]), b = mid(rows.at(-1)); rows.unshift(rows[0].map(() => a)); rows.push(rows[1].map(() => b)); }
-    return grid(rows, uv && ((i, j) => uv(i / n, j / seg)), hex, { closeU: true });
-  };
+  const { mix, gauss, grid, smooth, loft } = tailor(k, 512);
+
   const orb = (r, hex, a, b, at, rot = [0, 0, 0]) => put(paint(new THREE.SphereGeometry(1, a, b), hex), { at, rot, scale: r });
   const R = { cloth: [], leather: [] }, B = { cloth: [], gold: [] }, H = { cloth: [], gold: [] }, P = { matte: [], gold: [] }, face = [];
   if (far) { R.leather = R.cloth; B.gold = B.cloth; H.gold = H.cloth; P.gold = P.matte; }

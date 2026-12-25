@@ -38,7 +38,7 @@ The rest of the game knows three optional controls, set at each step. All are as
 
 The game's own drag, grass, brakes, kerbs and collisions act as usual, so jobs, docks and traffic need nothing special.
 
-- Push is watts / (85 kg x speed). 200 W gives about 30 km/h, 80 W about 19.
+- Push is watts / (85 kg x speed). After 25 seconds 200 W gives about 30 km/h, 80 W about 19.
 - With no watts, the bike slows a little more than with the keys. Otherwise it would creep on for more than a minute.
 - After 4 seconds without news from a trainer or power meter, its watts count as zero.
 - The pedal key keeps its say while it is held.

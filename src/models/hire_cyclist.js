@@ -11,7 +11,7 @@ const FA = [.31, -.59], RA = [.31, .56], BB = [.30, .04], ARM = .17; // axles an
 const HIP = [1.005, .325], THIGH = .435, SHIN = .41, FOOT = .27;     // leg: bone lengths, and how far the ankle is cocked
 
 export function build(k, detail) {
-  const { THREE, skin, rod, cyl, lathe, box, paint, clamp, lerp, mirror, put, shade, tube } = k, far = detail > 0, X = Math.PI / 2, V = (...a) => new THREE.Vector3(...a);
+  const { THREE, skin, rod, cyl, lathe, box, paint, clamp, lerp, mirror, put, shade, tube, cham } = k, far = detail > 0, X = Math.PI / 2, V = (...a) => new THREE.Vector3(...a);
   const q = (a, b) => far ? b : a, cr = (a, b, c, d, f) => b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
   // ---- a tube of changing section through [x, y, z, rx, ry]. at(u, w, off) gives any point of its surface; warp(p, u, w) bends it
   const loft = (c, { e = 2, ref = [1, 0, 0], warp } = {}) => {
@@ -29,7 +29,7 @@ export function build(k, detail) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
   };
   const rod3 = (a, b, r, hex) => { const A = V(...a), B = V(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 3, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); return paint(g, hex, ...A.add(B).multiplyScalar(.5).toArray()); };
-  const cham = (w, h, d, c, hex, ...p) => { const a = w / 2, b = h / 2, L = [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]], g = new THREE.ExtrudeGeometry(new THREE.Shape(L.map(v => new THREE.Vector2(...v))), { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return paint(g, hex, ...p); };
+
   const pol = (A, r, a) => [A[0] + Math.sin(a) * r, A[1] - Math.cos(a) * r]; // angle from straight ahead, up and over
 
   const P = { paint: [], matte: [], metal: [], cloth: [], tint: [], signal: [], glow: [] }, D = [];
@@ -134,7 +134,7 @@ export function build(k, detail) {
   { const knit = (g, f) => far ? g : shade(g, (x, y, z, c) => { if (f(x, y, z)) c.set(0x6d2327); });
     P.cloth.push(sweep(Array.from({ length: 9 }, (_, i) => { const a = 2.8 + i / 8 * 6.75; return [Math.sin(a) * .078, 1.512 - .012 * Math.cos(a), .176 - Math.cos(a) * .078, .027, .036]; }), SCARF, q(6, 4), q(14, 6), { ref: [0, 1, 0], cap: false }));
     if (!far) P.cloth.push(sweep(Array.from({ length: 9 }, (_, i) => { const a = 3.3 + i / 8 * 6.6; return [Math.sin(a) * .068, 1.548 + .01 * Math.cos(a * 2), .17 - Math.cos(a) * .07, .017, .027]; }), 0xb98422, 5, 13, { ref: [0, 1, 0], cap: false }));
-    P.cloth.push(knit(sweep([[-.05, 1.51, .245, .03, .014], [-.085, 1.5, .325, .044, .012], [-.1, 1.455, .405, .05, .009], [-.092, 1.42, .49, .054, .008], [-.105, 1.405, .575, .057, .007]], SCARF, q(5, 4), q(15, 3), { e: 3 }), (x, y, z) => (z > .5 && z < .52) || (z > .54 && z < .56))); 
+    P.cloth.push(knit(sweep([[-.05, 1.51, .245, .03, .014], [-.085, 1.5, .325, .044, .012], [-.1, 1.455, .405, .05, .009], [-.092, 1.42, .49, .054, .008], [-.105, 1.405, .575, .057, .007]], SCARF, q(5, 4), q(15, 3), { e: 3 }), (x, y, z) => (z > .5 && z < .52) || (z > .54 && z < .56)));
     if (!far) for (let i = 0; i < 7; i++) { const x = -.105 + (i - 3) * .0165; P.cloth.push(rod3([x, 1.405, .572], [x + .004 * Math.sin(i * 3), 1.396 + .004 * (i & 1), .61], .004, SCARF)); } }
   // neck
   P.matte.push(rod([0, 1.46, .19], [0, 1.6, .165], .052, SKIN, .05, q(8, 5)));
@@ -184,7 +184,7 @@ export function build(k, detail) {
     // helmet: rows across from right to left, columns front to back; vents are sunk and dark
     const deg = far ? [0, 30, 65, 97] : [0, 6, 17, 23, 29, 41, 46.5, 52, 68, 83, 98], A = [...deg.slice(1).reverse().map(a => -a), ...deg], vent = a => { const d = Math.abs(a); return d < 5.9 || (d > 17.1 && d < 28.9) || (d > 41.1 && d < 51.9); }, cols = far ? [0, .33, .67, 1] : [0, .06, .16, .32, .48, .58, .72, .86, 1], open = v => (v > .17 && v < .47) || (v > .59 && v < .85);
     const he = (a, v, o) => { const t = a * Math.PI / 180, f = lerp(-X, X, v), sc = Math.cos(f) ** .8, r = o - (vent(a) && open(v) ? .016 : 0), nz = Math.sin(f); return [Math.sin(t) * (.094 + r) * Math.max(sc, .18), .15 + (Math.cos(t) * .112 + r) * Math.max(Math.cos(f), .0) - .016 * nz * (nz > 0 ? 1.4 : -.2), .006 + nz * (.126 + r) - Math.cos(t) * .0]; };
-    const hr = A.map(a => cols.map(v => he(a, v, 0))), hg = skin(hr, HELM); 
+    const hr = A.map(a => cols.map(v => he(a, v, 0))), hg = skin(hr, HELM);
     if (!far) { let t = 0; const cc = hg.attributes.color, dk = new THREE.Color(0x15171a), rim = new THREE.Color(0x2b3036); for (let i = 0; i < A.length - 1; i++) for (let j = 0; j < cols.length - 1; j++) { const am = (A[i] + A[i + 1]) / 2, vm = (cols[j] + cols[j + 1]) / 2 + 1e-6, dark = vent(am) && open(vm), low = Math.abs(am) > 82; for (let m = 0; m < 6; m++, t++) if (dark || low) (dark ? dk : rim).toArray(cc.array, t * 3); } }
     H.push(hg, skin([-98, -50, 0, 50, 98].reverse().map(a => [0, .1, .3, .7, .9, 1].map(v => he(a, v, -.012))), 0x1a1c1f));
   }

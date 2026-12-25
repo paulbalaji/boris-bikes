@@ -5,7 +5,7 @@ About 60 to 220 people are out around the rider. There are 26 different bodies, 
 | File | What it does |
 |---|---|
 | `tools/people/cast/<id>.mjs` | **One person**: shape of the body, face, skin, and what they wear. Read only by the build tool |
-| `public/data/people/<id>.json` | The finished person (about 215 KB): one set of points, three lists of triangles (about 7,000, 1,700 and 340), a colour picture and a relief picture of 512 pixels |
+| `public/data/people/<id>.json` | The finished person (about 215 KB): one set of points, three lists of triangles (about 8,200, 1,950 and 340), a colour picture and a relief picture of 512 pixels |
 | `src/people/cast.js` | Who can appear, how fast they walk, what they may carry, and their colours |
 | `src/people/things.js` | Things to hold: umbrella, coffee, phone, bags, stick, camera, pushchair |
 | `src/people/pose.js` | Walking, running, standing, sitting and arm positions (`HOLD`) |

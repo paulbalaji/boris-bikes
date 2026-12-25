@@ -7,9 +7,6 @@ export const meta = {
 const RED = 0xc3201b, WHITE = 0xe8e6de, BODY = 0xe4531a, ORANGE = 0xe84a17, RUBBER = 0x1d1e20, YELLOW = 0xf0b90f, STEEL = 0x7d8387, WOOD = 0xb98d56;
 const HOLE = { x: .34, z: .02, a: .8, b: .52, d: .95, y: .022 };    // centre, half sizes, depth, height of the see-through lid
 
-/** Leaves out triangles nobody can see: hide(normal, centre) -> true. */
-const trim = (list, hide) => [list].flat(9).filter(Boolean).map(g0 => { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position.array, keep = []; for (let t = 0; t < p.length; t += 9) { const u = [p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]], v = [p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l > 1e-10 && !hide(n.map(q => q / l), [0, 1, 2].map(i => (p[t + i] + p[t + 3 + i] + p[t + 6 + i]) / 3))) keep.push(t / 9); } if (!keep.length) return null; const o = g.clone(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize * 3, A = new a.array.constructor(keep.length * w); keep.forEach((t, i) => A.set(a.array.subarray(t * w, t * w + w), i * w)); const b = a.clone(); b.array = A; b.count = keep.length * 3; o.setAttribute(k, b); } return o; }).filter(Boolean);
-
 // The road cannot be cut, so the hole is a flat lid whose shader looks down into a pit: each pixel follows the eye's ray to walls, floor and pipes.
 let pitMat;
 function pit(k) {
@@ -92,7 +89,7 @@ function sheet(c, w) {
 }
 
 export function build(k, detail) {
-  const far = !!detail, T = k.THREE, { put, box, cyl, rod, lathe, shade, hash } = k, matte = [], paint = [], plain = [], metal = [], signs = [], lampA = [], lampB = [];
+  const far = !!detail, T = k.THREE, { put, box, cyl, rod, lathe, shade, hash, trim } = k, matte = [], paint = [], plain = [], metal = [], signs = [], lampA = [], lampB = [];
   // box with chamfered edges, 60 triangles
   const rbox = (w, h, d, r, hex, ...p) => { const a = w / 2, b = h / 2, v = Math.min(r * .7, d * .25), S = new T.Shape([[-a + r, -b], [a - r, -b], [a, -b + r], [a, b - r], [a - r, b], [-a + r, b], [-a, b - r], [-a, -b + r]].map(q => new T.Vector2(...q))), g = new T.ExtrudeGeometry(S, { depth: d - v * 2, bevelEnabled: true, bevelThickness: v, bevelSize: v, bevelOffset: -v, bevelSegments: 1 }); g.translate(0, 0, -d / 2 + v); return k.paint(g, hex, ...p); };
   const C = h => new T.Color(h), DIRT = C(0x6d6354), dirty = (g, top = .3, amt = .45) => [g].flat(9).map(q => shade(q, (x, y, z, c) => { const f = Math.max(0, 1 - y / top); if (f > 0) c.lerp(DIRT, f * amt * (.6 + .4 * hash(Math.round(x * 30), Math.round(z * 30)))); }));
@@ -103,7 +100,7 @@ export function build(k, detail) {
   const barrier = (L, at, ry, seed, ft = .33) => {
     const tone = C(BODY).multiplyScalar(.9 + hash(seed, 1) * .14).getHex(), m = [], p = [], n = 8, w = (L - .1) / n, B = far ? (a, b, c, r, ...q) => box(a, b, c, ...q) : rbox;
     m.push(B(L, .21, .046, .03, tone, 0, .885, 0), B(L - .04, .16, .046, .025, tone, 0, .23, 0));
-    for (let i = 0; i < n; i++) p.push(box(w, .15, .054, (i + seed) % 2 ? WHITE : RED, (i - (n - 1) / 2) * w, .885, 0)); 
+    for (let i = 0; i < n; i++) p.push(box(w, .15, .054, (i + seed) % 2 ? WHITE : RED, (i - (n - 1) / 2) * w, .885, 0));
     if (far) for (const s of [-1, 1]) m.push(box(.05, .6, .04, tone, s * (L / 2 - .035), .5)); else {
       for (const s of [-1, 1]) m.push(rbox(.055, .74, .044, .015, tone, s * (L / 2 - .0285), .52, 0), cyl(.017, .017, .16, tone, 5, s * (L / 2 + .008), .72, 0), cyl(.017, .017, .16, tone, 5, s * (L / 2 + .008), .36, 0));
       m.push(box(L - .08, .035, .032, tone, 0, .55, 0)); const v = 6; for (let i = 0; i < v; i++) m.push(box(.03, .49, .028, tone, (i - (v - 1) / 2) * (L - .1) / (v + 1), .545, 0));

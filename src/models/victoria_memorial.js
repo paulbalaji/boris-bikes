@@ -5,6 +5,7 @@ const circle = Array.from({ length: 40 }, (_, i) => { const a = i / 40 * Math.PI
 const LIONS = [[-1, 1], [1, 1], [1, -1], [-1, -1]];                                            // Progress, Peace, Agriculture, Manufacture
 const plinthRing = ([sx, sz]) => [[8.7, 21], [11.7, 21], [11.7, 26], [8.7, 26]].map(([x, z]) => world(x * sx, z * sz));
 
+import { carver } from './_memorial.js';
 export const meta = {
   id: 'victoria_memorial', name: 'Victoria Memorial',
   about: 'Unveiled in 1911, it carries a marble Queen Victoria gazing up The Mall and a gilded Winged Victory on top.',
@@ -15,40 +16,16 @@ export const meta = {
 const MARBLE = 0xd0cabd, MARBLE2 = 0xbfb9ac, BRONZE = 0x64573f, GOLD = 0xf3c65c, T = 2.2; // T: height of the terrace
 
 // the monument is floodlit after dark: the shared stone and gilding, plus warm light from below
-const far0 = d => d > 0 ? .28 : 1, lit = new Map();
+const lit = new Map();
 function flood(k, slot, power) {
   if (!lit.has(slot)) { const a = k.materials()[slot], m = a.clone(); m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .54) * uNight * ${power.toFixed(2)} * (.5 - .5 * kN.y) * mix(1., .5, smoothstep(5., 17., kP.y) * (1. - smoothstep(17., 17.3, kP.y)));`); }; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'vicmem' + power; m.name = slot; lit.set(slot, m); }
   return lit.get(slot);
 }
 
 export function build(k, detail) {
-  let LOD = far0(detail); const lod = (q, f) => { const was = LOD; LOD *= q; const g = f(); LOD = was; return g; };
-  const { THREE, hash, box, cyl, lathe, put, prism, merge, wallWith } = k, far = detail > 0, PI = Math.PI, { sin, cos, abs, max, min, exp, hypot } = Math;
-  const n_ = (a, lo = 5) => max(lo, Math.round(a * LOD)), sub_ = n => LOD < .5 ? 1 : LOD < .8 ? max(1, Math.round(n * .5)) : n, tmp = new THREE.Color(), mix = (a, b, t) => a + (b - a) * t;
+  const { THREE, hash, box, cyl, lathe, put, prism, wallWith } = k, far = detail > 0, PI = Math.PI, { sin, cos, abs, max, min, exp, hypot } = Math;
+  const { lod, n_, sub_, tmp, mix, surf, sweep, mould, square, catmull, limb, seatRobe, standRobe, feather, all } = carver(k, detail);
 
-  // ---- surfaces with colour in the folds: f(u, v) -> [x, y, z, brightness]
-  function surf(nu, nv, f, hex, close = true) {
-    const P = [], K = [], I = [], m = close ? nu : nu + 1; tmp.set(hex); const { r, g, b } = tmp;
-    for (let i = 0; i <= nv; i++) for (let j = 0; j < m; j++) { const q = f(j / nu, i / nv), s = q[3] ?? 1; P.push(q[0], q[1], q[2]); K.push(r * s, g * s, b * s); }
-    const same = (a, b) => abs(P[a * 3] - P[b * 3]) + abs(P[a * 3 + 1] - P[b * 3 + 1]) + abs(P[a * 3 + 2] - P[b * 3 + 2]) < 1e-5; // skip the slivers at the poles
-    for (let i = 0; i < nv; i++) for (let j = 0; j < nu; j++) { const a = i * m + j, c = i * m + (j + 1) % m; if (!same(a, c)) I.push(a, c, a + m); if (!same(a + m, c + m)) I.push(c, c + m, a + m); }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); G.setIndex(I); G.computeVertexNormals(); return G.toNonIndexed();
-  }
-  // profile [[r, y], ...] swept round the axis between two angles; crisp profile, smooth round
-  function sweep(prof, seg, hex, a0 = 0, a1 = PI * 2) {
-    const P = [], N = [], push = (p, a, n) => { P.push(sin(a) * p[0], p[1], cos(a) * p[0]); N.push(sin(a) * n[0], n[1], cos(a) * n[0]); };
-    for (let i = 0; i < prof.length - 1; i++) { const p = prof[i], q = prof[i + 1], l = hypot(q[0] - p[0], q[1] - p[1]) || 1, n = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; for (let j = 0; j < seg; j++) { const a = mix(a0, a1, j / seg), b = mix(a0, a1, (j + 1) / seg); push(p, a, n); push(p, b, n); push(q, a, n); push(p, b, n); push(q, b, n); push(q, a, n); } }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return k.paint(G, hex);
-  }
-  // profile [[out, y], ...] run round a plan ring (same turning sense as sweep), mitred at the corners
-  function mould(ring, prof, hex) {
-    const n = ring.length, E = ring.map((p, i) => { const q = ring[(i + 1) % n], l = hypot(q[0] - p[0], q[1] - p[1]); return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; });
-    const M = E.map((e, i) => { const d = E[(i + n - 1) % n], c = 1 + e[0] * d[0] + e[1] * d[1]; return [(e[0] + d[0]) / c, (e[1] + d[1]) / c]; }), at = (i, [o, y]) => { i %= n; return [ring[i][0] + M[i][0] * o, y, ring[i][1] + M[i][1] * o]; }, P = [];
-    for (let s = 0; s < prof.length - 1; s++) for (let i = 0; i < n; i++) { const a = at(i, prof[s]), b = at(i + 1, prof[s]), c = at(i, prof[s + 1]), d = at(i + 1, prof[s + 1]); P.push(...a, ...b, ...c, ...b, ...d, ...c); }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.computeVertexNormals(); return k.paint(G, hex);
-  }
-  const square = a => [[-a, a], [a, a], [a, -a], [-a, -a]];
-  const catmull = (L, t) => { const n = L.length - 1, x = min(n - 1e-6, max(0, t * n)), i = Math.floor(x), f = x - i, a = L[max(0, i - 1)], b = L[i], c = L[i + 1], d = L[min(n, i + 2)]; return b.map((_, q) => { const A = a[q] ?? 0, B = b[q] ?? 0, C2 = c[q] ?? 0, D = d[q] ?? 0; return .5 * (2 * B + (C2 - A) * f + (2 * A - 5 * B + 4 * C2 - D) * f * f + (3 * B - A - 3 * C2 + D) * f * f * f); }); };
   // cloth: rings [y, cx, cz, rx, rz, fold depth], folds sharpen into ridges and shade themselves
   function robe(rings, hex, { seg = 40, sub = 3, folds = 9, seed = 1, twist = .8, cut } = {}) {
     seg = n_(seg, 8); const nv = far ? Math.ceil((rings.length - 1) * .75) : (rings.length - 1) * sub_(sub), amp = far ? .5 : 1;
@@ -58,11 +35,7 @@ export function build(k, detail) {
       const d = (1 - w) * .72 + w2 * .28, f = (1 + (d - .4) * (q[5] || 0) * amp) * (cut ? cut(a, q[0]) : 1); return [q[1] + sin(a) * q[3] * f * end, q[0], q[2] + cos(a) * q[4] * f * end, 1 - min(.5, (1 - d) * (q[5] || 0) * 2.6)];
     }, hex);
   }
-  // round limb through points [x, y, z, r], frames carried along so that it never twists
-  function limb(pts, hex, seg = 9, sub = 4, mod) {
-    seg = n_(seg, 4); const nv = far ? max(2, Math.ceil((pts.length - 1) * .6)) : (pts.length - 1) * sub_(sub), R = [], V = (x, y, z) => new THREE.Vector3(x, y, z); for (let i = 0; i <= nv; i++) R.push(catmull(pts, i / nv)); let nx = null; const F = R.map((q, i) => { const a = R[max(0, i - 1)], b = R[min(nv, i + 1)], t = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (!nx) nx = abs(t.x) < .8 ? V(1, 0, 0) : V(0, 0, 1); nx.addScaledVector(t, -nx.dot(t)).normalize(); return [nx.clone(), t.clone().cross(nx)]; });
-    return surf(seg, nv + 2, (u, v) => { const i = Math.round(v * (nv + 2)) - 1, c = min(nv, max(0, i)), q = R[c], e = i < 0 || i > nv ? 0 : 1, a = u * PI * 2, [x, y] = F[c], m = mod ? mod(a, c / nv) : 1, X = cos(a) * q[3] * e * m, Y = sin(a) * q[3] * e * m; return [q[0] + x.x * X + y.x * Y, q[1] + x.y * X + y.y * Y, q[2] + x.z * X + y.z * Y, mod ? min(1, .3 + m * .7) : 1]; }, hex);
-  }
+
   const blob = (rx, ry, rz, hex, x = 0, y = 0, z = 0, d = null, nu = 14, nv = 9) => surf(n_(nu, 5), n_(nv, 3), (u, v) => { const a = u * PI * 2, b = (v - .5) * PI, X = sin(a) * cos(b), Y = sin(b), Z = cos(a) * cos(b), f = d ? d(a, b, X, Y, Z) : 1; return [x + X * rx * f, y + Y * ry * f, z + Z * rz * f, d ? min(1, .35 + .65 * f) : 1]; }, hex);
   // a head looking along +z, chin near y = -.11
   function head(hex, { hair = 'bun', fine = 1, full = 0 } = {}) {
@@ -82,11 +55,7 @@ export function build(k, detail) {
     for (const [s, L] of [[-1, o.legR], [1, o.legL]]) if (L) { const [q, a] = L, hp = [s * .09, py - .03, 0], cv = o.cover ? 1.12 : 1; P.push(limb([[...hp, .1 * cv], [mix(hp[0], q[0], .5), mix(hp[1], q[1], .5), mix(hp[2], q[2], .5), .088 * cv], [...q, .062 * cv], [mix(q[0], a[0], .35), mix(q[1], a[1], .35), mix(q[2], a[2], .35) - .012, .06 * cv], [...a, .036 * cv]], h, 10, 3)); if (far) continue; const f = o.foot?.[s] ?? [0, -.03, .16]; P.push(limb([[a[0], a[1] - .015, a[2] - .05, .034], [a[0], a[1] - .02, a[2] + .03, .043], [a[0] + f[0], a[1] + f[1], a[2] + f[2], .026]], h, 7, 2)); }
     if (o.skirt) P.push(robe(o.skirt, h, { seg: o.fseg ?? 38, folds: o.folds ?? 11, seed: S + 3, twist: o.twist ?? .7 })); return P;
   }
-  const seatRobe = (w = 1, hem = 0) => [[hem, 0, .4, .3 * w, .27, .3], [.12, 0, .38, .26 * w, .25, .26], [.36, 0, .3, .24 * w, .3, .2], [.5, 0, .22, .25 * w, .35, .12], [.57, 0, .12, .24 * w, .3, .1], [.62, 0, .0, .21, .17, .1], [.72, 0, -.02, .17, .125, .1]];
-  const standRobe = (o = {}) => [[0, 0, o.back ?? -.02, .3, .27, .3], [.1, 0, o.back ?? -.02, .26, .23, .3], [.4, 0, 0, .215, .185, .26], [.7, 0, 0, .2, .165, .2], [.95, 0, 0, .185, .14, .14], [1.08, 0, 0, .135, .11, .1], [1.13, 0, 0, .12, .1, 0]];
 
-  // feathers and wings: leading edge given in a flat (out, up) frame, bent back by `sweepBack`
-  function feather(b, d, len, w, nrm, hex, th = .012) { const D = new THREE.Vector3(...d).normalize(), N = new THREE.Vector3(...nrm).normalize(), S = N.clone().cross(D).normalize(), R = far ? [[0, .6], [1, .5]] : [[0, .5], [.6, 1], [1, .12]], m = R.length - 1; return surf(4, m, (u, v) => { const [t, q] = R[Math.round(v * m)], a = u * PI * 2, x = cos(a) * w * q, y = sin(a) * th * (1.2 - t), dip = -t * t * len * .06; return [b[0] + D.x * len * t + S.x * x + N.x * (y + dip), b[1] + D.y * len * t + S.y * x + N.y * (y + dip), b[2] + D.z * len * t + S.z * x + N.z * (y + dip), .86 + .14 * abs(cos(a))]; }, hex); }
   function wing(side, { edge, ang, len, back = .5, hex, n = 15, w = .062 }) {
     const c = cos(back), s = -sin(back), to = (a, b, off = 0) => [side * (a * c - off * s * 0) + side * off * -s, b, a * s + off * c * 1], nrm = [side * -s, 0, c], P = [], L = far ? [[1, 1, 0]] : [[1, 1, 0], [.62, .92, 1], [.34, .85, 2]]; if (far) n = 6;
     for (const [q, ww, i] of L) for (let j = 0; j < n - i; j++) { const t = (j + .5 * (i % 2) + .3) / (n - .4), p = catmull(edge, min(1, t)), a = mix(ang[0], ang[1], t ** 1.15), ln = catmull(len.map(x => [x]), t)[0] * q * (1 + .05 * (hash(j, i) - .5)); P.push(feather(to(p[0], p[1], 0), [side * cos(a) * c, sin(a), cos(a) * s], ln, w * ww * (far ? 3 : 1), nrm, hex, .012 + i * .012)); }
@@ -220,6 +189,6 @@ export function build(k, detail) {
   const patina = g => k.shade(g, (x, y, z, c) => { const t = .5 + .5 * sin(x * 3.1 + sin(y * 4.3) * 1.4 + z * 2.7); c.lerp(tmp.set(0x64796a), .12 + .3 * t); });
   const weather = (g, amt = 1) => { const N = g.attributes.normal.array, P = g.attributes.position.array, K = g.attributes.color.array; for (let i = 0; i < N.length; i += 3) { const y = N[i + 1], f = 1 - amt * ((y < 0 ? -y * .3 : y > .6 ? .1 : 0) + .05 * (1 + sin(P[i] * 5 + P[i + 2] * 4)) * max(0, sin(P[i + 1] * .9 + 2))); K[i] *= f; K[i + 1] *= f * .995; K[i + 2] *= f * (1 - .03 * amt); } };
   for (const L of [stone, plain, bronze, gold, water, glow, low, lowS]) place(L); for (const L of [stone, plain, low, lowS]) L.forEach(g => weather(g)); if (!far) bronze.forEach(patina); for (const e of extra) place([e.geo]);
-  const all = L => merge(L.map(g => g.index ? g.toNonIndexed() : g)); extra.push({ geo: all(stone), mat: flood(k, 'stone', .85) }, { geo: all(plain), mat: flood(k, 'plain', .85) }, { geo: all(gold), mat: flood(k, 'gold', .8) });
+ extra.push({ geo: all(stone), mat: flood(k, 'stone', .85) }, { geo: all(plain), mat: flood(k, 'plain', .85) }, { geo: all(gold), mat: flood(k, 'gold', .8) });
   return { parts: { stone: lowS, plain: low, metal: bronze, water, glow }, extra };
 }
