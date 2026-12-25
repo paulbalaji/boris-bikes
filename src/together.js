@@ -110,7 +110,7 @@ export class Together {
     if (this.code && ws?.readyState === 1 && performance.now() - (this.asked || -1e9) > (high ? 1000 : 4000)) { this.asked = performance.now(); ws.send('{"t":"map"}'); } // where everybody is: often while looking at the city map, now and then while riding
     this.ear = { x: p.x, z: p.z, rx: Math.cos(bike.camYaw + bike.look), rz: Math.sin(bike.camYaw + bike.look) }; const at = performance.now() - this.clock - BEHIND; this.list.length = 0;
     this.voice.update(this.near, this.ear, this.ui.saved.vol); for (const r of this.near.values()) { this.glide(r, at, dt); if (!r.gone) this.list.push(r); }
-    for (const q of this.all) { const r = this.near.get(q.id); if (r && !r.gone) { q.x = r.x; q.z = r.z; } } this.fleet.list = this.list.filter(r => !r.fell); this.fleet.place(p.x, p.z, high); this.fleet.draw(t); this.bikes.list = this.list.filter(r => r.fell).map(r => r.bike); this.bikes.place(p.x, p.z, high); this.bikes.draw(t); for (const r of this.near.values()) this.label(r, dt, camera, high);
+    for (const q of this.all) { const r = this.near.get(q.id); if (r && !r.gone) { q.x = r.x; q.z = r.z; } } this.fleet.list = this.list.filter(r => !r.fell); this.fleet.place(p.x, p.z, high); this.fleet.draw(t); this.bikes.list = this.list.filter(r => r.fell).map(r => r.bike); this.bikes.place(p.x, p.z, high); this.bikes.draw(t); this.size = null; for (const r of this.near.values()) this.label(r, dt, camera, high);
   }
   /** Puts a rider where they were at that moment, between the two places known around it. If the news is late they roll on for a moment, then wait. */
   glide(r, at, dt) {
@@ -133,7 +133,7 @@ export class Together {
   /** The name over their head: only close by, and not through walls. */
   label(r, dt, camera, high) {
     const c = camera.position, d = Math.hypot(r.x - c.x, r.z - c.z); let on = !r.gone && !high && d < TAG; if (on && (r.look -= dt) < 0) { r.look = .25; r.open = this.streets.clear(c.x, c.z, r.x, r.z); } on &&= r.open;
-    let x, y; if (on) { const v = this.V ??= new THREE.Vector3(); v.set(r.x, r.y + CAPSULE + .22, r.z).project(camera); x = (v.x + 1) / 2 * innerWidth; y = (1 - v.y) / 2 * innerHeight; on = v.z < 1 && x > -60 && x < innerWidth + 60 && y > 0 && y < innerHeight; }
+    let x, y; if (on) { const v = this.V ??= new THREE.Vector3(); v.set(r.x, r.y + CAPSULE + .22, r.z).project(camera); const [w, h] = this.size ||= [innerWidth, innerHeight]; /* once a frame: on a phone, asking after a name has moved makes the browser work out the page again */ x = (v.x + 1) / 2 * w; y = (1 - v.y) / 2 * h; on = v.z < 1 && x > -60 && x < w + 60 && y > 0 && y < h; }
     if (!on) { if (r.tag) r.tag.style.display = 'none'; return; } if (!r.tag) { r.tag = document.createElement('span'); r.tag.textContent = r.name; this.tags.append(r.tag); } r.tag.classList.toggle('talk', this.voice.speaking(r.id)); r.tag.classList.toggle('it', !!r.it); const s = r.tag.style; s.display = ''; s.opacity = clamp((TAG - d) / 20, 0, 1).toFixed(2); s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
   }
 }

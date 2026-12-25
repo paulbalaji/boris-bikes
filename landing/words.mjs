@@ -1,12 +1,12 @@
 // The words of the landing page that are also given to search engines and AI assistants, so that all three always say the same. Used by tools/landing.mjs.
-/** One London day: the films behind the first screen. fine: there is an AV1 copy too; light and rain: what the ride starts with; at: where it starts (metres, as in the game) and which way it faces (degrees from north). */
+/** One London day: the films behind the first screen. fine: there is an AV1 copy too; at: where it starts (metres, as in the game) and which way it faces (degrees from north). */
 export const DAY = [
-  { id: 'westminster', fine: 1, hour: '8:10', place: 'Westminster Bridge', when: 'in the morning', light: 'morning', at: [480, 782, 270] },
-  { id: 'mall', hour: '13:00', place: 'The Mall', when: 'after lunch', light: 'noon', at: [-600, 510, 236] },
-  { id: 'stpauls', hour: '18:40', place: 'St Paul’s', when: 'in the golden hour', light: 'golden', at: [1840, -652, 80] },
-  { id: 'tower', hour: '19:50', place: 'Tower Bridge', when: 'at sunset', light: 'golden', at: [3660, 262] },
-  { id: 'albert', hour: '20:30', place: 'Albert Bridge', when: 'at dusk', light: 'golden', at: [-2660, 2910] },
-  { id: 'soho', hour: '22:15', place: 'Shaftesbury Avenue', when: 'at night, in the rain', light: 'night', rain: 1, at: [-370, -355] },
+  { id: 'westminster', fine: 1, hour: '8:10', place: 'Westminster Bridge', at: [480, 782, 270] },
+  { id: 'mall', hour: '13:00', place: 'The Mall', at: [-600, 510, 236] },
+  { id: 'stpauls', hour: '18:40', place: 'St Paul’s', at: [1840, -652, 80] },
+  { id: 'tower', hour: '19:50', place: 'Tower Bridge', at: [3660, 262] },
+  { id: 'albert', hour: '20:30', place: 'Albert Bridge', at: [-2660, 2910] },
+  { id: 'soho', hour: '22:15', place: 'Shaftesbury Avenue', at: [-370, -355] },
 ];
 /** Where the ride across the map stops. at: its share of the way is in route.json. */
 export const STOPS = [
@@ -29,7 +29,7 @@ export const FAQ = [
   ['Does it work on a phone?', 'It is made for a computer for now. It has touch controls and you can try it, but the city needs more memory than many phones have.'],
   ['Which part of London can I ride in?', 'About 8 by 5 kilometres of central London: from Chelsea and South Kensington in the west, through Westminster, Soho and the City, to Tower Bridge in the east.'],
   ['Are the streets real?', 'Yes. Streets, buildings and trees come from OpenStreetMap and Overture Maps, and the docks from Transport for London’s open data.'],
-  ['What is there to do?', 'Ride where you like, or take on 15 timed deliveries, photograph 56 sights for your album, find 30 golden bells and follow a tour of 21 real startup offices. You can ride in the morning, at noon, in the golden hour or at night, dry or in the rain.'],
+  ['What is there to do?', 'Ride where you like, or take on 15 timed deliveries, photograph 56 sights for your album, find 30 golden bells and follow a tour of 21 real startup offices. Every ride begins at London’s own hour and in its weather. The menu has other hours too, dry or in the rain.'],
   ['How do I steer?', 'W pedals, A and D steer, S brakes and Shift sprints. M opens the map. The arrow keys work too.'],
   ['Can I choose who rides?', 'Not yet. You ride as Rosie, a Londoner in a mustard jacket. The other riders on this page were filmed in the game and are people you pass in its streets.'],
   ['Can I use a smart trainer?', 'Yes. Smart trainers, smart bikes, power meters and heart rate straps connect over Bluetooth in Chrome and Edge. Your watts move the bike, and you can keep the ride as a .fit file.'],

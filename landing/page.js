@@ -9,9 +9,10 @@ self.RIDE = new Promise(ride => {
 
   // ---------- the film
   const film = $('.film'), bus = $('.bus'), poster = $('.film picture img'), faces = $$('.day button'), hold = $('.hold'), from = $('.go .from'), src = i => `./landing/ride-${DAY[i].id}${slim.matches ? '-s' : ''}`;
-  let [front, back] = $$('.film video'), now = 0, busy = false, want = null, held = false, seen = true, touched = false, chosen = null;
-  const tell = () => { const d = DAY[now]; from.innerHTML = 'You set off from <b></b>, <span></span>.'; const [b, s] = from.children; b.textContent = chosen ? chosen[0].split(',')[0] : d.place; s.textContent = d.when; };
-  const mark = i => { now = i; faces.forEach((b, k) => { b.setAttribute('aria-pressed', k === i); b.classList.remove('wait'); b.style.setProperty('--ran', k < i ? 1 : 0); }); tell(); };
+  let [front, back] = $$('.film video'), now = 0, busy = false, want = null, held = false, seen = true, touched = false, chosen = null, picked = null; // picked: a place whose film is still on its way
+ 
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), tell = () => { from.innerHTML = 'You set off from <b></b>. It is <b></b> in London.'; const [b, s] = from.children; b.textContent = chosen ? chosen[0].split(',')[0] : DAY[picked ?? now].place; s.textContent = clock.format(Date.now()); }; setInterval(() => gone || tell(), 2e4); // the ride has London's own hour and weather
+  const mark = i => { now = i; if (picked === i) picked = null; faces.forEach((b, k) => { b.setAttribute('aria-pressed', k === i); b.classList.remove('wait'); b.style.setProperty('--ran', k < i ? 1 : 0); }); tell(); };
   const av1 = !!document.createElement('video').canPlayType('video/mp4; codecs="av01.0.09M.10"'), film1 = i => src(i) + (DAY[i].fine && av1 && !slim.matches ? '-av1' : '') + '.mp4';
   /** Gets a film ready behind the one that is playing. Resolves to false if it cannot be had. */
   const load = i => { const v = back; if (v.dataset.i === String(i) && v.ready) return v.ready; v.dataset.i = i; v.preload = 'auto'; return v.ready = new Promise(ok => { const end = r => { clearTimeout(late); v.oncanplaythrough = v.onerror = null; ok(r); }, late = setTimeout(() => end(v.readyState > 2), 12000); v.oncanplaythrough = () => end(true); v.onerror = () => { if (!v.src.endsWith('-av1.mp4')) return end(false); v.src = src(i) + '.mp4'; v.load(); }; v.src = film1(i); v.load(); }); };
@@ -25,7 +26,7 @@ self.RIDE = new Promise(ride => {
   }
   const watch = () => { if (seen && front.duration && front.classList.contains('on')) { const left = front.duration - front.currentTime; faces[now].style.setProperty('--ran', clamp(front.currentTime / (front.duration - .3))); if (left < 1.05 && !busy && !held) change((now + 1) % DAY.length); } };
   const stills = i => { poster.previousElementSibling?.remove(); poster.src = src(i) + '.webp'; mark(i); };
-  faces.forEach((b, i) => b.onclick = () => { touched = true; chosen = null; if (still) return stills(i); if (held) hold.click(); change(i); });
+  faces.forEach((b, i) => b.onclick = () => { touched = true; chosen = null; if (still) return stills(i); picked = i === now ? null : i; tell(); if (held) hold.click(); change(i); });
   if (!still) {
     const first = () => load(0).then(ok => { if (!ok) return; back.classList.add('on'); [front, back] = [back, front]; back.ready = null; go(front); hold.hidden = false; (function tick() { watch(); if (!gone) requestAnimationFrame(tick); })(); setTimeout(() => { if (!busy) load(1); }, 2500); }); document.readyState === 'complete' ? first() : addEventListener('load', first);
     hold.onclick = () => { held = !held; hold.textContent = held ? 'Play' : 'Pause'; held ? front.pause() : go(front); }; const care = () => seen && !document.hidden ? go(front) : front.pause(); document.addEventListener('visibilitychange', care); new IntersectionObserver(([e]) => { seen = e.isIntersecting; care(); }, { threshold: .15 }).observe(film);
@@ -75,7 +76,7 @@ self.RIDE = new Promise(ride => {
 
   // ---------- off we go
   let gone = false; function start() {
-    if (gone) return; gone = true; self.SINCE = performance.now(); const d = DAY[now]; if (touched || !saved.time) try { localStorage.setItem(KEY, JSON.stringify({ ...saved, time: d.light, rain: d.rain || 0 })); } catch {}
+    if (gone) return; gone = true; self.SINCE = performance.now(); const d = DAY[picked ?? now];
     if (chosen) self.FROM = [chosen[1], chosen[2]]; else if (touched || !(saved.metres > 0)) self.FROM = d.at; const q = new URLSearchParams(location.search); q.set('ride', ''); history.pushState(null, '', '?' + q.toString().replace(/\bride=(?=&|$)/, 'ride')); // so that a reload goes back to the ride
     for (const v of $$('video')) { v.pause(); v.removeAttribute('src'); v.load(); } html.classList.remove('land'); land.remove(); scrollTo(0, 0); document.getElementById('view').focus({ preventScroll: true }); ride();
   }

@@ -25,6 +25,8 @@ The `Dockerfile` in the main folder makes one image of both. It listens on `PORT
 | Setting | What it does |
 |---|---|
 | `PORT` | 8080 unless set |
+| `TFL_KEY` | A free TfL app key for `/live`, the real roads ([docs/LIVE.md](../docs/LIVE.md)). Works without |
+| `LIVE` | `off` leaves out the real roads |
 | `SITE` | Folder of the built game to serve. Without it only the WebSocket is there |
 | `MAX_RIDERS` | 300 unless set (70 in the `Dockerfile`, because some hosts pass on only 80 requests at a time, and each rider holds one). More are turned away and ride alone |
 | `IDLE` | 180 unless set: seconds after which a rider who sends no place, such as a tab left in the background, makes room for somebody else. The game comes back when somebody looks at that tab |
@@ -37,7 +39,7 @@ While developing: `ORIGINS=http://localhost:5199 node world/server.mjs`, `npm ru
 
 ## Test it
 
-`npm test` here plays the server with pretend riders. `node test.mjs load 300` puts 300 riders in one crowd, which is the worst case, and prints the cost: about 60% of one processor, 112 MB, and 23 kB/s to each rider, most of it pedestrians.
+`npm test` here plays the server with pretend riders. `node test.mjs load 300` puts 300 riders in one crowd, which is the worst case, and prints the cost: about 25% of one processor, 150 MB, and 23 kB/s to each rider, most of it pedestrians.
 
 `node tools/ram.mjs` in the main folder plays the real game against a pretend rider: ramming, being rammed, tag, and "Leave me be". With a folder as its argument it also takes pictures, which without a graphics card is so slow that the round may run out in between.
 
@@ -56,7 +58,7 @@ Places are binary (`wire.mjs`); the rest is JSON. A place also says whether the 
 | game | `map` | asks where everybody is; the answer is `map` `{all: [[id, name, x, z, off the bike]]}` |
 | game | `ears` `{on}` | whether this rider wants to hear voices, and be heard |
 | both | voice (binary) | a few pieces of Opus, 512 bytes at most. Passed on to at most 40 m, and nobody hears more than six at once |
-| both | pedestrians (binary, first byte 254) | where the people are that this rider's game moves, five times a second, and now and then what they look like. Passed on to everybody who can see the rider |
+| both | pedestrians (binary, first byte 254) | where the people are that this rider's game moves, five times a second, and now and then what they look like. Passed on to everybody who can see the rider, without the people more than 150 m from them |
 | both | `fall` `{id, turn, x, z, yaw, v, ph, bx, bz, bh, bv, hl, hw, gx, gz}` | this rider has knocked somebody over: who, where, and where the bike was, or the car that slid into them. The server adds `by`, and drops what cannot be, such as a car of less than no length |
 | game | `calm` `{on}` | this rider cannot be run into just now, or does not want to be |
 | game | `knock` `{id, nx, nz}` | this rider has run into another, in that direction |

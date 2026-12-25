@@ -26,11 +26,13 @@ export class Rain extends THREE.Group {
         gl_FragColor = vec4(mix(vec3(.84, .87, .9), vec3(.72, .64, .52), n), min(ring * .55 + j * .8, 1.) * k * .55); }` }));
     drops.renderOrder = 20; hits.renderOrder = 19; for (const o of [drops, hits]) { o.frustumCulled = false; this.add(o); } this.visible = false; this.was = new THREE.Vector3(1e9, 0, 0); this.then = 0;
   }
+  /** How hard it rains, 0 to 1. */
+  much(k) { this.children[0].geometry.instanceCount = Math.round(DROPS * k); this.n = Math.round(HITS * k); this.hits.geometry.instanceCount = this.n; }
   /** Once a frame while it rains: cam sees it, streets knows the ground, [vx, vz] is how fast the rider goes. */
   update(cam, streets, vx = 0, vz = 0) {
     this.ride.value.set(vx, 0, vz); const t = U.uTime.value, c = cam.position, A = this.s.array, e = cam.matrixWorld.elements, yaw = Math.atan2(-e[8], -e[10]), wide = 2 * Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) + .3; if (t === this.then) return;
     const fresh = c.distanceTo(this.was) > 6 || t < this.then || t - this.then > 1; this.was.copy(c); this.then = t; // after a jump all of them start again, at different moments
-    let n = 0; for (let i = 0; i < HITS; i++) { const o = i * 4; if (!fresh && t - A[o + 3] < LIFE) continue; const r = 1.3 + Math.random() ** .7 * 12.5, a = yaw + (Math.random() - .5) * wide, x = c.x + Math.sin(a) * r + vx * .2, z = c.z + Math.cos(a) * r + vz * .2, on = streets.surface(x, z); n++;
+    let n = 0; for (let i = 0; i < (this.n ?? HITS); i++) { const o = i * 4; if (!fresh && t - A[o + 3] < LIFE) continue; const r = 1.3 + Math.random() ** .7 * 12.5, a = yaw + (Math.random() - .5) * wide, x = c.x + Math.sin(a) * r + vx * .2, z = c.z + Math.cos(a) * r + vz * .2, on = streets.surface(x, z); n++;
       A[o] = x; A[o + 1] = (on ? streets.height(x, z) : 0) + .015; A[o + 2] = z; A[o + 3] = fresh ? t - Math.random() * LIFE : t + Math.random() * .05; if (on < 0) A[o + 1] = -50; } // none on the river
     if (n) this.s.needsUpdate = true;
   }

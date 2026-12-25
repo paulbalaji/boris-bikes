@@ -16,6 +16,6 @@ export function wear(meshes) {
 }
 function make(from, name, code) {
   const m = new from.constructor().copy(from), key = from.customProgramCacheKey(); m.name = name; m.onBeforeCompile = (s, r) => {
-    from.onBeforeCompile(s, r); s.uniforms.tWear = tWear; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tWear;\n' + DROPS).replace('if (uWet > .05) { float k = uWet * smoothstep(.0028, .0008, px);', 'if (false) { float k = 0.;').replace('kRo = ro; kCo = co; kQ = q; }', `kRo = ro; kCo = co; kQ = q; }\n{ ${COMMON} ${code} diffuseColor.rgb = max(c, vec3(0.)); }`);
+    from.onBeforeCompile(s, r); s.uniforms.tWear = tWear; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tWear;\n' + DROPS).replaceAll('if (uWet > .05) { float k = uWet * smoothstep(.0028, .0008, px);', 'if (false) { float k = 0.;').replace('kRo = ro; kCo = co; kQ = q; }', `kRo = ro; kCo = co; kQ = q; }\n{ ${COMMON} ${code} diffuseColor.rgb = max(c, vec3(0.)); }`);
   }; m.customProgramCacheKey = () => 'worn' + name + key; return m;
 }

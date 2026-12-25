@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import * as K from './kit.js';
 import { noiseTexture } from './textures.js';
 import { Sky, Finish } from './sky.js';
-import { U } from './data.js';
 const cv = document.getElementById('view'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.toneMapping = THREE.NoToneMapping;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1.5, .05, 9000), fin = new Finish(R), nz = noiseTexture(); K.setNoise(nz); const sky = new Sky(R, scene, nz); sky.res = 4096; let W = 0, H = 0;
 const size = (w, h) => { if (w === W && h === H) return; W = w; H = h; R.setPixelRatio(1); R.setSize(w, h, false); fin.resize(w, h, 4); };

@@ -3,6 +3,7 @@
 // Two stacks of pictures: tStone is colour with the joint depth in alpha, tStoneN is slope (r, g), roughness (b) and a number per stone (a).
 import * as THREE from 'three';
 import { R } from './map.js';
+import { lean, phone } from '../lean.js';
 export const LAYER = { slab: 0, block: 1, plank: 2, sett: 3, granite: 4, dirt: 5, york: 6, mastic: 7, rolled: 8 }, TILE = [2.4, 3.2, 2.4, 3.2, 1.6, 4, 2.4, 1.6, 1.6]; // metres each picture covers
 
 /** Small helpers for every shader here: a steady hash and value noise that repeats every `per` cells. */
@@ -50,7 +51,10 @@ const FRAG = `precision highp float; varying vec2 u; uniform float mode, part; $
     if (part < .5) { surf(p); gl_FragColor = vec4(A, clamp(H * 40., 0., 1.)); } else { float e = T / 1024.; surf(p + vec2(e, 0.)); float x1 = H; surf(p - vec2(e, 0.)); float x0 = H; surf(p + vec2(0., e)); float y1 = H; surf(p - vec2(0., e)); float y0 = H; surf(p); vec3 n = normalize(vec3(x0 - x1, y0 - y1, 2. * e)); gl_FragColor = vec4(n.xy * .5 + .5, Ro, Id); } }`;
 
 export function bakeStone(renderer) {
-  const N = TILE.length, mk = srgb => { const t = new THREE.WebGLArrayRenderTarget(1024, 1024, N, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }); t.texture.wrapS = t.texture.wrapT = THREE.RepeatWrapping; t.texture.anisotropy = 8; return t; }, a = mk(true), b = mk(false);
+  // Halve each side for phone rides. The shader still measures slopes over
+  // the same distance, so the height and spacing of the stones stay fixed.
+  const size = phone && lean ? 512 : 1024;
+  const N = TILE.length, mk = srgb => { const t = new THREE.WebGLArrayRenderTarget(size, size, N, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }); t.texture.wrapS = t.texture.wrapT = THREE.RepeatWrapping; t.texture.anisotropy = 8; return t; }, a = mk(true), b = mk(false);
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { mode: { value: 0 }, part: { value: 0 } }, vertexShader: 'varying vec2 u; void main() { u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: FRAG }), q = new THREE.Mesh(tri, m), s = new THREE.Scene(), c = new THREE.Camera(); q.frustumCulled = false; s.add(q);
   const old = renderer.getRenderTarget(); for (const [k, t] of [a, b].entries()) for (let i = 0; i < N; i++) { t.texture.mipmapsAutoUpdate = i === N - 1; m.uniforms.mode.value = i; m.uniforms.part.value = k; renderer.setRenderTarget(t, i); renderer.render(s, c); } renderer.setRenderTarget(old); tri.dispose(); m.dispose(); R.tStone.value = a.texture; R.tStoneN.value = b.texture;
 }

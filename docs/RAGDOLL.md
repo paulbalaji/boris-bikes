@@ -43,4 +43,4 @@ Other riders get her place, her launch and the bike's place in the same 16 bytes
 
 - The physics takes 240 steps a second and at most 10 for one picture. Below 24 pictures a second, falls go in slow motion instead of stalling the game.
 - The recordings were made for a skeleton whose arms stand further from the body than those of the game's people. `makeRig` works out a turn for each bone (`fix`) that makes up for it. A new body in the cast needs nothing special.
-- The engine is about 2 MB, fetched only once the ride is under way. If it does not load, nobody falls over and the game goes on.
+- The engine is about 2 MB (0.7 MB zipped in builds), fetched only once the ride is under way. If it does not load, nobody falls over and the game goes on.

@@ -1,6 +1,6 @@
 // Loose locks. A shell of hair ends like a cap, so narrow strips with single strands painted on them are laid along the way the hair falls: thick at the hairline, the parting, the nape and the ends,
 // a few all over so that the outline is never smooth. All strips share three small pictures. Their normals are those of the hair under them, so they take the same light.
-import { V, NB, ST, clamp, smooth, lerp, hash, noise, normals, topo } from './geo.mjs';
+import { V, NB, ST, smooth, lerp, hash, noise, normals, topo } from './geo.mjs';
 export const CARD = { w: .013, l: .055 };
 /** Way the hair runs at q (any length). */
 export function way(F, m, q, n) { const o = m.o || {}, x = q[0], y = q[1], z = q[2], up = smooth(F.eye[1] + .03, F.top[1] - .01, y); let d;

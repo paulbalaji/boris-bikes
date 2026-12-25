@@ -62,7 +62,7 @@ vec3 roomLook(vec2 q, vec2 hs, vec3 rd, float id, float depth, float shop) {
 }`;
 
 const FACADE = /* glsl */`
-varying vec2 vP; flat varying vec3 vW; flat varying vec4 vS; flat varying vec2 vId; flat varying vec4 vC; varying vec3 vWp; flat varying vec3 vWn;
+varying vec2 vP; flat varying vec3 vW; flat varying vec4 vS; flat varying vec2 vId; flat varying vec3 vC; varying vec3 vWp; flat varying vec3 vWn;
 uniform highp sampler2D tFront; uniform sampler2D tSign; vec3 fCol, fEmis, fN; float fRough, fMetal, fGlass, fStreet, fSunny; vec3 fHouse;
 ${SKIN}
 ${SOAK}
@@ -111,7 +111,7 @@ ${WORN}
 ${ROOMS}
 ${SHOP}
 void front() {
-  int R = int(vId.x) * 65536 + int(vId.y); vec2 p = vP; float H = vW.y, top = H - p.y, aa = max(fwidth(p.x), fwidth(p.y)) * .7 + 1e-4, far = smoothstep(.04, .22, aa); vec4 r0 = fr(R), r1 = fr(R + 1), b0 = fr(R + 2), b1 = fr(R + 3); float seed = r0.y, dirt = r1.z; vec3 base = srgb(vC.rgb), trim = hexc(r1.x), fc = hexc(r1.y);
+  int R = int(vId.x) * 65536 + int(vId.y); vec2 p = vP; float H = vW.y, top = H - p.y, aa = max(fwidth(p.x), fwidth(p.y)) * .7 + 1e-4, far = smoothstep(.04, .22, aa); vec4 r0 = fr(R), r1 = fr(R + 1), b0 = fr(R + 2), b1 = fr(R + 3); float seed = r0.y, dirt = r1.z; vec3 base = srgb(vC), trim = hexc(r1.x), fc = hexc(r1.y);
   vec3 V = vWp - cameraPosition, wn = normalize(vWn), tg = normalize(cross(vec3(0., 1., 0.), wn)); vec3 rd = normalize(vec3(dot(V, tg), V.y, dot(V, wn))); float iz = 1. / max(.08, -rd.z);
   vec4 nA = texture2D(tNoise, p / 17. + seed * .37), nB = texture2D(tNoise, p / 3.1 + seed * .71); int nf = int(r0.z), k = int(dot(step(b0, vec4(p.y)), vec4(1.)) + dot(step(b1, vec4(p.y)), vec4(1.))); bool over = k >= nf; if (over) k = nf - 1; float yb = k < 1 ? vW.z : k < 5 ? b0[k - 1] : b1[k - 5], fl = float(k); if (r0.w > 0. && k == nf - 1 && !over) { float s = floor((p.y - yb) / r0.w); yb += s * r0.w; fl += s; }
   int F = R + 4 + k * 4; vec4 f0 = fr(F), f1 = fr(F + 1), f2 = fr(F + 2), f3 = fr(F + 3); float y = p.y - yb, kind = f0.w, mat = over ? r0.x : mod(f3.y, 16.), rust = over ? 0. : floor(f3.y / 16.) / 100.;
@@ -159,8 +159,8 @@ void front() {
 }
 void walls() {
   begin();
-  fEmis = vec3(0.); fN = vec3(0., 0., 1.); fMetal = 0.; fRough = .9; fGlass = 0.; fStreet = 0.; if (!gl_FrontFacing) { fCol = srgb(vC.rgb) * .5; fCol = mix(vec3(dot(fCol, vec3(.3, .6, .1))), fCol, .5); return; } if (vS.x > 39.5) { front(); return; }
-  float mt = vS.x, use = vS.y, lm = vS.z, seed = vId.y, W = vW.x, H = vW.y, y0 = vW.z; vec2 p = vP; vec3 base = srgb(vC.rgb); float aa = max(fwidth(p.x), fwidth(p.y)) * .7 + 1e-4, far = smoothstep(.04, .22, aa); vec4 nA = texture2D(tNoise, p / 17. + seed * .013), nB = texture2D(tNoise, p / 3.1 + seed * .007);
+  fEmis = vec3(0.); fN = vec3(0., 0., 1.); fMetal = 0.; fRough = .9; fGlass = 0.; fStreet = 0.; if (!gl_FrontFacing) { fCol = srgb(vC) * .5; fCol = mix(vec3(dot(fCol, vec3(.3, .6, .1))), fCol, .5); return; } if (vS.x > 39.5) { front(); return; }
+  float mt = vS.x, use = vS.y, lm = vS.z, seed = vId.y, W = vW.x, H = vW.y, y0 = vW.z; vec2 p = vP; vec3 base = srgb(vC); float aa = max(fwidth(p.x), fwidth(p.y)) * .7 + 1e-4, far = smoothstep(.04, .22, aa); vec4 nA = texture2D(tNoise, p / 17. + seed * .013), nB = texture2D(tNoise, p / 3.1 + seed * .007);
   if (mt >= 19.5) { // roofs
     if (mt < 20.5) { // flat: felt in sheets, asphalt, gravel, pale membrane or lead rolls, with patches, puddle marks and a gutter behind the parapet (vW.xy half sizes, vW.z 1 when the roof is a plain rectangle)
       bool lie = vW.x > .5 && vW.z > .5; vec2 e2 = vW.xy - abs(p); float k = h1(seed, 17.), big = step(260., vW.x * vW.y * 4.), e = lie ? min(e2.x, e2.y) : 4., lum = dot(base, vec3(.3, .6, .1)), wide = 1., line = .012; vec3 c = base;
@@ -206,12 +206,29 @@ export const MIRROR = 'material.specularColor = mix(material.specularColor, vec3
 export const ACROSS = '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\nif (fStreet > .01) { vec3 o = normalize((vec4(normal, 0.) * viewMatrix).xyz), up = getIBLIrradiance(normalize((viewMatrix * vec4(-o.x * .8, .6, -o.z * .8, 0.)).xyz)); vec3 e = up; \n#if NUM_DIR_LIGHTS > 0\n e += directionalLights[0].color * fSunny;\n#endif\n radiance = mix(radiance, e * fHouse * .3183, fStreet); }\n#endif';
 export const surfaces = T => ({ tWall: { value: T.wall ??= wallSurface() }, tNoise: { value: T.noise }, uNight: U.uNight, uWet: U.uWet, uDay: U.uDay });
 
-export function wallMat(T, signTex, frontTex) {
+export function wallMat(T, signTex, frontTex, faces) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .9 }); m.shadowSide = THREE.DoubleSide; m.name = 'walls';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, surfaces(T), { tSign: { value: signTex }, tFront: frontTex, tRooms: { value: rooms() } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aUv; attribute vec3 aW; attribute vec4 aS; attribute vec2 aId; attribute vec4 aC; varying vec2 vP; flat varying vec3 vW; flat varying vec4 vS; flat varying vec2 vId; flat varying vec4 vC; varying vec3 vWp; flat varying vec3 vWn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = aUv; vW = aW; vS = aS; vId = aId; vC = aC; vWp = position; vWn = normal;');
+    Object.assign(s.uniforms, surfaces(T), { tSign: { value: signTex }, tFront: frontTex, tFaces: faces, tRooms: { value: rooms() } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      attribute uint aFace;
+      uniform highp usampler2D tFaces;
+      uvec4 faceTexel(int i) { return texelFetch(tFaces, ivec2(i & 2047, i >> 11), 0); }
+      varying vec2 vP; flat varying vec3 vW; flat varying vec4 vS; flat varying vec2 vId; flat varying vec3 vC; varying vec3 vWp; flat varying vec3 vWn;
+      vec4 bytes(uint x) { return vec4((uvec4(x) >> uvec4(0, 8, 16, 24)) & 255u); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        int i = int(aFace >> 2u), corner = int(aFace & 3u);
+        if (corner == 3) {
+          uvec4 extra = faceTexel(i);
+          i = int(extra.x);
+          vP = uintBitsToFloat(extra.yz);
+        }
+        uvec4 face = faceTexel(i), detail = faceTexel(i + 1);
+        vW = uintBitsToFloat(face.xyz); vS = bytes(face.w);
+        if (corner < 3) vP = corner == 2 ? position.xz : vec2(corner == 0 ? 0. : vW.x, position.y);
+        vId = vec2(detail.x & 65535u, detail.x >> 16);
+        vC = uintBitsToFloat(detail.yzw);
+        vWp = position; vWn = normal;`);
     s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + FACADE)
       .replace('#include <color_fragment>', 'facade(); diffuseColor.rgb = fCol;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(fRough, fRough * .55, uWet * step(.3, fRough));')

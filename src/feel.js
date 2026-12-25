@@ -65,7 +65,16 @@ export class Feel {
     // short of room: look for a way round to one side, and swing there gently
     let to = 0; if (Math.min(free, next) < far - .3 || Math.abs(c.sway) > .02) { let best = Math.min(free, next, far) - Math.abs(c.sway) * .5; for (const q of [.35, -.35, .7, -.7]) { const n = Math.cos(q), i = Math.sin(q), f = this.room(p.x, 1.45, p.z, dx * n - dz * i, dx * i + dz * n, far) - Math.abs(q) * 1.4 - Math.abs(q - c.sway) * .5; if (f > best + .25) { best = f; to = q; } } } c.sway = damp(c.sway, to, 3.2, dt); if (Math.abs(c.sway) > .004) { const n = Math.cos(c.sway), i = Math.sin(c.sway);[dx, dz] = [dx * n - dz * i, dx * i + dz * n]; free = this.room(p.x, 1.45, p.z, dx, dz, far); next = later(); } next = Math.min(free, Math.max(next, .8)); c.d = Math.min(free, Math.max(damp(c.d, next, next < c.d ? 7 : 2.4, dt), c.d - 8 * dt)); /* eight metres a second is brisk, not a cut */ let x = p.x + dx * c.d, z = p.z + dz * c.d;
     // lean out round lamp posts and trunks well before reaching them, on whichever side is nearer
-    let push = 0; for (const [px, pz, r] of B.s.posts.near(x, z, 3.6)) { const rx = px - x, rz = pz - z, along = rx * dx + rz * dz, side = rx * -dz + rz * dx, need = Math.min(1.3, r + .42) - Math.abs(side); if (need <= 0 || Math.abs(along) > 3) continue; const u = 1 - (Math.abs(along) / 3) ** 2, q = -(Math.sign(side) || 1) * need * Math.min(1, u * 1.6); if (Math.abs(q) > Math.abs(push)) push = q; } c.side = damp(c.side, push, 13, dt); const w = { x: x - dz * c.side, z: z + dx * c.side }; for (let i = 0; i < 2; i++) { B.s.bumpPosts(w, .24); B.s.resolve(w, .3); }
+    const data = B.s.postData;
+    let push = 0;
+    for (const i of B.s.posts.near(x, z, 3.6)) {
+      const rx = data[i] - x, rz = data[i + 1] - z, r = data[i + 2];
+      const along = rx * dx + rz * dz, side = rx * -dz + rz * dx, need = Math.min(1.3, r + .42) - Math.abs(side);
+      if (need <= 0 || Math.abs(along) > 3) continue;
+      const u = 1 - (Math.abs(along) / 3) ** 2, q = -(Math.sign(side) || 1) * need * Math.min(1, u * 1.6);
+      if (Math.abs(q) > Math.abs(push)) push = q;
+    }
+    c.side = damp(c.side, push, 13, dt); const w = { x: x - dz * c.side, z: z + dx * c.side }; for (let i = 0; i < 2; i++) { B.s.bumpPosts(w, .24); B.s.resolve(w, .3); }
     cam.position.set(w.x, c.y + 2.15 - B.camPitch * 2.4 * clamp(c.d / 3.9, .3, 1) + (1 - clamp(c.d / 3.9, 0, 1)) * .35, w.z); if (cam.position.y < B.y + .4) cam.position.y = B.y + .4; const ax = p.x + sx * 2.6 - w.x, az = p.z + sz * 2.6 - w.z, yaw = Math.atan2(ax, -az); cam.rotation.order = 'YXZ'; cam.rotation.set(-.17 + B.camPitch, -yaw, -B.lean * .1 * m); this.zoom(cam, 58 + v * .5 * (m || .3), dt);
   }
 }

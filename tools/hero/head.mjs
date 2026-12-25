@@ -1,5 +1,5 @@
 // The head, neck and ears, in centimetres: x to her left, y up from the line of the eyes, z forward. Symmetrical; her crooked smile comes later.
-import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, curve, near, noise } from './sdf.mjs';
+import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, curve, near } from './sdf.mjs';
 export const EYE = [3.12, 0, 6.72], ER = 1.35, EW = 1.6; // the eyeball
 const lip = curve([[0, -6.98, 9.6], [.9, -7.02, 9.45], [1.75, -6.99, 8.95], [2.5, -6.86, 8.1]], 14), ag = curve([[.8, -2.85, 9.5], [1.08, -2.8, 9.0], [1.46, -3.05, 8.5], [1.6, -3.6, 8.3]], 10), nl = curve([[1.5, -3.6, 8.6], [2.2, -4.6, 8.5], [2.9, -5.9, 8.1], [3.2, -7.0, 7.5]], 10);
 // upper and lower edge of the eye opening at u = -1 (nose side) .. 1

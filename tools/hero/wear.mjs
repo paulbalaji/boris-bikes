@@ -1,5 +1,5 @@
 // Her clothes, bag and shoes, in the body's centimetres (src/hero/rig.js). Every garment is a solid with its hems hollowed out; what nobody can see is thrown away later.
-import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, rbox, curve, near, spline, noise, fbm, hash } from './sdf.mjs'; import { LEFT as J, HAND, V3 } from '../../src/hero/rig.js';
+import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, rbox, curve, near, spline, noise, hash } from './sdf.mjs'; import { LEFT as J, HAND, V3 } from '../../src/hero/rig.js';
 const ab = x => Math.sqrt(x * x + .01) - .05;
 // ---------- limbs as tubes: where along (s, cm), which way round (f, -pi..pi) and how far out (r)
 export const T = { s: 0, f: 0, r: 0 };

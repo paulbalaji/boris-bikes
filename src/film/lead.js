@@ -3,13 +3,16 @@ import * as THREE from 'three';
 import { clamp, hash } from '../data.js';
 import { model } from '../world.js';
 import { single } from '../kit.js';
+import { Hero, ACTS, LENGTH } from '../hero.js';
+import { ride, solve } from '../hero/acts.js';
+import { BONES } from '../hero/rig.js';
 import { Ride, track, smooth, ramp } from './track.js';
 
 /** Where the lead is at any time of the shot, from the shot's `lead`: { ride: { pts, speed, start, side }, gear: how far the cranks turn in a metre (radians), from, walk: { pts, speed }, bike: [[t, [x, z, yaw degrees]], ...], acts: [[t, 'action'], ...], wheelie: [[t, degrees], ...], look } */
 export class Part {
   constructor(o, height, star) { this.o = o; this.star = star && o.hero ? star : null; this.height = height; const R = r => new Ride(r.pts, r.speed, height, r); if (o.ride) this.ride = R(o.ride); if (o.walk) this.walk = R(o.walk); this.tip = track(o.wheelie ?? 0); this.from = o.from ?? 0; this.acts = o.acts || [[0, 'ride']]; this.bikeAt = o.bike ? track(o.bike.map(([t, p]) => [t, p])) : null; }
   act(t) { let i = 0; while (i + 1 < this.acts.length && this.acts[i + 1][0] <= t) i++; const [a, name, more] = this.acts[i]; return { name, k: t - a, len: (this.acts[i + 1]?.[0] ?? 99) - a, prev: this.acts[i - 1]?.[1], ...(more || {}) }; }
-  /** Nia's own film actions: hero: [[t, 'hire', { rate, k0, dock: [x, z, yaw degrees], ... }], ...]. */
+  /** Rosie's own film actions: hero: [[t, 'hire', { rate, k0, dock: [x, z, yaw degrees], ... }], ...]. */
   play(t) { const L = this.o.hero; let i = 0; while (i + 1 < L.length && L[i + 1][0] <= t) i++; const [a, name, m = {}] = L[i], d = m.dock || this.o.dock, o = { ...this.o.how, ...m, frame: { x: d[0], z: d[1], yaw: d[2] * Math.PI / 180 } }, k = (t - a) * (m.rate ?? 1) + (m.k0 ?? 0), w = this.star.where(name, k, o), foot = name === 'hire', q = { ...w, bump: 0, pedal: 1, act: { name }, riding: !foot, t, s: w.roll * .31, star: { name, k, o } }; if (foot) { q.x = w.hx; q.z = w.hz; } q.y = this.height(q.x, q.z); return outOf(q); }
   at(t) {
     if (this.star) return this.play(t);
@@ -31,13 +34,17 @@ class StandIn {
   hide() { this.foot.visible = this.up.visible = this.bike.visible = false; }
 }
 
-/** Nia, the Hero of src/hero.js, on a hire bike of her own. Only her public calls are used: load, play, update, put, ACTS. */
+// Only limbs enter the first-person film camera.
+const limbs = new Set();
+BONES.forEach(([name], i) => {
+  if (/^(clav|arm|elbow|fore|twist|hand|thumb|index|middle|ring|little|knee|thigh|shin|foot|toe)/.test(name)) limbs.add(i);
+});
+
 export const SEAT = { y: -.22, z: .12, lean: -.12, out: 1.2, pole: -.5, back: .2 }; // how she sits when we look through her eyes
 class Star {
-  constructor(M) { this.M = M; }
-  async load(scene) { const h = this.h = new this.M.Hero(scene); await h.load('film'); this.root = h.root; this.bike = single(await model('boris_bike', 0, false)); scene.add(this.bike); this.at = new THREE.Object3D(); }
+  async load(scene) { const h = this.h = new Hero(scene); await h.load('film'); this.root = h.root; this.bike = single(await model('boris_bike', 0, false)); scene.add(this.bike); this.at = new THREE.Object3D(); }
   /** Where an action has her and her bike, without touching anything drawn: so the camera and the traffic know it for any moment. */
-  where(name, k, o) { const f = o.frame, r = this.M.ACTS[name](clamp(k, 0, this.M.LENGTH[name]), o), b = r.bike, c = Math.cos(f.yaw), s = Math.sin(f.yaw), out = p => [f.x + c * p.x - s * p.z, f.z + s * p.x + c * p.z], [x, z] = out(b), [hx, hz] = out(r.pose.hip); return { x, z, hx, hz, yaw: f.yaw - (b.yaw || 0), lean: -(b.lean || 0), steer: b.steer || 0, pitch: 0, crank: b.crank || 0, roll: b.roll || 0, v: b.v || 0 }; }
+  where(name, k, o) { const f = o.frame, r = ACTS[name](clamp(k, 0, LENGTH[name]), o), b = r.bike, c = Math.cos(f.yaw), s = Math.sin(f.yaw), out = p => [f.x + c * p.x - s * p.z, f.z + s * p.x + c * p.z], [x, z] = out(b), [hx, hz] = out(r.pose.hip); return { x, z, hx, hz, yaw: f.yaw - (b.yaw || 0), lean: -(b.lean || 0), steer: b.steer || 0, pitch: 0, crank: b.crank || 0, roll: b.roll || 0, v: b.v || 0 }; }
   set(q, t, cam) {
     const h = this.h, a = q.star; for (const m of this.mine || []) m.visible = false; h.show(true); this.bike.visible = true;
     if (a) { const f = { ...a.o.frame, y: q.y }, c = Math.cos(f.yaw), s = Math.sin(f.yaw), dx = cam.x - f.x, dz = cam.z - f.z; h.put(this.bike, h.play(a.name, a.k, { ...a.o, frame: f, eye: a.o.eye === false ? undefined : [dx * c + dz * s, cam.y - f.y, dz * c - dx * s] })); this.last = null; return; }
@@ -45,15 +52,18 @@ class Star {
   }
   /** Through her eyes: her own sleeves, hands and knees on the bars. The rest of her stays away from the lens, and she sits a little further back than she does for others, so that her hands come into the picture. */
   see(q, t) {
-    const h = this.h, A = this.M.see; if (!A) return false; q = { ...q, steer: q.steer * .6 }; h.show(false); if (!this.mine) this.mine = h.L.film.slice(0, 1).map(m => { const g = m.geometry, S = g.attributes.skinIndex, W = g.attributes.skinWeight; if (!g.index || !S) return null; const ok = i => { let a = 0, b = 0; for (let k = 0; k < 4; k++) { const x = W.getComponent(i, k); b += x; if (A.keep.has(S.getComponent(i, k))) a += x; } return a > .5 * b; }, I = g.index.array, out = []; for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]); if (!out.length) return null; const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(out); const o = new THREE.SkinnedMesh(n, m.material); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.root.add(o); o.bind(h.skel, new THREE.Matrix4()); return o; }).filter(Boolean);
-    for (const m of this.mine) m.visible = true; this.root.visible = true; this.bike.visible = true; seat(this.at, q); seat(this.bike, q); this.bike.tick(t, { roll: q.roll, crank: q.crank, steer: q.steer, speed: q.v, brake: 0 }); this.root.position.copy(this.at.position); this.root.quaternion.copy(this.at.quaternion); const P = A.ride({ t, v: q.v, crank: q.crank, effort: q.pedal * .6, steer: q.steer, lean: q.lean, bump: 0, bell: ramp(t, ...(q.ring || [1e8, 1e9])) }); const V = SEAT; P.hip.y += V.y; P.hip.z += V.z; P.chest.setFromEuler(new THREE.Euler(V.lean, 0, 0, 'YXZ')); for (const k of ['handL', 'handR']) { const m = k === 'handL' ? -1 : 1; P[k].pole.set(m * V.out, V.pole, V.back); } A.solve(h.body, P); this.last = null; return true;
+    const h = this.h; q = { ...q, steer: q.steer * .6 }; h.show(false); if (!this.mine) this.mine = h.L.film.slice(0, 1).map(m => { const g = m.geometry, S = g.attributes.skinIndex, W = g.attributes.skinWeight; if (!g.index || !S) return null; const ok = i => { let a = 0, b = 0; for (let k = 0; k < 4; k++) { const x = W.getComponent(i, k); b += x; if (limbs.has(S.getComponent(i, k))) a += x; } return a > .5 * b; }, I = g.index.array, out = []; for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]); if (!out.length) return null; const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(out); const o = new THREE.SkinnedMesh(n, m.material); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.root.add(o); o.bind(h.skel, new THREE.Matrix4()); return o; }).filter(Boolean);
+    for (const m of this.mine) m.visible = true; this.root.visible = true; this.bike.visible = true; seat(this.at, q); seat(this.bike, q); this.bike.tick(t, { roll: q.roll, crank: q.crank, steer: q.steer, speed: q.v, brake: 0 }); this.root.position.copy(this.at.position); this.root.quaternion.copy(this.at.quaternion); const P = ride({ t, v: q.v, crank: q.crank, effort: q.pedal * .6, steer: q.steer, lean: q.lean, bump: 0, bell: ramp(t, ...(q.ring || [1e8, 1e9])) }); const V = SEAT; P.hip.y += V.y; P.hip.z += V.z; P.chest.setFromEuler(new THREE.Euler(V.lean, 0, 0, 'YXZ')); for (const k of ['handL', 'handR']) { const m = k === 'handL' ? -1 : 1; P[k].pole.set(m * V.out, V.pole, V.back); } solve(h.body, P); this.last = null; return true;
   }
   hide() { for (const m of this.mine || []) m.visible = false; this.h.show(false); this.bike.visible = false; this.last = null; }
 }
 
-export async function cast(L) { // the real lead when there is one
-  let H = null; if (!/[?&]standin/.test(location.search)) try { const r = await fetch('./src/hero.js', { method: 'HEAD' }); if (r.ok) H = await import(/* @vite-ignore */ new URL('./src/hero.js', document.baseURI).href); if (H) { H = { ...H }; try { const u = n => new URL('./src/hero/' + n, document.baseURI).href, [a, r] = await Promise.all([import(/* @vite-ignore */ u('acts.js')), import(/* @vite-ignore */ u('rig.js'))]); H.see = { ride: a.ride, solve: a.solve, keep: new Set(r.BONES.map((b, i) => /^(clav|arm|elbow|fore|twist|hand|thumb|index|middle|ring|little|knee|thigh|shin|foot|toe)/.test(b[0]) ? i : -1)) }; } catch (e) { console.warn('her own hands are not there: ' + e.message); } } } catch (e) { console.warn('no hero yet: ' + e.message); }
-  const lead = H ? new Star(H) : new StandIn(); lead.star = !!H; await lead.load(L.scene, L); lead.hide(); return lead;
+export async function cast(L) {
+  const lead = /[?&]standin/.test(location.search) ? new StandIn() : new Star();
+  lead.star = lead instanceof Star;
+  await lead.load(L.scene);
+  lead.hide();
+  return lead;
 }
 
 /** Hands on the bars, from the game's own bike. The rest of that bike hides when the lead is seen from outside, but its lamp stays: a light that comes and goes would rebuild every shader. */

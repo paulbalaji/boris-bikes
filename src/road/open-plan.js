@@ -33,7 +33,11 @@ export async function plan(LDN, say = () => {}, only) {
   // ---- what is there already, and must stay free: circles [x, z, r, soft]. soft: grass may lie there, solid things may not
   const taken = new Map(), put = (x, z, r, soft = 0) => { for (let i = Math.floor((x - r) / 16); i <= (x + r) / 16; i++) for (let j = Math.floor((z - r) / 16); j <= (z + r) / 16; j++) { const k = i + ',' + j; if (!taken.has(k)) taken.set(k, []); taken.get(k).push([x, z, r, soft]); } }, line = (x, z, X, Z, r) => { const n = Math.ceil(Math.hypot(X - x, Z - z) / r); for (let i = 0; i <= n; i++) put(x + (X - x) * i / n, z + (Z - z) * i / n, r); };
   const open = (x, z, r, lawn) => { for (const q of taken.get(Math.floor(x / 16) + ',' + Math.floor(z / 16)) || []) if ((!lawn || !q[3]) && Math.hypot(q[0] - x, q[1] - z) < q[2] + r) return false; return true; };
-  for (const a of S.posts.m.values()) for (const [x, z, r] of a) put(x, z, r + .5, r < .5 ? 1 : 0); const road = (x, z, r) => { const g = S.nearest(x, z, 60, 6); if (g) line(x, z, g.x, g.z, r); };
+  for (const a of S.posts.m.values()) for (const i of a) {
+    const r = S.postData[i + 2];
+    put(S.postData[i], S.postData[i + 1], r + .5, r < .5 ? 1 : 0);
+  }
+  const road = (x, z, r) => { const g = S.nearest(x, z, 60, 6); if (g) line(x, z, g.x, g.z, r); };
   for (const f of [...world.fleets, ...(life?.live || [])]) if (!f.green) for (const q of f.list || []) if (Number.isFinite(q.x)) put(q.x, q.z, 1.1); for (const d of props.docks) { for (const q of d.slots) { put(q.p.x, q.p.z, 3); } const m = d.slots[d.slots.length >> 1].p; road(m.x, m.z, 4); }
   for (const o of props.L.tube_entrance) { put(o.x, o.z, 7); road(o.x, o.z, 4); } for (const o of props.L.bus_stop) put(o.x, o.z, 5); for (const s of [...STARTS]) put(...project(s[1], s[2]), 12); for (const j of JOBS) for (const e of [j.a, j.b]) put(...project(e[1], e[2]), 11); const X = gp.get('cross'); for (let i = 0; i < X.length; i += 5) put(X[i], X[i + 1], X[i + 3] / 2 + 5);
   for (const o of game.startups?.list || []) if (o.stop) line(o.x, o.z, o.stop.x, o.stop.z, 7); for (const b of game.bells || []) put(b.x, b.z, 3); for (const o of props.L.plaque || []) if (o.x || o.z) put(o.x + Math.sin(o.yaw) * 3, o.z - Math.cos(o.yaw) * 3, 3);

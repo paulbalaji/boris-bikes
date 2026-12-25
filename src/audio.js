@@ -1,13 +1,14 @@
+import { rest } from './net.js';
 // The sound of the ride. Every sound is made in code (src/sound/cook.js), mixed in src/sound/mixer.js, and placed in the street by src/sound/ears.js. Silent until the first click or key.
 import { cook } from './sound/cook.js'; import { Mixer, pour } from './sound/mixer.js'; import { Ears } from './sound/ears.js';
 import { clamp } from './data.js';
-const rest = () => new Promise(r => setTimeout(r)), idle = () => new Promise(r => (window.requestIdleCallback || setTimeout)(r));
+const idle = () => new Promise(r => (window.requestIdleCallback || setTimeout)(r));
 /** Cooks on a second thread; where that is not allowed, in small bites on this one. */
 const order = (bank, slow) => new Promise(done => { let w = null, over = false; const here = () => { if (over) return; over = true; w?.terminate(); slow().then(done); }; try { w = new Worker(new URL('./sound/kitchen.js', import.meta.url), { type: 'module' }); w.onerror = e => { e.preventDefault?.(); here(); }; w.onmessage = e => { if (over) return; if (e.data) bank[e.data[0]] = e.data[1]; else { over = true; w.terminate(); done(bank); } }; } catch { here(); } });
 export class Sound {
   constructor() { this.vol = .8; this.bank = {}; this.world = {}; this.loading = true; this.cooked = order(this.bank, () => cook(this.bank, () => this.loading ? rest() : idle(), () => this.loading ? 6 : 3)).then(b => pour(b, () => this.loading ? rest() : idle())); addEventListener('visibilitychange', () => { if (this.c) document.hidden ? this.c.suspend() : this.c.resume(); }); }
   /** The town to listen to: { traffic, life, props, streets, sky, camera, gp, bp, bounds }. */
-  async attach(world) { this.world = world; await Ears.survey(world, () => this.loading ? rest() : idle()); this.loading = false; }
+  async attach(world) { Object.assign(this.world, world); /* whoever clicked early already listens to it */ await Ears.survey(this.world, () => this.loading ? rest() : idle()); this.loading = false; }
   /** Browsers allow sound only after a click or a key. */
   start() { if (this.c) { if (this.c.state === 'suspended' && !document.hidden) this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { this.c = new C({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { this.c = new C(); } this.cooked.then(() => this.open(this.c)); }
   open(c) { this.m = new Mixer(c, this.bank, this.vol, this.only); this.ears = new Ears(this.m, this.world); this.age = 0; }
@@ -16,6 +17,11 @@ export class Sound {
   ping(...a) { this.m?.ping(...a); }
   one(name, gain, o = {}) { this.m?.shot(name, { gain, bus: this.m.bike, ...o }); }
   bell() { this.one('bell', .34, { send: .35 }); }
+  /** What a fox has instead of a bell. */
+  scream() { this.one('vixen' + (this.cry = ((this.cry ?? -1) + 1) % 3), .62, { rate: .97 + Math.random() * .06, send: .6 }); }
+  munch() { this.one('munch', .4, { send: .05 }); }
+  /** One paw put down; k tells the paws apart. */
+  paw(k, v) { this.one('step' + (k % 6), clamp(.02 + v * .006, .02, .08), { rate: 1.7 + (k % 4) * .08, send: .08 }); }
   thud(v = .3) { this.m?.shot('knock', { gain: v * .9, bus: this.m.ui, send: 0 }); }
   /** The bike has news: a bump, a landing, a kerb, a gear. */
   event(e, v = 1) { if (e === 'bump') this.one('crash', clamp(v / 12, .15, .5)); if (e === 'land') { this.one('knock', .34); this.one('gear', .1, { rate: .8 }); } if (e === 'kerb') this.one('knock', clamp(.08 + v * .022, .1, .3), { rate: .9 + (v % 1) * .25 }); if (e === 'gear') this.one('gear', .075, { rate: .92 + (v % 3) * .06, send: .05 }); if (e === 'hop') this.one('gear', .06, { rate: .7 }); }
