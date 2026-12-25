@@ -11,7 +11,7 @@ self.RIDE = new Promise(ride => {
   const film = $('.film'), bus = $('.bus'), poster = $('.film picture img'), faces = $$('.day button'), hold = $('.hold'), from = $('.go .from'), src = i => `./landing/ride-${DAY[i].id}${slim.matches ? '-s' : ''}`;
   let [front, back] = $$('.film video'), now = 0, busy = false, want = null, held = false, seen = true, touched = false, chosen = null, picked = null; // picked: a place whose film is still on its way
  
-  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), tell = () => { from.innerHTML = 'You set off from <b></b>. It is <b></b> in London.'; const [b, s] = from.children; b.textContent = chosen ? chosen[0].split(',')[0] : DAY[picked ?? now].place; s.textContent = clock.format(Date.now()); }; setInterval(() => gone || tell(), 2e4); // the ride has London's own hour and weather
+  const tell = () => { from.innerHTML = 'You set off from <b></b>, in London’s real light and weather.'; from.firstElementChild.textContent = chosen ? chosen[0].split(',')[0] : DAY[picked ?? now].place; };
   const mark = i => { now = i; if (picked === i) picked = null; faces.forEach((b, k) => { b.setAttribute('aria-pressed', k === i); b.classList.remove('wait'); b.style.setProperty('--ran', k < i ? 1 : 0); }); tell(); };
   const av1 = !!document.createElement('video').canPlayType('video/mp4; codecs="av01.0.09M.10"'), film1 = i => src(i) + (DAY[i].fine && av1 && !slim.matches ? '-av1' : '') + '.mp4';
   /** Gets a film ready behind the one that is playing. Resolves to false if it cannot be had. */
