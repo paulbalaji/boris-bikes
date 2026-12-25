@@ -2,6 +2,7 @@
 // A model file exports `meta` and `build(k, detail)`; see docs/MODELS.md.
 import { json, fromBase64 as b64 } from './net.js';
 import * as THREE from 'three';
+import { lettering } from './lean.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as S from './shapes.js';
 import { U, hash, clamp, lerp } from './data.js';
@@ -221,7 +222,7 @@ export function contact(a, b, e = .35, k = .8, y = .018, z = 0) { // the strengt
 export const FONT = "Cabin, 'Gill Sans', 'Gill Sans MT', sans-serif"; const texCache = new Map();
 /** decal(geometry with uv, w, h, draw(ctx, w, h), {glow, clear, key, rough, shiny}). shiny = under glass, reflects the street. Same key = shared texture. */
 export function decal(geo, w, h, draw, o = {}) {
-  const key = o.key; let m = key && texCache.get(key); if (!m) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map: t, roughness: o.rough ?? .5, transparent: !!o.clear, alphaTest: o.clear ? .35 : 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (o.glow) { m.emissiveMap = t; m.emissive.set(0xffffff); m.onBeforeCompile = s => { s.uniforms.uNight = U.uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(.12, ${(+o.glow === 1 ? 1.4 : +o.glow).toFixed(2)}, uNight);`); }; m.customProgramCacheKey = () => 'dg' + o.glow; } if (o.shiny) reflective(m); m.userData.noShadow = true; if (key) texCache.set(key, m); }
+  const key = o.key; let m = key && texCache.get(key); if (!m) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = lettering(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m = new THREE.MeshStandardMaterial({ map: t, roughness: o.rough ?? .5, transparent: !!o.clear, alphaTest: o.clear ? .35 : 0, side: o.double ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); if (o.glow) { m.emissiveMap = t; m.emissive.set(0xffffff); m.onBeforeCompile = s => { s.uniforms.uNight = U.uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(.12, ${(+o.glow === 1 ? 1.4 : +o.glow).toFixed(2)}, uNight);`); }; m.customProgramCacheKey = () => 'dg' + o.glow; } if (o.shiny) reflective(m); m.userData.noShadow = true; if (key) texCache.set(key, m); }
   return { geo, mat: m };
 }
 
