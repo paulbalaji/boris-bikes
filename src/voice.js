@@ -30,8 +30,8 @@ export class Voice {
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (!mine()) return mic.getTracks().forEach(t => t.stop()); this.mic = mic;
         const u = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' })); try { await c.audioWorklet.addModule(u); } finally { URL.revokeObjectURL(u); } if (!mine()) return;
-        this.enc = new AudioEncoder({ output: k => { const b = new Uint8Array(k.byteLength); k.copyTo(b); this.out.push(b); if (this.out.length >= BUNDLE) this.post(); }, error: e => { this.trouble = 'Your voice cannot be sent from this browser.'; console.warn(e); } }); this.enc.configure({ ...CODEC, bitrate: 24000 });
-        const tap = new AudioWorkletNode(c, 'tap', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }), quiet = c.createGain(); quiet.gain.value = 0; c.createMediaStreamSource(mic).connect(tap).connect(quiet).connect(c.destination); this.at = 0; tap.port.onmessage = e => mine() && this.take(e.data); this.trouble = '';
+        this.enc = new AudioEncoder({ output: k => { const b = new Uint8Array(k.byteLength); k.copyTo(b); this.out.push(b); if (this.out.length >= BUNDLE) this.post(); }, error: e => { if (this.mic !== mic) return; this.shut(); this.trouble = 'Your voice cannot be sent from this browser.'; console.warn(e); } }); this.enc.configure({ ...CODEC, bitrate: 24000 });
+        const tap = new AudioWorkletNode(c, 'tap', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }), quiet = c.createGain(); quiet.gain.value = 0; c.createMediaStreamSource(mic).connect(tap).connect(quiet).connect(c.destination); this.at = 0; tap.port.onmessage = e => this.mic === mic && this.take(e.data); this.trouble = '';
       } catch (e) { if (!mine()) return; this.shut(); this.trouble = e.name === 'NotAllowedError' ? 'The browser does not allow the microphone. You can still listen.' : e.name === 'NotFoundError' ? 'No microphone found. You can still listen.' : 'The microphone did not start. You can still listen.'; }
     })();
   }

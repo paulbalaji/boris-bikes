@@ -26,10 +26,7 @@ export async function asset(url) {
 /** A line that drops halfway gets a second try. */
 export const twice = get => get().catch(get);
 export const json = url => twice(async () => (await asset(url)).json());
-export async function picture(url) {
-  const r = await asset(url);
-  return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-}
+export const picture = url => twice(async () => createImageBitmap(await (await asset(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
 
 // Leave the line clear for the map first, then street furniture, then people and cars.
 export async function ahead(base, names, map) {
