@@ -1,11 +1,13 @@
 // The shared London: every rider sends where they are, and the server passes it on to the riders nearby. Nothing is stored: when somebody leaves, all that is known about them is gone.
 //   GET /world    the WebSocket (see README.md for the messages)
 //   GET /healthz  answers "ok"
+//   GET /live     what the real roads are like (live.mjs)
 //   GET /...      the built game, if SITE names its folder
 import http from 'node:http'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { createReadStream } from 'node:fs'; import { stat } from 'node:fs/promises'; import { pipeline } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { SIZE, HEAD, EACH, head, read, tidy, VOICE, PEOPLE, isPeople, MOST_PEOPLE, TOP, LINE, LOOK, FALL, goodFall, SAFE, IT, PLAYS } from './wire.mjs';
 import { knock, spare, Tag, ARRIVE } from './tag.mjs';
+import { Live } from './live.mjs';
 
 const { PORT = 8080 } = process.env, MOST = +process.env.MAX_RIDERS || 300, SITE = process.env.SITE ? path.resolve(process.env.SITE) : '';
 const FROM = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean); // empty: only pages from this same address
@@ -14,6 +16,7 @@ const HEARD = 40 /* metres, as in src/voice.js */, VOICES = 6 /* how many can be
 const IDLE = (+process.env.IDLE || 180) * 1000; // whoever sends no place for this long, such as a tab left in the background, makes room for somebody else
 const STREET = 5.5 /* messages a second about pedestrians: the game sends 5, and one more when it hands them all over */, BIG = TOP + MOST_PEOPLE * (LINE + LOOK);
 const NAMES = 1e6, COATS = 12;
+const live = process.env.LIVE === 'off' ? null : new Live({ from: process.env.LIVE_FROM || undefined, key: process.env.TFL_KEY || '' });
 
 // ---- the riders
 const riders = new Set(), byCode = new Map(); let next = 1, active = [];
@@ -116,6 +119,7 @@ async function file(q, r, url) {
 export const server = http.createServer((q, r) => {
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
   if (url === '/healthz') { r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end('ok'); }
+  if (url === '/live' && live) return live.answer(q, r).catch(() => r.destroy());
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
 

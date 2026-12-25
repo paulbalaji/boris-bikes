@@ -25,6 +25,8 @@ The `Dockerfile` in the main folder makes one image of both. It listens on `PORT
 | Setting | What it does |
 |---|---|
 | `PORT` | 8080 unless set |
+| `TFL_KEY` | A free TfL app key for `/live`, the real roads ([docs/LIVE.md](../docs/LIVE.md)). Works without |
+| `LIVE` | `off` leaves out the real roads |
 | `SITE` | Folder of the built game to serve. Without it only the WebSocket is there |
 | `MAX_RIDERS` | 300 unless set (70 in the `Dockerfile`, because some hosts pass on only 80 requests at a time, and each rider holds one). More are turned away and ride alone |
 | `IDLE` | 180 unless set: seconds after which a rider who sends no place, such as a tab left in the background, makes room for somebody else. The game comes back when somebody looks at that tab |

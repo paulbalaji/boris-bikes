@@ -5,6 +5,7 @@ A 3D cycling game set in central London, in the browser. Take a hire bike from o
 - Real streets, buildings, trees, docks and plaques, with modelled landmarks
 - Deliveries, a photo album of London symbols, golden bells and a tour of startup offices
 - Other people riding the same streets, if you run the shared London
+- Today's real road closures, road works and queues, and the bikes really at each dock: see [docs/LIVE.md](docs/LIVE.md)
 - Morning, noon, golden hour and night, dry or in the rain
 - Pedal for real with a smart trainer, smart bike or power meter, see your heart rate, steer with Zwift Play and keep the ride as a .fit file: see [docs/DEVICES.md](docs/DEVICES.md)
 
@@ -59,6 +60,7 @@ Map data, scans and textures come from many authors under open licences. Each is
 | What | Licence |
 |---|---|
 | Map data in `public/data/` (streets, buildings, ground, horizon and what is placed from them) | Made from © OpenStreetMap contributors and Overture Maps: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Dock positions: Powered by TfL Open Data |
+| Live closures, road works and dock bikes | Powered by TfL Open Data |
 | Scanned 3D models in `public/data/m/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, as said in `src/credits/<id>.json` |
 | Photographs of skies, surfaces and shop windows | CC0, from Poly Haven and ambientCG |
 | Recordings of people getting up, in `public/data/getups.json` | From the [CMU motion capture database](http://mocap.cs.cmu.edu): free to use, also in products that are sold, but the data itself may not be resold |
