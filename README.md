@@ -6,6 +6,7 @@ A 3D cycling game set in central London, in the browser. Take a hire bike from o
 - Deliveries, a photo album of London symbols, golden bells and a tour of startup offices
 - Other people riding the same streets, if you run the shared London
 - Morning, noon, golden hour and night, dry or in the rain
+- Pedal for real with a smart trainer, smart bike or power meter, see your heart rate, steer with Zwift Play and keep the ride as a .fit file: see [docs/DEVICES.md](docs/DEVICES.md)
 
 ## Run it
 
@@ -37,7 +38,7 @@ node tools/test.mjs report
 
 `npm run build && node tools/smoke.mjs` only checks that the built game starts. It needs no graphics card, and runs on every pull request with the counter's tests (`.github/workflows/ci.yml`).
 
-Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes, falls, spill, crashes. Large suites can be split in parts, such as `jobs 3/15`. Results are in [docs/TEST-REPORT.md](docs/TEST-REPORT.md). Known fault: buildings stick out in 96 narrow lanes.
+Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, keys, buttons, panels, touch, saves, speed, lanes, falls, devices, spill, crashes. Large suites can be split in parts, such as `jobs 3/15`. Results are in [docs/TEST-REPORT.md](docs/TEST-REPORT.md). Known fault: buildings stick out in 96 narrow lanes.
 
 ## Find your way around
 

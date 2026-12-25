@@ -30,7 +30,7 @@ export class Feel {
     // weight: the bike swings into the lean and settles, rather than being set to an angle
     B.lean = spring(this.lean, up ? this.lean[0] : clamp(Math.atan(B.v * rate / 9.81), -.62, .62), 8.5, .78, dt); this.into = damp(this.into, clamp(rate * .2, -.24, .24) * clamp(v / 3, 0, 1), 4.5, dt);
     // three hub gears: legs slow down at each change up
-    const g = this.gear; if (I.go && g < 3 && v > [0, 4.2, 8.2][g]) this.gear++; else if (g > 1 && v < [0, 0, 3.3, 7][g]) this.gear--; if (g !== this.gear) { bus?.('gear', this.gear); this.ease = .22; } this.ease = Math.max(0, (this.ease || 0) - dt); B.cadence = damp(B.cadence, I.go ? Math.max(1.2, v * [0, .95, .68, .57][this.gear]) * (this.ease > 0 ? .55 : 1) : 0, I.go ? 7 : 12, dt); B.crank += B.cadence * dt;
+    const g = this.gear; if (I.go && g < 3 && v > [0, 4.2, 8.2][g]) this.gear++; else if (g > 1 && v < [0, 0, 3.3, 7][g]) this.gear--; if (g !== this.gear) { bus?.('gear', this.gear); this.ease = .22; } this.ease = Math.max(0, (this.ease || 0) - dt); B.cadence = damp(B.cadence, I.cadence ?? (I.go ? Math.max(1.2, v * [0, .95, .68, .57][this.gear]) * (this.ease > 0 ? .55 : 1) : 0), I.go ? 7 : 12, dt); B.crank += B.cadence * dt;
     this.still = v < .25 && !I.go && !up ? this.still + dt : 0; this.foot = damp(this.foot, this.still > .12 ? 1 : 0, this.still ? 6 : 9, dt);
   }
   /** Extra movement of the frame on top of its path. */
