@@ -8,6 +8,7 @@ export const World = class {
     this.J = t;
     this.dt = s;
     this.g = -n;
+    this.loose = [];
     let A = new t.JoltSettings();
     A.mMaxWorkerThreads = 0;
     let a = new t.ObjectLayerPairFilterTable(8);
@@ -23,8 +24,8 @@ export const World = class {
     for (const o of [2, 3, 4]) a.EnableCollision(o, WALL);
     for (const o of [0, 1, 2, 4, THROUGH]) a.EnableCollision(o, THROUGH);
     let p = new t.BroadPhaseLayerInterfaceTable(8, 2),
-      c = new t.BroadPhaseLayer(0),
-      l = new t.BroadPhaseLayer(1);
+      c = this.keep(new t.BroadPhaseLayer(0)),
+      l = this.keep(new t.BroadPhaseLayer(1));
     for (const k of [0, WALL]) p.MapObjectToBroadPhaseLayer(k, c);
     p.MapObjectToBroadPhaseLayer(1, l);
     for (const k of [2, 3, 4, RAY, THROUGH]) p.MapObjectToBroadPhaseLayer(k, l);
@@ -35,7 +36,7 @@ export const World = class {
     t.destroy(A);
     this.sys = this.jolt.GetPhysicsSystem();
     this.bi = this.sys.GetBodyInterface();
-    this.sys.SetGravity(new t.Vec3(0, n, 0));
+    this.sys.SetGravity(this.V([0, n, 0]));
     let _ = this.sys.GetPhysicsSettings();
     _.mNumVelocitySteps = 14;
     _.mNumPositionSteps = 4;
@@ -45,10 +46,10 @@ export const World = class {
     this.sys.SetPhysicsSettings(_);
     this.bodies = new Map(); // by index
     this.at = new Map(); // the same by address, as the engine's callbacks name them
-    this.loose = [];
     this.groups = 0;
     this._setupContacts();
     this._setupRays(a);
+    this.tidy();
     this._v = new t.Vec3();
     this._r = new t.RVec3();
     this._q = new t.Quat(0, 0, 0, 1);
@@ -127,7 +128,7 @@ export const World = class {
       lay: new t.DefaultObjectLayerFilter(pairs, RAY),
       walls: new t.SpecifiedObjectLayerFilter(WALL),
     };
-    this._rayObj = new t.RRayCast(new t.RVec3(0, 0, 0), new t.Vec3(0, -1, 0));
+    this._rayObj = new t.RRayCast(this.RV([0, 0, 0]), this.V([0, -1, 0]));
   }
   ray(t, n, s, walls = false) {
     let c = this._ray;
