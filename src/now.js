@@ -1,7 +1,7 @@
 // London's sky as it is at this moment: where the sun really stands, how light it is, the hour on Big Ben, and the weather. The sun is worked out here, so it needs no server; the weather comes from the shared London's server (world/live.mjs), and without one it stays dry. See docs/LIVE.md.
 import * as THREE from 'three';
 import { U, clamp, lerp } from './data.js';
-import { TIMES } from './sky.js';
+import { TIMES } from './sky.js'; import { called } from './sound/ben.js';
 
 const LAT = 51.508, LON = -.128, RAD = Math.PI / 180, MIN = 60e3, DAY = 86400e3;
 const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }), hm = t => CLOCK.format(t).slice(0, 5);
@@ -39,11 +39,11 @@ export function light(t) {
 
 /** Keeps the sky in step with London. */
 export class Now {
-  constructor(real, dome, chosen) { Object.assign(this, { real, dome, chosen, off: 0, was: '', at: 0 }); }
+  constructor(real, dome, chosen, shared) { Object.assign(this, { real, dome, chosen, shared, off: 0, was: '', at: 0 }); }
   get saved() { return this.chosen(); }
   get sky() { return this.dome(); }
-  /** The moment: the server's clock, if the player's own is far out. A test may set .fixed. */
-  get time() { return this.fixed ?? Date.now() + this.off; }
+  /** The moment. Riding together, it is the server's clock, so that Big Ben strikes for all at once; alone, the player's own, unless that is far out. A test may set .fixed. */
+  get time() { if (this.fixed !== undefined) return this.fixed; const own = Date.now(), T = this.shared?.(); return T === undefined ? own + this.off : own + (Math.round(T * 1e3 - own) | 0); /* the server sends the last 32 bits of its clock; | 0 finds the nearest moment that fits them */ }
   get weather() { return this.real.there ? this.real.data?.weather ?? null : null; }
   /** Sets the sky as chosen: each of time and weather is London's, unless this visit asked for another. */
   apply(force) {
@@ -59,6 +59,9 @@ export class Now {
   }
   /** For clocks: undefined leaves them as they are. */
   get hours() { return this.saved.time === 'now' ? hours(this.time) : undefined; }
+  hourAt(t) { return Math.floor(hours(t) + 1e-6); }
+  /** The hour that has just struck, once, or null. Whoever cannot hear it can read it. */
+  struck() { if (this.hours === undefined) { this.rung = null; return null; } const h = Math.floor(this.time / 3600e3), was = this.rung; if (was === h) return null; if (was == null || h !== was + 1 || this.time % 3600e3 > 20e3) { this.rung = h; return null; } return () => { this.rung = h; return called(this.hourAt(h * 3600e3)); }; }
   /** [the hour, the sun, the weather, who measured it], each in a few words. */
   get words() { const t = this.time, n = turn(t), W = this.weather; return { hour: hm(t), sun: `The sun ${n.up ? 'rises' : 'sets'} at ${hm(n.at)}`, weather: W ? `${W.words}, ${W.temp}°` : '', by: W ? `Measured at ${W.by} at ${hm(W.at)}` : '' }; }
   /** The first thing a rider is told. */

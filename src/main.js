@@ -46,7 +46,7 @@ const A = {
 };
 const devices = A.devices = new Devices(new Buttons({ hold: A.hold, tap: k => { if (k === 'map') A.map(); else if (mode === 'ride' || mode === 'docked') act(k); }, chosen: () => ui.saved.buttons, shown: (b, on) => ui.pressed(b, on) }), lost => { ui.connected(); if (lost) ui.toast(`${lost} is gone`, 'It connects again by itself once it is back.'); }), record = A.record = new Record();
 const real = new LiveRoads(), cars = () => (real.there && ui.saved.live ? 1 : +ui.saved.city) * q.cars; // asks at once, so that the answer is there before the first car
-const now = new Now(real, () => sky, () => ui.saved);
+const now = new Now(real, () => sky, () => ui.saved, () => together?.time);
 let roads, plaques, back = 'ride', auto = true, fly = null, frames = 0; const pace = new Pace();
 
 function quality(k, self) { const ms = q?.ms; q = self ? { ...Q[k], ms } : Q[k]; const d = Math.min(devicePixelRatio, q.dpr), w = innerWidth, h = innerHeight; renderer.setPixelRatio(d); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); finish.ao = q.ao; finish.level = { low: 0, medium: 1, high: 2 }[k]; finish.resize(Math.max(2, Math.round(w * d)), Math.max(2, Math.round(h * d)), q.ms); const s = sky.sun.shadow, sh = phone ? Math.min(2048, q.sh) : q.sh; if (s.mapSize.x !== sh || !s.map) { s.mapSize.set(sh, sh); s.map?.depthTexture?.dispose(); s.map?.dispose(); s.map = sunMap(sh); } sky.res = sh; if (traffic) traffic.density = cars(); props?.clutter?.quality(finish.level); quality.k = k; }
@@ -90,7 +90,7 @@ async function boot() {
   spill = new Spill({ bike, camera, streets, people: traffic.people, sound, ui, keepIn: ground.keepIn }); spill.done = () => { fly = { t: 0, d: .7, from: cam0() }; };
   together.onknock = (how, name) => { if (mode !== 'ride' || spill.on) return; const v = Math.hypot(...how.by); if (!spill.start(how)) { bus('bump', v); jar.hit(.5, 0, how.by); bike.v *= .3; } else thrown(v); ui.toast(`${name} knocked you off`, ui.saved.rammed ? '' : 'Rather not? Choose “Leave me be” in the Menu.', '', 3500); ui.saved.rammed = 1; ui.save(); };
   together.onram = name => { if (!together.round) ui.toast(`You knocked ${name} off`, '', '', 2200); };
-  bike.traffic = traffic; sound.attach({ traffic, life, props, streets, sky, camera, gp, bp, bounds: ground.bounds });
+  bike.traffic = traffic; sound.attach({ now, traffic, life, props, streets, sky, camera, gp, bp, bounds: ground.bounds });
   world.prepare = async o => { await compile(o); o.traverse(q => { for (const m of matsOf(q)) if (waiting.delete(m)) m.visible = true; }); };
   sky.raise(bp, ground.bounds, props.K.lamp, props.K.tree, streets); sky.cars = traffic;
   ui.progress(.98, 'Polishing the brass'); await world.preload(bike.pos.x, bike.pos.z); window.MARK?.('preloaded'); city.relief.fill(bike.pos.x, bike.pos.z); horizon = new Horizon(scene, sky, { renderer, ground }); window.MARK?.('horizon'); for (const t = performance.now(); !city.surface.real && performance.now() - t < 3000;) await new Promise(r => setTimeout(r, 30)); window.MARK?.('walls ' + city.surface.real); await warm(); settleDown(scene, ground.group, [city.group, horizon.air]);
@@ -171,7 +171,7 @@ function render(raw, dt) {
 function see() {
   const p = bike.pos; for (const s of SIGHTS) if (!ui.saved.found.includes(s[0])) { const [x, z] = project(s[1], s[2]); if (Math.hypot(x - p.x, z - p.z) < s[3]) { ui.saved.found.push(s[0]); ui.save(); ui.marks(); sound.found(); if (s[0] === 'Elizabeth Tower') setTimeout(() => sound.chime(), 700); ui.toast(s[0], s[4], `${ui.saved.found.length} of ${SIGHTS.length} sights`); break; } }
   if (spill.on) { dock = null; return; }
-  if (real.fresh) real.apply(); now.tick(); if (ui.toastEl.classList.contains('off')) { const n = !greeted ? null : real.near(p.x, p.z) || (!said && (said = true, today())); if (n) ui.toast(...n, 8000); }
+  if (real.fresh) real.apply(); now.tick(); const struck = now.struck(); if (ui.toastEl.classList.contains('off')) { const n = !greeted ? null : struck ? [struck(), 'Big Ben is striking the hour.', ''] : real.near(p.x, p.z) || (!said && (said = true, today())); if (n) ui.toast(...n, 8000); }
   dock = game.near(p.x, p.z); if (dock && Math.abs(bike.v) < 6) ui.hint(`<kbd class="tap">E</kbd> Dock at ${dock.name.replace(/[<&]/g, '')}`); else if (ui.h0?.includes('Dock at')) ui.hint(''); if ((frames & 31) === 0) ui.save();
 }
 boot().catch(e => { console.error(e); root.innerHTML = '<div class="err"><h1>London could not load</h1><p></p></div>'; root.querySelector('p').textContent = /webgl/i.test(e.message) ? 'This needs a browser with WebGL 2 turned on.' : 'Check your connection, then reload the page.'; });

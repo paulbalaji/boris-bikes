@@ -27,7 +27,7 @@ The sky is London's too. Every visit begins at London's hour, with the sun where
 
 **The sky**
 
-- Big Ben and Fortnum's clock show London's time, wherever the player is.
+- Big Ben and Fortnum's clock show London's time, wherever the player is. Big Ben strikes the real hour, for all riders at the same moment, and a short notice says which.
 - The sun is moved about once a minute at dawn and dusk, and less often by day.
 - After rain the road stays wet for a while if the report says so. Umbrellas and the sound of rain go with falling rain, not with a wet road. Fog is as thick as the airport can see. Snow is said in words, but falls as rain.
 - Without a server, or without a report, the hour and the sun are still real and it stays dry.
