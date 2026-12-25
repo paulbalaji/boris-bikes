@@ -7,6 +7,7 @@ At night, by a dock, ring the bell three times within five seconds. The prompt "
 
 ## How it fits in
 - `src/fox/fox.js` moves the fox, draws it, holds the camera and keeps its progress. It takes over the bike's place in the world (`bike.pos`, `yaw`, `v`, `camYaw`), so the map, traffic, sights, plaques and sound follow it as they follow the bike. While the fox is out, `bike.update` and `bike.pose` are not called, and `bike.afoot` is true for the few places that need to know (`game.js`, `sound/ears.js`).
+- The rider cannot be thrown off while the fox is out. A car that it runs into brakes and the fox bounces off; people step round it and do not fall. `traffic.fox` and `people.fox` say so to `crash.js` and `people.js`.
 - The bike's lamp goes dark but is moved to the scene, not hidden: one light fewer would rebuild every shader.
 - The model is `src/models/red_fox.js`, the fox that already walks London at night. It has a gallop (`state.gallop`) and can count its own strides (`state.stride`), which a fox that keeps changing speed needs. The playable copy is painted a brighter orange and has more tail. It is built only when the offer is made, or after the opening for whoever has already unlocked it.
 - `src/fox/feats.js` lists the achievements and what is in the bins.

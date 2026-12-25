@@ -59,7 +59,7 @@ const cam0 = () => ({ p: camera.position.clone(), q: camera.quaternion.clone(), 
 function aloftCam(c) { const t = .42; c.position.set(aloft.x, aloft.h, aloft.z + aloft.h * t); c.rotation.set(-Math.atan2(1, t), 0, 0, 'YXZ'); c.fov = 46; c.updateProjectionMatrix(); }
 let want = false;
 /** Out of the saddle and onto four paws, on the spot. */
-function turnFox() { const first = !fox.saved.unlocked; game.stop(); ui.hint(''); ui.afoot(true); const from = cam0(); fox.become(); fly = { t: 0, d: .9, from }; sound.scream(); ui.toast(first ? 'You are a fox' : 'Fox Mode', ui.root.classList.contains('touch') ? 'Hold anywhere to run. Sprint and Scream are on the right.' : 'W to run, Shift to sprint, B to scream. No fare, no docking.', first ? 'It stays in the menu, under Ride' : '', 3300); }
+function turnFox() { const first = !fox.saved.unlocked; if (spill.on) spill.stop(); game.stop(); ui.hint(''); ui.afoot(true); const from = cam0(); fox.become(); fly = { t: 0, d: .9, from }; sound.scream(); ui.toast(first ? 'You are a fox' : 'Fox Mode', ui.root.classList.contains('touch') ? 'Hold anywhere to run. Sprint and Scream are on the right.' : 'W to run, Shift to sprint, B to scream. No fare, no docking.', first ? 'It stays in the menu, under Ride' : '', 3300); }
 /** Back on the bike, on the left of the nearest road, with a fresh hire. */
 function turnBike(from = 'the street') { const p = bike.pos, yaw = bike.yaw * 180 / Math.PI, g = streets.nearest(p.x, p.z, 400, 6), view = cam0(); game.stop(); fox.leave(); fly = { t: 0, d: .9, from: view }; ui.afoot(false); ui.hint(''); if (g) put(g, yaw); game.trip = { from, t: 0, m: 0 }; ui.toast('Back on the bike', 'Welcome back to modernity.', '', 2600); }
 function act(k) {
@@ -97,7 +97,7 @@ async function boot() {
   roads = roadMap(); A.quality(ui.saved.quality); A.weather(); sound.volume(ui.saved.vol); traffic.density = +ui.saved.city * q.cars; addEventListener('resize', () => quality(quality.k)); const s = STARTS[0], [x, z] = project(s[1], s[2]), by = await together.start(), g = by && streets.nearest(by.x - Math.sin(by.yaw) * 9, by.z + Math.cos(by.yaw) * 9, 60, 6); g ? put(g, by.yaw * 180 / Math.PI) : put(streets.nearest(x, z, 80, 5), s[3]); // near other riders, if there are any
   if (props.L.plaque) plaques = new Plaques(scene, props.L.plaque, extras.plaque);
   spill = new Spill({ bike, camera, streets, people: traffic.people, sound, ui, keepIn: ground.keepIn }); spill.done = () => { fly = { t: 0, d: .7, from: cam0() }; };
-  together.onknock = (how, name) => { if (mode !== 'ride' || spill.on) return; const v = Math.hypot(...how.by); if (!spill.start(how)) { bus('bump', v); jar.hit(.5, 0, how.by); bike.v *= .3; } else thrown(v); ui.toast(`${name} knocked you off`, ui.saved.rammed ? '' : 'Rather not? Choose “Leave me be” in the Menu.', '', 3500); ui.saved.rammed = 1; ui.save(); };
+  together.onknock = (how, name) => { if (mode !== 'ride' || spill.on) return; const v = Math.hypot(...how.by); if (fox.on || !spill.start(how)) { bus('bump', v); jar.hit(.5, 0, how.by); bike.v *= .3; } else thrown(v); ui.toast(fox.on ? `${name} ran into you` : `${name} knocked you off`, ui.saved.rammed ? '' : 'Rather not? Choose “Leave me be” in the Menu.', '', 3500); ui.saved.rammed = 1; ui.save(); };
   together.onram = name => { if (!together.round) ui.toast(`You knocked ${name} off`, '', '', 2200); };
   bike.traffic = traffic; sound.attach({ traffic, life, props, streets, sky, camera, gp, bp, bounds: ground.bounds });
   world.prepare = async o => { await compile(o); o.traverse(q => { for (const m of matsOf(q)) if (waiting.delete(m)) m.visible = true; }); };
@@ -148,7 +148,7 @@ let frozen = false, dry = false, nod = false; const jar = new Jar();
 function advance(sec, dt = 1 / 30, each) { dry = true; try { for (let i = Math.round(sec / dt); i > 0; i--) { each?.(); sim(dt); render(dt, dt); } } finally { dry = false; } }
 /** What the rider has just run into, and whether that throws her off. */
 function knocks(p) {
-  const c = spill.on ? null : bike.crash, v = bike.v; traffic.afoot = !!spill.on; if (traffic.hit(p, v)) { const k = traffic.smash; if (k && k.v > (spill.on ? 3.5 : THROW) && spill.start({ n: [k.nx, k.nz], by: [k.cx, k.cz], low: true })) return thrown(k.v); if (spill.on) { spill.p.x = p.x; spill.p.z = p.z; return; } /* on foot she cannot run through it either */ if (k) { bus('bump', k.v); jar.hit(.2 + k.v * .05, 0, bike.fwd()); } else if (v > 2) sound.thud(.35); bike.v *= .3; }
+  const c = spill.on ? null : bike.crash, v = bike.v; traffic.afoot = !!spill.on; if (traffic.hit(p, v)) { const k = traffic.smash; if (k && !fox.on && k.v > (spill.on ? 3.5 : THROW) && spill.start({ n: [k.nx, k.nz], by: [k.cx, k.cz], low: true })) return thrown(k.v); if (spill.on) { spill.p.x = p.x; spill.p.z = p.z; return; } /* on foot she cannot run through it either */ if (k) { bus('bump', k.v); jar.hit(.2 + k.v * .05, 0, bike.fwd()); } else if (v > 2) sound.thud(.35); bike.v *= .3; }
   bike.crash = null; if (c && c.v > THROW && spill.start(c)) thrown(c.v); else if (c && c.v > 2.5) jar.hit(.2 + c.v * .04, 0, bike.fwd());
 }
 /** She is off: the harder, the longer the world stops and the more the picture is jolted. */

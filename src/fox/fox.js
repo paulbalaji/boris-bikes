@@ -36,10 +36,10 @@ export class Fox {
   rung(t, night, dock) { if (!night || !dock) { this.rings.length = 0; return false; } this.rings = [...this.rings.filter(q => t - q <= WITHIN), t]; if (this.rings.length < RINGS) return false; this.rings.length = 0; this.until = t + 15; this.load(); return true; }
   offered(t) { return !this.on && t < this.until; }
   async become() {
-    if (this.on) return; this.until = 0; this.on = true; const B = this.bike, L = B.lampL; B.afoot = true; B.v = 0; B.air = B.vy = 0; this.reset(); this.saved.unlocked = true;
+    if (this.on) return; this.until = 0; this.on = this.traffic.fox = this.traffic.people.fox = true; const B = this.bike, L = B.lampL; B.afoot = true; B.v = 0; B.air = B.vy = 0; this.reset(); this.saved.unlocked = true;
     this.scene.add(L, L.target); L.intensity = 0; /* the lamp goes dark but stays in the scene: one light fewer would rebuild every shader */ this.show(); this.check(); this.ui.save(); await this.load(); this.show();
   }
-  leave() { if (!this.on) return; this.on = this.dash = false; const B = this.bike, L = B.lampL; B.afoot = false; B.root.add(L, L.target); this.show(); B.place(B.pos.x, B.pos.z, B.yaw); B.pose(.001); this.ui.save(); }
+  leave() { if (!this.on) return; this.on = this.dash = this.traffic.fox = this.traffic.people.fox = false; const B = this.bike, L = B.lampL; B.afoot = false; B.root.add(L, L.target); this.show(); B.place(B.pos.x, B.pos.z, B.yaw); B.pose(.001); this.ui.save(); }
   show() { const B = this.bike; B.root.visible = !this.on; if (B.hero) B.hero.root.visible = !this.on; if (this.model) { this.model.visible = this.on; if (this.on) this.pose(0); } }
   reset() { this.turn = this.gallop = this.cry = this.eat = 0; this.back = null; }
 
@@ -67,9 +67,9 @@ export class Fox {
   camera(cam, dt, I) {
     const B = this.bike, p = B.pos, v = Math.abs(B.v), m = quiet.matches ? 0 : 1; B.camYaw += angleTo(B.camYaw, B.yaw) * (1 - Math.exp(-dt * 7)); if (!I.looking) { B.look = damp(B.look, I.back ? 2.9 : 0, I.back ? 9 : 2.6, dt); B.camPitch = damp(B.camPitch, 0, 2.2, dt); }
     let c = this.back; if (!c || Math.hypot(c.x - p.x, c.z - p.z) > 4) c = this.back = { x: p.x, z: p.z, y: B.y, d: FAR }; c.x = damp(c.x, p.x, 26, dt); c.z = damp(c.z, p.z, 26, dt); c.y = damp(c.y, B.y, 9, dt); const a = B.camYaw + B.look, sx = Math.sin(a), sz = -Math.cos(a); cam.rotation.order = 'YXZ';
-    if (this.view) { cam.position.set(p.x + sx * .52, c.y + EYES + Math.sin(this.stride * 6.283) * .012 * this.gallop * m, p.z + sz * .52); cam.rotation.set(-.02 + B.camPitch, -a, -this.turn * .012 * m); B.feel.zoom(cam, 72 + v * .8 * (m || .3), dt); return; }
+    if (this.view) { cam.position.set(p.x + sx * .52, c.y + EYES + Math.sin(this.stride * 6.283) * .012 * this.gallop * m, p.z + sz * .52); cam.rotation.set(-.02 + B.camPitch, -a, -this.turn * .012 * m); B.feel.zoom(cam, 72 + v * .8 * (m || .3), dt); cam.updateProjectionMatrix(); return; }
     const free = B.feel.room(p.x, .5, p.z, -sx, -sz, FAR); c.d = free < c.d ? free : damp(c.d, free, 3, dt); const o = ASIDE * c.d / FAR * (cam.aspect < .8 ? .5 : 1), w = { x: c.x - sx * c.d - sz * o, z: c.z - sz * c.d + sx * o }; this.streets.bumpPosts(w, .14); this.streets.resolve(w, .16);
-    cam.position.set(w.x, Math.max(c.y + .12, c.y + LENS + (1 - c.d / FAR) * .5 - B.camPitch * 1.1), w.z); cam.rotation.set(-.24 - (1 - c.d / FAR) * .3 + B.camPitch * .8, -a, 0); B.feel.zoom(cam, (cam.aspect < .8 ? 76 : 66) + v * .9 * (m || .3), dt);
+    cam.position.set(w.x, Math.max(c.y + .12, c.y + LENS + (1 - c.d / FAR) * .5 - B.camPitch * 1.1), w.z); cam.rotation.set(-.24 - (1 - c.d / FAR) * .3 + B.camPitch * .8, -a, 0); B.feel.zoom(cam, (cam.aspect < .8 ? 76 : 66) + v * .9 * (m || .3), dt); cam.updateProjectionMatrix();
   }
 
   // ---- what foxes do
