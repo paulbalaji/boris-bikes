@@ -49,7 +49,7 @@ export class Shared {
 
   // ---- hearing
   hear({ by, now, fresh, lines, looks }) {
-    const P = this.P, me = this.T.id, B = this.B; if (!P.crowd || !B || by === me) return; for (const q of looks) { if (this.looks.size > 1500) this.looks.clear(); this.looks.set(q.id, q); const p = this.by.get(q.id); if (p?.from && !p.down) this.dress(p, q); }
+    const P = this.P, me = this.T.id, B = this.B; if (!P.crowd || !B || by === me) return; if (this.looks.size > 1500) this.looks.clear(); for (const q of looks) { this.looks.set(q.id, q); const p = this.by.get(q.id); if (p?.from && !p.down) this.dress(p, q); }
     const here = lines.filter(q => !(q.how & (GONE | LEFT)) && Math.hypot(q.x - B.x, q.z - B.z) < TAKE).length; if (here >= 8 && !this.joined && P.t - this.fresh < FRESH && (!fresh || by < me)) { this.joined = true; for (const p of P.p) if (!p.from && !p.guest && !p.gone && !p.down) { this.tell(p, GONE); p.gone = 1; } } // whoever has only just come takes the crowd that is there already
     for (const q of lines) {
       let p = this.by.get(q.id); if (p?.gone) p = null; if (p && p.from !== by) { if (!(newer(q.turn, p.turn) || (q.turn === p.turn && (by < (p.from || me) || (p.from && performance.now() - p.heard > 1000))))) continue; this.yield(p, by); }
