@@ -1,7 +1,8 @@
+import { rest } from './net.js';
 // The sound of the ride. Every sound is made in code (src/sound/cook.js), mixed in src/sound/mixer.js, and placed in the street by src/sound/ears.js. Silent until the first click or key.
 import { cook } from './sound/cook.js'; import { Mixer, pour } from './sound/mixer.js'; import { Ears } from './sound/ears.js';
 import { clamp } from './data.js';
-const rest = () => new Promise(r => setTimeout(r)), idle = () => new Promise(r => (window.requestIdleCallback || setTimeout)(r));
+const idle = () => new Promise(r => (window.requestIdleCallback || setTimeout)(r));
 /** Cooks on a second thread; where that is not allowed, in small bites on this one. */
 const order = (bank, slow) => new Promise(done => { let w = null, over = false; const here = () => { if (over) return; over = true; w?.terminate(); slow().then(done); }; try { w = new Worker(new URL('./sound/kitchen.js', import.meta.url), { type: 'module' }); w.onerror = e => { e.preventDefault?.(); here(); }; w.onmessage = e => { if (over) return; if (e.data) bank[e.data[0]] = e.data[1]; else { over = true; w.terminate(); done(bank); } }; } catch { here(); } });
 export class Sound {

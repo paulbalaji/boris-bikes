@@ -53,3 +53,7 @@ export async function ahead(base, names, map) {
     await Promise.all(Array.from({ length: 8 }, next));
   }
 }
+
+/** Gives the page a turn between two pieces of work. Timers of nothing still wait 4 ms each once they follow one another. */
+let turn; const due = [];
+export const rest = () => new Promise(r => { if (!turn) { turn = new MessageChannel(); turn.port1.onmessage = () => due.shift()(); } due.push(r); turn.port2.postMessage(0); });

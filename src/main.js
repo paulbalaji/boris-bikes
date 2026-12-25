@@ -1,4 +1,4 @@
-import { ahead, json, twice } from './net.js';
+import { ahead, json, rest as wait, twice } from './net.js';
 import FIRST from './first.js';
 import * as THREE from 'three';
 import { loadPack, U, project, clamp, damp, lerp } from './data.js';
@@ -26,12 +26,12 @@ import { Jar } from './jar.js';
 import { setNoise, materials } from './kit.js';
 import { Horizon } from './horizon.js';
 import { Pace } from './pace.js';
-import { wallSurface } from './facade/surface.js';
+import { wallSurface } from './facade/surface.js'; import { rooms } from './facade/shops.js';
 import { settleDown, look as nearGround } from './settle.js';
 import { lean, shedAll, send, phone, sunMap } from './lean.js';
 import { Devices } from './devices.js'; import { Buttons } from './buttons.js'; import { Record } from './record.js';
 
-const canvas = document.getElementById('view'), root = document.getElementById('ui'), wait = () => new Promise(r => setTimeout(r));
+const canvas = document.getElementById('view'), root = document.getElementById('ui');
 const Q = { low: { dpr: .8, ms: 0, ao: false, sh: 2048, cars: .6, far: 900 }, medium: { dpr: 1, ms: 4, ao: true, sh: 3072, cars: .85, far: 1300 }, high: { dpr: 1.5, ms: 4, ao: true, sh: 4096, cars: 1, far: 2000 } };
 let horizon, mode = 'load', q = Q.high, renderer, scene, camera, finish, sky, ground, city, streets, props, bike, traffic, ui, world, life, game, together, spill; const sound = new Sound();
 const I = { steer: 0, go: false, brake: false, brakeHeld: 0, sprint: false, skid: false, hop: false, back: false, looking: false }, K = {}, touch = { on: false, x: 0, steer: 0 };
@@ -127,7 +127,7 @@ async function boot() {
     /[?&]bake/.test(location.search) ? null : json('./data/layout.json').catch(() => null),
     loadOpen(),
   ]);
-  ahead('./data/', FIRST, map);
+  ahead('./data/', FIRST, map).then(rooms); // the shop windows' sheet comes last, and still in time to be on the card before the ride starts
   const T = makeTextures(); T.wall = wallSurface(); setNoise(T.noise); early();
   const [gp, bp, sp, extras, baked, open] = await map;
   ui.progress(.62, 'Mixing brick, stone and tarmac'); await wait(); ui.progress(.72); await wait(); sky = new Sky(renderer, scene, T.noise);
@@ -149,7 +149,7 @@ async function boot() {
   if (lean) city.walls.length = 0; // Streets has copied the collision segments.
   bike = new Bike(scene, streets); world = new World(scene, streets); world.lean = lean; await world.build(f => ui.progress(.82 + f * .06)); let nn = 0; const step = name => () => { nn++; ui.progress(.88 + .11 * Math.min(1, nn / 70), name); };
   if (lean) send(renderer, scene, camera, scene.children.filter(o => o.isBatchedMesh));
-  props = new Props(sp, scene, T, streets, world, extras); { const L = gp.lines('pondedge'); props.ponds = []; for (let i = 0; i < L.n; i++) { const p = L.of(i); for (let k = 0; k < p.length; k += 2) props.ponds.push([p[k], p[k + 1]]); } } openThings(props, open); await props.build(step('Setting out the docks'), baked); if (lean) send(renderer, scene, camera, scene.children.filter(o => !o.isLight && !o.isCamera && o !== ground.group && o !== city.group && !o.isBatchedMesh)); await dressRoads(ground, { renderer, camera, finish, streets, props, gp, sp, T, scene }); props.green.bake(renderer); traffic = new Traffic(scene, streets); await traffic.load(step('Starting the buses')); await together.load(scene, streets); if (together.there) new Shared(traffic.people, together); traffic.people.cam = camera; traffic.people.town(props.L, gp.get('cross')); life = await new Life(scene, streets, world, props).build(step('Feeding the pigeons')); await bike.load(); game = new Game({ scene, ui, bike, streets, props, traffic, world, life, sound, bounds: ground.bounds }); await game.build(); bike.dress(ui.saved.livery); ui.build(streets, props); { const p = new Path2D(); for (const k of ['river', 'pond']) { const v = gp.get(k + '.v'), ix = gp.get(k + '.i'); for (let i = 0; i < ix.length; i += 3) { p.moveTo(v[ix[i] * 2], v[ix[i] * 2 + 1]); p.lineTo(v[ix[i + 1] * 2], v[ix[i + 1] * 2 + 1]); p.lineTo(v[ix[i + 2] * 2], v[ix[i + 2] * 2 + 1]); p.closePath(); } } ui.water = p; }
+  props = new Props(sp, scene, T, streets, world, extras); { const L = gp.lines('pondedge'); props.ponds = []; for (let i = 0; i < L.n; i++) { const p = L.of(i); for (let k = 0; k < p.length; k += 2) props.ponds.push([p[k], p[k + 1]]); } } openThings(props, open); await props.build(step('Setting out the docks'), baked); if (lean) send(renderer, scene, camera, scene.children.filter(o => !o.isLight && !o.isCamera && o !== ground.group && o !== city.group && !o.isBatchedMesh)); await dressRoads(ground, { renderer, camera, finish, streets, props, gp, sp, T, scene }); props.green.bake(renderer); traffic = new Traffic(scene, streets); await traffic.load(step('Starting the buses')); for (const t of traffic.people.crowd.tex) renderer.initTexture(t); /* not in the frame that first shows somebody */ await together.load(scene, streets); if (together.there) new Shared(traffic.people, together); traffic.people.cam = camera; traffic.people.town(props.L, gp.get('cross')); life = await new Life(scene, streets, world, props).build(step('Feeding the pigeons')); await bike.load(); game = new Game({ scene, ui, bike, streets, props, traffic, world, life, sound, bounds: ground.bounds }); await game.build(); bike.dress(ui.saved.livery); ui.build(streets, props); { const p = new Path2D(); for (const k of ['river', 'pond']) { const v = gp.get(k + '.v'), ix = gp.get(k + '.i'); for (let i = 0; i < ix.length; i += 3) { p.moveTo(v[ix[i] * 2], v[ix[i] * 2 + 1]); p.lineTo(v[ix[i + 1] * 2], v[ix[i + 1] * 2 + 1]); p.lineTo(v[ix[i + 2] * 2], v[ix[i + 2] * 2 + 1]); p.closePath(); } } ui.water = p; }
   roads = roadMap(); A.quality(ui.saved.quality); A.weather(); sound.volume(ui.saved.vol); traffic.density = +ui.saved.city * q.cars; addEventListener('resize', () => quality(quality.k)); const s = STARTS[0], [x, z] = project(s[1], s[2]), by = await together.start(), g = by && streets.nearest(by.x - Math.sin(by.yaw) * 9, by.z + Math.cos(by.yaw) * 9, 60, 6); g ? put(g, by.yaw * 180 / Math.PI) : put(streets.nearest(x, z, 80, 5), s[3]); // near other riders, if there are any
   if (props.L.plaque) plaques = new Plaques(scene, props.L.plaque, extras.plaque);
   spill = new Spill({ bike, camera, streets, people: traffic.people, sound, ui, keepIn: ground.keepIn }); spill.done = () => { fly = { t: 0, d: .7, from: cam0() }; };

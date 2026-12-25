@@ -1,5 +1,5 @@
 // Puts the workshop's models into the city: landmarks one by one, street things in crowds, near and far versions of both.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { rest } from './net.js';
 import { CAT } from './models/index.js';
 import { compile, single, Crowd, materials, LAZY, FINISH, uber, scans } from './kit.js';
 import { U, project } from './data.js';
@@ -26,7 +26,7 @@ const cache = new Map();
 /** A finished model, near (0) or far (1). `small` merges it for crowds. */
 export function model(id, detail = 0, small = true) { const k = id + detail + small; if (!cache.has(k)) cache.set(k, !CAT[id] ? Promise.resolve(null) : compile(CAT[id], detail, !small && !detail ? rest : null).then(async c => { if (small) return pack(c); for (const p of c.list) { if (p.slot !== 'extra') slim(p.geo); else p.geo.boundingSphere ?? p.geo.computeBoundingSphere(); if (!detail && p.geo.attributes.position.count > 20000) await rest(); } return c; }).catch(e => { if (e.message === 'later') { cache.delete(k); return 'later'; } console.error('model ' + id + ': ' + e.message); return null; })); return cache.get(k); }
 /** Starts on the skyline before the map has arrived; World.build then finds the shapes ready made, and ends this if it gets there first. */
-export async function early() { LAZY.on = true; for (const m of landmarks()) { if (!LAZY.on) return; await model(m.meta.id, 1, false); await new Promise(r => setTimeout(r)); } }
+export async function early() { LAZY.on = true; for (const m of landmarks()) { if (!LAZY.on) return; await model(m.meta.id, 1, false); await rest(); } }
 /** After loading: the crowds have what they need, and what is asked for later is built afresh. */
 export const forget = () => cache.clear();
 /** One detailed model that shares nothing with the city, for the album's own little stage. */
@@ -66,7 +66,7 @@ export class World {
       const [x, z] = project(...m.meta.at), c = await model(m.meta.id, 1, false); i++; const q = { id: m.meta.id, meta: m.meta, x, z, near: null, far: null, ids: [], r: 12, h: 12 };
       if (c && c !== 'later') { const M = new THREE.Matrix4().makeTranslation(x, 0, z), box = new THREE.Box3(), rest = { ...c, list: [] }; for (const p of c.list) { p.geo.boundingBox ?? p.geo.computeBoundingBox(); if (p.joint === 'root') box.union(p.geo.boundingBox); if (p.joint === 'root' && p.slot !== 'extra') { if (!slots.has(p.slot)) slots.set(p.slot, []); slots.get(p.slot).push([p, M, q]); } else rest.list.push(p); } if (rest.list.length) { q.far = landmark(rest, x, z); this.scene.add(q.far); } if (!box.isEmpty()) { const s = box.getSize(new THREE.Vector3()), e = box.getCenter(new THREE.Vector3()); q.ball = new THREE.Sphere(new THREE.Vector3(x + e.x, e.y, z + e.z), s.length() / 2); q.cx = x + e.x; q.cz = z + e.z; q.r = Math.hypot(s.x, s.z) / 2; q.h = box.max.y; } }
       else q.lazy = true; q.cx ??= x; q.cz ??= z; q.reach = q.lazy ? 330 : Math.max(200, Math.min(620, q.r * 1.4 + q.h * 1.4)); q.sight = 420 + q.h * 28 + q.r * 5; this.marks.push(q);
-      for (const ring of m.meta.solid || []) for (let j = 0; j < ring.length; j++) { const a = ring[j], b = ring[(j + 1) % ring.length]; this.s.wall(a[0] + x, a[1] + z, b[0] + x, b[1] + z); } if (i % 3 === 0) { say?.(i / L.length); await new Promise(r => setTimeout(r)); }
+      for (const ring of m.meta.solid || []) for (let j = 0; j < ring.length; j++) { const a = ring[j], b = ring[(j + 1) % ring.length]; this.s.wall(a[0] + x, a[1] + z, b[0] + x, b[1] + z); } if (i % 3 === 0) { say?.(i / L.length); await rest(); }
     } LAZY.on = false; const M = materials();
     for (const [slot, list] of slots) { let n = 0; for (const [p] of list) n += p.geo.attributes.position.count; const b = new THREE.BatchedMesh(list.length, n, 0, M[slot]); b.castShadow = !M[slot].userData.noShadow; b.receiveShadow = true; b.sortObjects = b.perObjectFrustumCulled = slot === 'clear' || slot === 'water'; b.name = 'far:' + slot; b.intersectsFrustum = f => f !== SUN || this.shades(f, b); if (b.castShadow) this.first ??= b; for (const [p, at, q] of list) { const id = b.addInstance(b.addGeometry(p.geo)); b.setMatrixAt(id, at); q.ids.push([b, id]); p.geo.dispose(); } this.scene.add(b); }
     for (const q of this.marks) cache.delete(q.id + 1 + false); return this;
@@ -100,4 +100,3 @@ export class World {
   /** Everything close to a starting point, loaded before the curtain goes up. */
   async preload(x, z, n = 8, ms = 1500) { const L = this.marks.map(m => [Math.hypot(m.cx - x, m.cz - z) - m.r - m.reach, m]).filter(q => q[0] < 0 && !q[1].near).sort((a, b) => a[0] - b[0]).slice(0, n); let i = 0; const t = performance.now(), one = async () => { while (i < L.length && (i < 2 || performance.now() - t < ms)) await this.bring(L[i++][1]); }; await Promise.all([one(), one(), one(), one()]); } // a slow computer builds the rest of them on the way
 }
-const rest = () => new Promise(r => setTimeout(r));

@@ -1,3 +1,4 @@
+import { rest } from './net.js';
 // Everything that stands on the pavement: phone boxes, lamps, stalls, pubs, trees, and the hire docks.
 import * as THREE from 'three';
 import { U, hash, project } from './data.js';
@@ -106,7 +107,7 @@ export class Props {
     const posts = [], bikes = [], kio = []; K.dock.forEach((d, k) => { const q = L.docks[k], fx = Math.sin(q.yaw), fz = -Math.cos(q.yaw); d.road = S.nearest(d.x, d.z, 40); d.slots = q.slots.map(([x, z], i) => { const p = at(x, z, q.yaw, { state: { light: 0 } }), b = at(x - fx * .82, z - fz * .82, q.yaw, { gone: hash(d.id, i) > .7 }); posts.push(p); bikes.push(b); return { p, b }; }); const n = d.slots.length; if (!d.slots.some(q => q.b.gone)) d.slots[n >> 1].b.gone = true; if (n > 1 && d.slots.every(q => q.b.gone)) d.slots[0].b.gone = false; if (q.sign) kio.push(at(...q.sign, q.yaw + Math.PI)); this.docks.push(d); });
     weather(this.dockPosts = await add('dock_point', posts, { near: 26, far: 190, maxNear: 60, maxFar: 700, farShadow: false })); this.dockBikes = await add('boris_bike', bikes, { near: 13, far: 190, maxNear: 26, maxFar: 420 }); await add('dock_terminal', kio, { near: 40, far: 300 }, .3);
     this.green = await new Greenery(this).build(say); this.parking = new Parking(S, this.scene, this.T); this.parking.lay(L.rows); await this.parking.build(f => this.still(f)); say?.(); await Promise.all(Object.entries(L.things).map(([id, l]) => this.thing(id, l))); for (const f of this.stills || []) if (CAT[f.id]?.meta.place) weather(f);
-    this.clutter.add('notice', notices(L.street_lamp)); await this.clutter.load(() => { say?.(); return new Promise(r => setTimeout(r)); });
+    this.clutter.add('notice', notices(L.street_lamp)); await this.clutter.load(() => { say?.(); return rest(); });
   }
   async still(f) { f = await f.load(); if (f) { this.w.fleets.push(f); (this.stills ??= []).push(f); } return f; }
   /** Puts up all the copies of one placed model. */
