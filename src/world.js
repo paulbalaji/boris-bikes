@@ -30,7 +30,7 @@ export async function early() { LAZY.on = true; for (const m of landmarks()) { i
 /** After loading: the crowds have what they need, and what is asked for later is built afresh. */
 export const forget = () => cache.clear();
 /** One detailed model that shares nothing with the city, for the album's own little stage. */
-export async function fresh(id) { if (!CAT[id]) return null; const c = await compile(CAT[id], 0, rest); for (const p of c.list) if (p.slot !== 'extra') slim(p.geo); return c; }
+export async function fresh(id) { if (!CAT[id]) return null; scans.clear(); /* the street lets go of the shapes it has drawn */ const c = await compile(CAT[id], 0, rest); scans.clear(); for (const p of c.list) if (p.slot !== 'extra') slim(p.geo); return c; }
 export const has = id => !!CAT[id];
 export const landmarks = () => Object.values(CAT).filter(m => m.meta?.kind === 'landmark' && m.meta.at);
 /** Map buildings that a model stands in for: their walls still stop the bike, but they are not drawn. */
