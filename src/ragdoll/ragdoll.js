@@ -130,9 +130,6 @@ export const Ragdoll = class {
     this.touch = NAMES.map(() => ({
       t: -9,
       n: [0, 1, 0],
-      p: [0, 0, 0],
-      vn: 0,
-      other: null,
     }));
     this.grip = [null, null];
     this.tone = 1;
@@ -265,17 +262,15 @@ export const Ragdoll = class {
         }
       : null;
   }
-  onContact(t, n, s, A, a, p, c, l, _) {
+  /** A part t of this person touches n, which pushes it along A. hit: only where they first meet, the place p, how fast they close in and how they move past one another. */
+  onContact(t, n, A, c, hit) {
     let u = t.part,
       d = this.touch[u];
-    n.owner === this ||
-      n.def?.sensor ||
-      ((d.t = this.t),
-      (d.n = A),
-      (d.p = s),
-      (d.other = n),
-      l ? ((d.vn = a), (d.t0 = this.t), a > 0.6 && this.onImpact(u, n, s, A, a, p)) : (d.vn *= 0.9),
-      this.fric && (c.mCombinedFriction = Math.min(1.4, (this.b[u].def.friction * this.fric(u) * 1.15 * (n.def.friction ?? 0.7)) / 0.7)));
+    if (n.def.sensor) return;
+    d.t = this.t;
+    d.n = A;
+    hit && hit.v > 0.6 && this.onImpact(u, n, hit.p, A, hit.v, hit.rel);
+    this.fric && (c.mCombinedFriction = Math.min(1.4, (this.b[u].def.friction * this.fric(u) * 1.15 * (n.def.friction ?? 0.7)) / 0.7));
   }
   onImpact(t, n, s, A, a, p) {
     let c = a * Math.sqrt(this.rig.parts[t].mass);

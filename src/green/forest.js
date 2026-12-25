@@ -6,6 +6,7 @@ import { U, clamp, hash } from '../data.js';
 import { rimAt } from '../outline.js';
 import { Grid } from '../streets.js';
 import { L } from '../light/chunks.js';
+import { SUN } from '../sky.js';
 import { mat, depthMat, load, G, FAR, LIGHT, NOISE, TINT } from './mat.js';
 const VIEWS = 8, PX = phone ? 128 : 256, COLS = 16, ROWS = 10, SHADE = 178; // pictures per tree, their size, the sheet; how far trees still throw a shadow
 
@@ -20,7 +21,7 @@ export class Copies { // one InstancedMesh with a tint, a reach and a wind phase
 /** One kind of tree or plant: near copies, thinned copies, and shapes that only throw a shadow. */
 class Kind {
   constructor(scene, id, v, geo, o) { this.id = id; this.v = v; this.geo = geo; this.o = o; const R = geo.userData; this.near = new Copies(scene, geo, R.a, o.max ?? 36, id); this.mid = new Copies(scene, geo, R.b, o.maxMid ?? 170, id + ':mid'); this.all = [this.near, this.mid]; for (const [q, a] of [[this.near, R.a], [this.mid, R.b]]) { q.m.onBeforeShadow = () => q.g.setDrawRange(R.s[0], R.s[1]); q.m.onBeforeRender = () => { const w = q === this.mid && !G.uFull.value ? R.b2 : a; q.g.setDrawRange(w[0], w[1]); }; }
-    if (o.pic) { const f = this.far = new Copies(scene, geo, R.c, 260, id + ':shade'), m = f.m; m.onBeforeShadow = () => { m.count = f.n; }; m.onBeforeRender = () => { m.count = 0; }; m.renderOrder = -5; this.all.push(f); } else { this.mid.m.castShadow = (o.see ?? 60) > 50 && o.shadow !== false; if (o.shadow === false) this.near.m.castShadow = false; } }
+    if (o.pic) { const f = this.far = new Copies(scene, geo, R.c, 260, id + ':shade'), m = f.m; m.frustumCulled = true; m.intersectsFrustum = f => f === SUN; /* only the sun draws them */ this.all.push(f); } else { this.mid.m.castShadow = (o.see ?? 60) > 50 && o.shadow !== false; if (o.shadow === false) this.near.m.castShadow = false; } }
 }
 
 // ---------- the pictures. Colour is kept multiplied by its cover, so that small versions average correctly; the shader divides it again
@@ -80,7 +81,7 @@ export class Forest {
     const a = o.geometry.attributes.iA.array, q = o.userData, by = id => this.by.get(id) || [], plane = by('plane_tree'), K = [plane[0], plane[3], by('lime_tree')[0], by('park_tree')[0], by('lime_tree')[0], by('birch_tree')[0]].filter(Boolean), P = [], Q = [], R = [];
     for (let i = 0; i < a.length; i += 4) { const X = a[i] + q.x, Z = a[i + 2] + q.z, h = hash(Math.round(X * 3), Math.round(Z * 3)); const g = hash(Math.floor(X / 45), Math.floor(Z / 45)), p = .12 + .5 * g * g; if (rimAt(X, Z) > -45 || h > p) continue; /* flat pictures do not bear a rider closer than 45 m */ const k = K[Math.floor(((g * .7 + h / p * .3) % 1) * K.length)], s = clamp(a[i + 3] * 1.5 / (k.geo.userData.crown?.r ?? 5), .55, 1.1); P.push(X, a[i + 1], Z, h * 60); Q.push(s, s * (.9 + g * .25), k.row, h / p); R.push(k.size ?? 20, k.geo.userData.crown?.r ?? 4, 1); }
     const g = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'normal']) g.setAttribute(n, this.quad.attributes[n]); g.setIndex(this.quad.index); [['aP', P, 4], ['aQ', Q, 4], ['aR', R, 3]].forEach(([n, d, c]) => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(d), c))); g.instanceCount = P.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q.x, 10, q.z), q.r + 60);
-    const m = new THREE.Mesh(g, farMat); m.name = 'green:beyond'; m.receiveShadow = true; m.renderOrder = 1; this.scene.add(m); return m;
+    const m = new THREE.Mesh(g, farMat); m.name = 'green:beyond'; m.receiveShadow = true; m.renderOrder = 1; if (P.length) this.scene.add(m); return m;
   }
   update(x, z, high) {
     G.uEye.value.set(x, z, 0, high ? 1 : 0); G.uFull.value = L.lQ.value.x > 1.5 ? 1 : 0; const sun = this.sun ??= this.scene.children.find(o => o.isDirectionalLight); if (sun) pic.uSun.value.copy(sun.position).sub(sun.target.position).normalize();

@@ -8,6 +8,7 @@ const dark = new THREE.DepthTexture(1, 1, THREE.UnsignedShortType); dark.compare
 export const L = {
   lTown: { value: open }, lMap: { value: new THREE.Vector4(-1e4, -1e4, 5e-5, 5e-5) }, lSun: { value: new THREE.Vector4(0, 1, 0, 0) }, lSunC: { value: new THREE.Vector3() }, lSky: { value: new THREE.Vector3(.4, .45, .5) }, lGlow: { value: new THREE.Vector4() }, lAir: { value: new THREE.Vector4(60, 0, 0, 0) },
   lFar: { value: dark }, lFarM: { value: new THREE.Matrix4().makeTranslation(-9, -9, 0) }, lSh: { value: new THREE.Vector4(1, 1, 8, 0) }, lQ: { value: new THREE.Vector4(1, 1, 1, 1) },
+  lLampP: { value: new Float32Array(24).fill(17) }, lLampC: { value: new Float32Array(24).map((_, i) => i % 4 < 3 ? 0 : 1.6) }, // the six nearest lamps: place as the camera sees it and reach; colour and falloff. As lights of three.js they were sent one number at a time for every material
 };
 export const WALL_H = 200; // the tallest height the map can hold; stored as a square root, so low walls stay exact
 
@@ -62,7 +63,10 @@ float sunShade(sampler2DShadow m, vec4 sc, float bias, vec2 size, vec3 w, vec3 n
 C.lights_fragment_begin = `vec3 lW = cameraPosition - vViewPosition * mat3( viewMatrix ), lN = normal * mat3( viewMatrix ); float lV = 1.;\n` + C.lights_fragment_begin;
 // the few real lamp lights share the work with the lamps in the town map
 // (a true loop instead of six written-out copies: every shader builds faster, and by day no lamp is worked out at all; lamps never cast shadows here)
-{ const s = C.lights_fragment_begin, a = s.indexOf('#pragma unroll_loop_start'), e = '#pragma unroll_loop_end', b = s.indexOf(e, a) + e.length; if (a < 0 || !s.slice(a, b).includes('getPointLightInfo')) throw new Error('light: three.js changed the lamps'); C.lights_fragment_begin = s.slice(0, a) + `if ( lSh.z > .5 ) for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) { pointLight = pointLights[ i ]; getPointLightInfo( pointLight, geometryPosition, directLight ); directLight.color *= .55; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }` + s.slice(b); }
+{ const s = C.lights_fragment_begin, a = s.indexOf('#pragma unroll_loop_start'), e = '#pragma unroll_loop_end', b = s.indexOf(e, a) + e.length; if (a < 0 || !s.slice(a, b).includes('getPointLightInfo')) throw new Error('light: three.js changed the lamps'); C.lights_fragment_begin = s.slice(0, a) + `if ( lSh.z > .5 ) for ( int i = 0; i < 6; i ++ ) { pointLight = lampAt( i ); getPointLightInfo( pointLight, geometryPosition, directLight ); directLight.color *= .55; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }` + s.slice(b); }
+
+// only the street has them: props.js puts one dark lamp of three.js there, so in all other scenes NUM_POINT_LIGHTS is 0
+swap('lights_pars_begin', 'uniform PointLight pointLights[ NUM_POINT_LIGHTS ];', 'uniform vec4 lLampP[ 6 ], lLampC[ 6 ]; PointLight lampAt( int i ) { return PointLight( lLampP[ i ].xyz, lLampC[ i ].rgb, lLampP[ i ].w, lLampC[ i ].w ); }');
 
 // a real bicycle lamp has no hard rim
 swap('lights_pars_begin', 'return smoothstep( coneCosine, penumbraCosine, angleCosine );', 'float s = smoothstep( coneCosine, penumbraCosine, angleCosine ); return s * s * s;');

@@ -1,7 +1,7 @@
 // The far landmarks that plain boxes cannot say: domes, masts, chimneys, arches and the bridges up and down the river. One mesh, built in code from the shapes everything else uses.
 import * as THREE from 'three';
 import { project } from './data.js';
-import { box, cyl, ball, lathe, rod, tube, merge } from './shapes.js';
+import { box, cyl, lathe, rod, tube, merge } from './shapes.js';
 
 const STONE = 0xc4bba6, BRICK = 0x7a5b4d, STOCK = 0x9c8a6c, WHITE = 0xe6e4dc, STEEL = 0xb9bfc2, LEAD = 0x6f7a80, COPPER = 0x7fa08f, DARK = 0x3c4146, GRASS = 0x5d7a3c;
 const dome = (r, h, hex, x, y, z) => lathe(Array.from({ length: 9 }, (_, i) => [Math.cos(i / 8 * Math.PI / 2) * r + .01, Math.sin(i / 8 * Math.PI / 2) * h]), hex, 24, x, y, z);
