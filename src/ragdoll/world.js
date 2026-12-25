@@ -1,4 +1,5 @@
 import { QI, add, cross, dot, len, mad, mul, norm, qfromto, qrot, sat, sub, vlerp } from './math.js';
+const RAY = 5; // the layer of the rays that look for ground and things: no body is in it
 export const World = class i {
   static async create(t, n = {}) {
     let s = await t(n.wasm || {});
@@ -10,7 +11,7 @@ export const World = class i {
     this.g = -n;
     let A = new t.JoltSettings();
     A.mMaxWorkerThreads = 0;
-    let a = new t.ObjectLayerPairFilterTable(5);
+    let a = new t.ObjectLayerPairFilterTable(6);
     a.EnableCollision(0, 1);
     a.EnableCollision(0, 2);
     a.EnableCollision(1, 1);
@@ -19,15 +20,16 @@ export const World = class i {
     // 3 and 4: loose things, such as a bike that has lost its rider. In 3 people pass through them, in 4 they do not; nobody takes either for the ground.
     for (const k of [3, 4]) for (const o of [0, 1, k]) a.EnableCollision(o, k);
     a.EnableCollision(2, 4);
-    let p = new t.BroadPhaseLayerInterfaceTable(5, 2),
+    for (const o of [0, 1]) a.EnableCollision(o, RAY);
+    let p = new t.BroadPhaseLayerInterfaceTable(6, 2),
       c = new t.BroadPhaseLayer(0),
       l = new t.BroadPhaseLayer(1);
     p.MapObjectToBroadPhaseLayer(0, c);
     p.MapObjectToBroadPhaseLayer(1, l);
-    for (const k of [2, 3, 4]) p.MapObjectToBroadPhaseLayer(k, l);
+    for (const k of [2, 3, 4, RAY]) p.MapObjectToBroadPhaseLayer(k, l);
     A.mObjectLayerPairFilter = a;
     A.mBroadPhaseLayerInterface = p;
-    A.mObjectVsBroadPhaseLayerFilter = new t.ObjectVsBroadPhaseLayerFilterTable(p, 2, a, 5);
+    A.mObjectVsBroadPhaseLayerFilter = new t.ObjectVsBroadPhaseLayerFilterTable(p, 2, a, 6);
     this.jolt = new t.JoltInterface(A);
     t.destroy(A);
     this.sys = this.jolt.GetPhysicsSystem();
@@ -40,7 +42,8 @@ export const World = class i {
     _.mSpeculativeContactDistance = 0.012;
     _.mTimeBeforeSleep = 0.7;
     this.sys.SetPhysicsSettings(_);
-    this.bodies = new Map();
+    this.bodies = new Map(); // by index
+    this.at = new Map(); // the same by address, as the engine's callbacks name them
     this.loose = [];
     this.hazards = new Set();
     this.grabs = [];
@@ -48,7 +51,7 @@ export const World = class i {
     this.time = 0;
     this.contactSink = null;
     this._setupContacts();
-    this._setupRays();
+    this._setupRays(a);
     this._v = new t.Vec3();
     this._v2 = new t.Vec3();
     this._r = new t.RVec3();
@@ -84,29 +87,35 @@ export const World = class i {
   tq(t) {
     return (this._q.Set(t[0], t[1], t[2], t[3]), this._q);
   }
+  /** The three numbers of one of the engine's own vectors, read from its memory rather than by a call for each. */
+  xyz(t) {
+    const H = this.J.HEAPF32,
+      o = this.J.getPointer(t) >> 2;
+    return [H[o], H[o + 1], H[o + 2]];
+  }
   _setupContacts() {
     let t = this.J,
       n = new t.ContactListenerJS(),
       s = (A, a, p, c, l) => {
-        let _ = t.wrapPointer(A, t.Body),
-          u = t.wrapPointer(a, t.Body),
-          d = this.bodies.get(_.GetID().GetIndex()),
-          f = this.bodies.get(u.GetID().GetIndex());
+        let d = this.at.get(A),
+          f = this.at.get(a);
         if (!d || !f || (!d.sink && !f.sink && !d.onHit && !f.onHit)) return;
+        if (d.sink && d.sink === f.sink) return; // two parts of one person
         let j = t.wrapPointer(p, t.ContactManifold),
           y = t.wrapPointer(c, t.ContactSettings),
-          b = j.get_mWorldSpaceNormal(),
-          E = [b.GetX(), b.GetY(), b.GetZ()],
-          C = j.GetWorldSpaceContactPointOn1(0),
-          g = [C.GetX(), C.GetY(), C.GetZ()],
-          v = j.get_mPenetrationDepth(),
-          k = d.velAt(g),
-          $ = f.velAt(g),
-          x = sub(k, $),
+          E = this.xyz(j.get_mWorldSpaceNormal());
+        if (!l) {
+          d.sink && d.sink.onContact(d, f, mul(E, -1), y);
+          f.sink && f.sink.onContact(f, d, E, y);
+          return;
+        }
+        let g = this.xyz(j.GetWorldSpaceContactPointOn1(0)),
+          x = sub(d.velAt(g), f.velAt(g)),
           S = dot(x, E);
-        d.sink && d.sink.onContact(d, f, g, mul(E, -1), S, x, y, l, v);
-        f.sink && f.sink.onContact(f, d, g, E, S, mul(x, -1), y, l, v);
-        l && (d.onHit && d.onHit(f, g, S), f.onHit && f.onHit(d, g, S));
+        d.sink && d.sink.onContact(d, f, mul(E, -1), y, { p: g, v: S, rel: x });
+        f.sink && f.sink.onContact(f, d, E, y, { p: g, v: S, rel: mul(x, -1) });
+        d.onHit && d.onHit(f, g, S);
+        f.onHit && f.onHit(d, g, S);
       };
     n.OnContactValidate = () => t.ValidateResult_AcceptAllContactsForThisBodyPair;
     n.OnContactAdded = (A, a, p, c) => s(A, a, p, c, true);
@@ -115,37 +124,31 @@ export const World = class i {
     this.sys.SetContactListener(n);
     this._listener = n;
   }
-  _setupRays() {
+  _setupRays(pairs) {
     let t = this.J;
     this._ray = {
       set: new t.RayCastSettings(),
       col: new t.CastRayClosestHitCollisionCollector(),
       bpf: new t.BroadPhaseLayerFilter(),
       sf: new t.ShapeFilter(),
-      bf: new t.BodyFilterJS(),
-      lay: new t.ObjectLayerFilterJS(),
+      any: new t.BodyFilter(),
+      but: new t.BodyFilterJS(),
+      // what a ray may meet, a bit for each layer: things that stand or are moved, only what is moved, or people
+      lay: { 3: new t.DefaultObjectLayerFilter(pairs, RAY), 2: new t.SpecifiedObjectLayerFilter(1), 4: new t.SpecifiedObjectLayerFilter(2) },
     };
-    this._mask = 3;
-    this._ray.lay.ShouldCollide = (n) => !!((this._mask >> n) & 1);
     this._skip = null;
-    this._ray.bf.ShouldCollide = () => true;
-    this._ray.bf.ShouldCollideLocked = (n) => {
-      if (!this._skip) return true;
-      let s = t.wrapPointer(n, t.Body);
-      return !this._skip.has(s.GetID().GetIndex());
-    };
+    this._ray.but.ShouldCollide = () => true;
+    this._ray.but.ShouldCollideLocked = (n) => !this._skip.has(this.at.get(n)?.idx);
     this._rayObj = new t.RRayCast(new t.RVec3(0, 0, 0), new t.Vec3(0, -1, 0));
   }
   ray(t, n, s = 10, A = 3, a = null) {
-    let p = this.J,
-      c = this._ray;
+    let c = this._ray;
     if (
-      ((this._mask = A),
-      (this._skip = a),
+      ((this._skip = a),
       c.col.Reset(),
       (this._rayObj.mOrigin = this.tr(t)),
       (this._rayObj.mDirection = this.tv(mul(n, s))),
-      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, c.lay, c.bf, c.sf),
+      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, c.lay[A], a ? c.but : c.any, c.sf),
       !c.col.HadHit())
     )
       return null;
@@ -233,7 +236,7 @@ export const World = class i {
     a.Release();
     this.tidy();
     let _ = new Body(this, l, t);
-    return (this.bodies.set(_.idx, _), _);
+    return (this.bodies.set(_.idx, _), this.at.set(_.ptr, _), _);
   }
   remove(t) {
     this.hazards.delete(t);
@@ -241,6 +244,7 @@ export const World = class i {
     this.bi.RemoveBody(t.id);
     this.bi.DestroyBody(t.id);
     this.bodies.delete(t.idx);
+    this.at.delete(t.ptr);
   }
   selfFilter(t, n) {
     let s = new this.J.GroupFilterTable(t);
@@ -338,6 +342,7 @@ const Body = class {
     this.b = n;
     this.id = n.GetID();
     this.idx = this.id.GetIndex();
+    this.ptr = t.J.getPointer(n);
     this.def = s;
     this.sink = null;
     this.onHit = null;
@@ -351,30 +356,27 @@ const Body = class {
     this.fixed = s.motion === 'static';
   }
   read() {
-    let t = this.b,
-      n = t.GetPosition();
-    return (
-      (this.p = [n.GetX(), n.GetY(), n.GetZ()]),
-      (n = t.GetRotation()),
-      (this.q = [n.GetX(), n.GetY(), n.GetZ(), n.GetW()]),
-      (n = t.GetCenterOfMassPosition()),
-      (this.c = [n.GetX(), n.GetY(), n.GetZ()]),
-      this.fixed || ((n = t.GetLinearVelocity()), (this.v = [n.GetX(), n.GetY(), n.GetZ()]), (n = t.GetAngularVelocity()), (this.w_ = [n.GetX(), n.GetY(), n.GetZ()])),
-      this
-    );
+    const w = this.w,
+      t = this.b,
+      o = w.J.getPointer(t.GetRotation()) >> 2,
+      H = w.J.HEAPF32;
+    this.q = [H[o], H[o + 1], H[o + 2], H[o + 3]];
+    this.p = w.xyz(t.GetPosition());
+    this.c = w.xyz(t.GetCenterOfMassPosition());
+    if (!this.fixed) {
+      this.v = w.xyz(t.GetLinearVelocity());
+      this.w_ = w.xyz(t.GetAngularVelocity());
+    }
+    return this;
   }
   velAt(t) {
     if (this.fixed) return [0, 0, 0];
-    let n = this.b,
-      s = n.GetLinearVelocity(),
-      A = [s.GetX(), s.GetY(), s.GetZ()];
-    s = n.GetAngularVelocity();
-    let a = [s.GetX(), s.GetY(), s.GetZ()];
-    return ((s = n.GetCenterOfMassPosition()), add(A, cross(a, [t[0] - s.GetX(), t[1] - s.GetY(), t[2] - s.GetZ()])));
+    const w = this.w,
+      n = this.b;
+    return add(w.xyz(n.GetLinearVelocity()), cross(w.xyz(n.GetAngularVelocity()), sub(t, w.xyz(n.GetCenterOfMassPosition()))));
   }
   normalAt(t, n) {
-    let s = this.b.GetWorldSpaceSurfaceNormal(t, this.w.tr(n));
-    return [s.GetX(), s.GetY(), s.GetZ()];
+    return this.w.xyz(this.b.GetWorldSpaceSurfaceNormal(t, this.w.tr(n)));
   }
   force(t, n) {
     n ? this.b.AddForce(this.w.tv(t), this.w.tr(n)) : this.b.AddForce(this.w.tv(t));
@@ -430,19 +432,21 @@ const Joint = class {
     let s = t.J;
     this.sw = n.GetSwingMotorSettings();
     this.tw = n.GetTwistMotorSettings();
-    for (let A of [this.sw, this.tw]) A.mSpringSettings.mMode = s.ESpringMode_StiffnessAndDamping;
+    this.sws = this.sw.mSpringSettings;
+    this.tws = this.tw.mSpringSettings;
+    for (let A of [this.sws, this.tws]) A.mMode = s.ESpringMode_StiffnessAndDamping;
     n.SetSwingMotorState(s.EMotorState_Position);
     n.SetTwistMotorState(s.EMotorState_Position);
   }
   drive(t, n, s, A, a = 0.6) {
     let p = this.sw,
       c = this.tw;
-    p.mSpringSettings.mStiffness = n;
-    p.mSpringSettings.mDamping = s;
+    this.sws.mStiffness = n;
+    this.sws.mDamping = s;
     p.mMinTorqueLimit = -A;
     p.mMaxTorqueLimit = A;
-    c.mSpringSettings.mStiffness = n * a;
-    c.mSpringSettings.mDamping = s * a;
+    this.tws.mStiffness = n * a;
+    this.tws.mDamping = s * a;
     c.mMinTorqueLimit = -A * a;
     c.mMaxTorqueLimit = A * a;
     this.c.SetTargetOrientationBS(this.w.tq(t));
