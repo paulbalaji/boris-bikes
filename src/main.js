@@ -201,7 +201,7 @@ function updateSound(dt) {
 function resting(dt) {
   if (mode !== 'pause') return false;
   // Let the exposure settle after a change. A late sky or tile can wake the view again.
-  if (fly || waiting.size || world.busy || sky.town?.job != null || (sky.at && sky.show < 1)
+  if (fly || waiting.size || world.busy || together.list.length /* somebody rides past */ || sky.town?.job != null || (sky.at && sky.show < 1)
     || (!city.relief.high && (city.relief.wait || city.relief.job))
     || (horizon && (!horizon.started || horizon.queue.length || horizon.fresh.length))) settled = 0;
   else settled += dt;
@@ -210,7 +210,7 @@ function resting(dt) {
 function tick(now) {
   const raw = Math.min(.1, (now - prev) / 1000 || .016), dt = jar.pass(raw, Math.min(.05, raw)); prev = now; if (frozen) return requestAnimationFrame(tick);
   sim(dt);
-  if (resting(dt)) updateSound(dt);
+  if (resting(dt)) { company(raw); updateSound(dt); }
   else render(raw, dt);
   requestAnimationFrame(tick);
 }
@@ -232,6 +232,11 @@ function sim(dt) {
   if (mode === 'ride') { if (spill.on) spill.update(dt, I); else bike.update(dt, I, bus); I.hop = false; if (spill.on !== 'fall' && spill.on !== 'mount') knocks(p); const [x0, z0, x1, z1] = ground.bounds; p.x = clamp(p.x, x0 + 6, x1 - 6); p.z = clamp(p.z, z0 + 6, z1 - 6); ground.keepIn(p); if (!spill.on && !fly) { const v = together.ram(bike); if (v) { sound.one('crash', clamp(.25 + v * .03, .3, .65)); jar.hit(.35 + v * .03, .03 + v * .004, bike.fwd()); bike.v *= .6; } } bike.boost = together.it && !touch.on ? 1.12 : 1; if (traffic.touch && bike.v > 1) bike.v *= Math.exp(-dt * 7); ui.saved.metres += Math.abs(bike.v) * dt; const n = game.update(dt, clock, !fly, !!spill.on); if (n) ui.toast(n.title, n.text, n.note); ui.trip(game.trip); if (I.push !== undefined && !fly) record.add(dt, p, bike.v, devices.watts, devices.rpm, devices.bpm); ui.sign.tick(dt, bike.v, devices, record); ui.route = game.route; } else if (mode === 'docked') game.update(dt, clock, false);
   traffic.bf = bike.fwd(); traffic.bv = Math.abs(bike.v); /* 0 on foot: people step round a runner */ if (live) traffic.update(dt, mode === 'still' ? camera.position : p, clock, mode !== 'aloft'); for (const q of traffic.crash.bangs) sound.ears?.once('crash', q.x, q.z, { gain: clamp(q.v / 14, .2, .7), ref: 7, far: 140 }); traffic.crash.bangs.length = 0; { const f = traffic.people; if (f.knock && mode === 'ride') { bus('bump', f.knock); jar.hit(.3 + f.knock * .03, .02 + f.knock * .003, bike.fwd()); bike.v *= .55; } f.knock = 0; if (live && f.falls?.thump) { sound.thud(Math.min(.5, f.falls.thump * .07)); if (spill.on === 'fall') jar.hit(Math.min(.55, f.falls.thump * .08)); } } ground.update(live ? dt : 0); if (live && mode !== 'still') life.update(dt, p.x, p.z, clock, mode === 'aloft', Math.abs(bike.v)); else if (mode === 'still') life.update(dt, camera.position.x, camera.position.z, clock, false, 0);
 }
+/** The other riders. Runs behind the pause menu too: the server drops whoever says nothing for 5 s. */
+function company(raw) {
+  const p = bike.pos;
+  if (mode !== 'load') together.update(raw, clock, bike, camera, { off: mode === 'docked' || !!fly?.intro, high: mode === 'aloft' || !!fly?.intro, spill: spill.on && spill.news, people: traffic.people, busy: mode !== 'ride' || !!fly && !spill.on }); ui.tagged(mode === 'ride' && !fly?.intro ? together.tag : null); ui.mine = spill.on ? spill.lie : null; ui.riders = together.list; ui.all = together.all; ui.me = p; if (!!K.talk !== talking) together.talk(talking = !!K.talk); { const v = together.voice; ui.talking(!!(v.talking && v.on && together.code), !!(v.can && together.on)); } ui.online = together.online;
+}
 function render(raw, dt) {
   const p = bike.pos, live = mode !== 'pause';
   // camera
@@ -240,7 +245,7 @@ function render(raw, dt) {
   const high = camera.position.y; const nr = high > 30 ? clamp(high * .03, 1, 30) : .08; if (Math.abs(camera.near - nr) > nr * .1) { camera.near = nr; camera.updateProjectionMatrix(); } const f = camera.getWorldDirection(new THREE.Vector3()), l = Math.hypot(f.x, f.z) || 1; sky.follow(high > 14 && mode === 'aloft' ? { x: aloft.x, z: aloft.z } : camera.position, f.x / l, f.z / l, high); horizon?.update(camera); nearGround(camera.position.x, high, camera.position.z, !finish.level); const far = high > 14 ? 1e9 : q.far; for (const m of city.group.children) { const s = m.geometry.boundingSphere, d = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) - s.radius; m.visible = m.userData.near ? d < m.userData.near && high < 60 : d < far || m.geometry.boundingBox.max.y > 70; }
   { const cx = mode === 'aloft' ? aloft.x : camera.position.x, cz = mode === 'aloft' ? aloft.z : camera.position.z; props.update(cx, cz, clock, high > 60); city.update(cx, cz, high > 60); world.update(cx, cz, clock, high > 60); } if (sky.rain.visible = high < 60 && sky.wet > .1) { const [fx, fz] = bike.fwd(), v = mode === 'ride' ? bike.v : 0; sky.rain.update(camera, streets, fx * v, fz * v); }
   if (mode === 'aloft') { ui.mapEl.style.opacity = fly ? 0 : 1; ui.mapEl.style.pointerEvents = fly ? 'none' : ''; if (!fly) ui.layout(camera); } roads.visible = mode === 'aloft' && !fly; if (mode === 'ride') { tW += dt; if (tW > .3) { tW = 0; const [fx, fz] = bike.fwd(); W = streets.where(p.x, p.z, fx, fz); } const q = plaques?.update(dt, p.x, p.z); if (q && !fly && Math.abs(bike.v) < 3.2 && !ui.saved.plaques.includes(q.id)) { ui.saved.plaques.push(q.id); ui.save(); ui.toast(q.name, q.text && q.text !== q.name ? q.text : 'A plaque on the wall marks this place.', `${ui.saved.plaques.length} of ${plaques.list.length} plaques read`, 7000); } ui.tick(bike, W); tD += dt; if (tD > .066 && !fly) { tD = 0; ui.dial(bike); } tS += dt; if (tS > .4 && !fly) { tS = 0; see(); } } updateSound(dt); if (mode === 'photo') { tS += dt; if (tS > .15) { tS = 0; game.seen = game.subjects(camera); } ui.tags(game.seen || [], camera, ui.saved.album); }
-  if (mode !== 'load') together.update(raw, clock, bike, camera, { off: mode === 'docked' || !!fly?.intro, high: mode === 'aloft' || !!fly?.intro, spill: spill.on && spill.news, people: traffic.people, busy: mode !== 'ride' || !!fly && !spill.on }); ui.tagged(mode === 'ride' && !fly?.intro ? together.tag : null); ui.mine = spill.on ? spill.lie : null; ui.riders = together.list; ui.all = together.all; ui.me = p; if (!!K.talk !== talking) together.talk(talking = !!K.talk); { const v = together.voice; ui.talking(!!(v.talking && v.on && together.code), !!(v.can && together.on)); } ui.online = together.online;
+  company(raw);
   if (dry) return;
   renderer.info.reset();
   // Rain at night leaves just 0.009 directional light. Auto can reuse that
