@@ -3,13 +3,14 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { zip } from './tools/zip.mjs';
+import { bits, KX, KZ, gridLimit } from './src/data.js';
 import { HOLD } from './tools/hold.mjs';
 import { COUNT } from './tools/count.mjs';
 // Where the shared London is (world/). A full wss:// address, or a path if the same server brings the game. Without it everybody rides alone.
 const WORLD = (process.env.WORLD_URL || '').trim(); if (WORLD && !/^(wss:\/\/[\w.:-]+)?\/[\w./-]*$/.test(WORLD)) throw new Error('WORLD_URL is neither a wss:// address nor a path: ' + WORLD);
-// The data folder changes as a unit when the source data or packer changes.
+// The data folder changes as a unit when the source data, the packer or what it takes from src/data.js changes.
 const prints = d => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap(e => e.isDirectory() ? prints(`${d}/${e.name}`) : e.name[0] === '.' ? [] : [`${d}/${e.name} ` + createHash('sha256').update(readFileSync(`${d}/${e.name}`)).digest('hex')]);
-const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data'), readFileSync('tools/zip.mjs', 'utf8'), readFileSync('src/data.js', 'utf8')].join('\n')).digest('hex').slice(0, 10);
+const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data'), readFileSync('tools/zip.mjs', 'utf8'), JSON.stringify([KX, KZ, gridLimit, Object.entries(bits).map(([k, T]) => [k, T.name])])].join('\n')).digest('hex').slice(0, 10);
 /** The game's code travels zipped as well, and the page opens it: a few lines in the page fetch it, ask for the map, and start the game. An import map gives the unzipped copy to the other parts that ask for it. If any of that fails, the plain file is used. */
 const START = (app, data) => `(async () => { ${WORLD ? `self.WORLD = '${WORLD}';` : ''} ${COUNT}
   ${HOLD}

@@ -21,11 +21,11 @@ Then open http://localhost:5199. `npm run build` writes the finished site to `di
 
 It is a static site: install with `npm ci`, build with `npm run build`, publish `dist/`. It needs Node 22.12 or newer. Set `SITE_URL` to the site's full address when building (such as `https://example.com`), so that shared links show the preview picture. To count visits, run your own copy of [`counter/`](counter/README.md) and set `COUNT_URL` to its address (such as `https://counter.example.com/count`); without it nothing is counted.
 
-Let browsers revalidate `index.html` on each visit. The files in `assets/` and the `data-*` folder have versioned paths and can be cached long term. Publish them before the new page. Keep the previous build available for open tabs and roll back by restoring its page.
+Let browsers revalidate `index.html` on each visit. The files in `assets/` and the `data-*` folder have versioned paths and can be cached long term. Publish them before the new page. Keep the previous build available for open tabs and roll back by restoring its page. The `Dockerfile` carries one build only, so there open tabs need a reload after a new version.
 
 To let people see each other ride, use the `Dockerfile` instead: it serves the site and the shared London from one small service. See [`world/`](world/README.md).
 
-The build zips the map, models and code because some hosts serve files as they are. The map packer (`tools/zip.mjs`) stores steps between neighbouring values. It uses integer grid steps for coordinates that convert back to the exact original float. The game (`src/data.js`) restores the original bits. The data folder changes as a unit when the data or either file changes. After adding something that loads at the start, run `node tools/first.mjs` with the dev server going: it refreshes the list of models and textures fetched while the town is built. `SITE=dist node tools/test.mjs keys` tests the built copy.
+The build zips the map, models and code because some hosts serve files as they are. The map packer (`tools/zip.mjs`) stores steps between neighbouring values. It uses integer grid steps for coordinates that convert back to the exact original float. The game (`src/data.js`) restores the original bits. The data folder changes as a unit when the data, the packer or its settings in `src/data.js` change. After adding something that loads at the start, run `node tools/first.mjs` with the dev server going: it refreshes the list of models and textures fetched while the town is built. `SITE=dist node tools/test.mjs keys` tests the built copy.
 
 `W` pedals, `Shift` sprints, `A` and `D` steer, `S` brakes, `M` opens the map. The rest is under Keys in the menu.
 
