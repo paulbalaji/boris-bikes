@@ -23,7 +23,9 @@ export async function asset(url) {
   return packed(url) ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r;
 }
 
-export const json = async url => (await asset(url)).json();
+/** A line that drops halfway gets a second try. */
+export const twice = get => get().catch(get);
+export const json = url => twice(async () => (await asset(url)).json());
 export async function picture(url) {
   const r = await asset(url);
   return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });

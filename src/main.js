@@ -1,4 +1,4 @@
-import { ahead, json } from './net.js';
+import { ahead, json, twice } from './net.js';
 import FIRST from './first.js';
 import * as THREE from 'three';
 import { loadPack, U, project, clamp, damp, lerp } from './data.js';
@@ -122,7 +122,7 @@ async function boot() {
   ui = new UI(root, A); together = new Together(ui, sound); if (window.MARK) { const f = ui.progress.bind(ui); let l; ui.progress = (k, n) => { f(k, n); if (n !== l || !n) MARK((l = n) + ' ' + k.toFixed(2)); }; } renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = false; renderer.info.autoReset = false; renderer.debug.checkShaderErrors = !import.meta.env?.PROD; // asking every program for its errors makes the graphics card finish it first
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, .08, 9000); finish = new Finish(renderer); let got = 0; const total = 21830869, on = n => { got += n; ui.progress(Math.min(.6, got / total * .6), 'Unfolding the map'); };
   const map = Promise.all([
-    ...['ground', 'buildings', 'streets'].map(n => loadPack(`./data/${n}.json`, on)),
+    ...['ground', 'buildings', 'streets'].map(n => twice(() => loadPack(`./data/${n}.json`, on))),
     json('./data/extras.json'),
     /[?&]bake/.test(location.search) ? null : json('./data/layout.json').catch(() => null),
     loadOpen(),
