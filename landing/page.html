@@ -1,0 +1,46 @@
+<div id="land" data-light="morning">
+<header class="sky">
+  <div class="view" role="img" aria-label="A rider on a blue hire bike crosses Westminster Bridge towards Big Ben and the Houses of Parliament, seen inside the game">
+    <picture><source media="(max-width: 760px)" srcset="./landing/morning-s.webp"><img src="./landing/morning.webp" alt="" width="1920" height="1080" fetchpriority="high" draggable="false"></picture>
+  </div>
+  <svg class="arc" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true"><path d="M40 270Q500 -190 960 270" vector-effect="non-scaling-stroke"/></svg>
+  <i class="sun" aria-hidden="true"></i>
+  <div class="intro">
+    <h1><b>Boris Bikes</b><i>City of London and Westminster</i></h1>
+    <p class="lead">Take a hire bike and ride through a 3D London, free in your browser. Real streets, 303 real docks, and nothing to install.</p>
+    <div class="go"><button type="button" class="ride">Start riding</button><a href="#docks">Choose where to start</a></div>
+    <p class="note" hidden></p>
+    <fieldset class="light"><legend>Ride in the light you like, or drag the sun</legend>
+      <label><input type="radio" name="light" value="morning" checked><span>Morning</span></label><label><input type="radio" name="light" value="noon"><span>Noon</span></label><label><input type="radio" name="light" value="golden"><span>Golden hour</span></label><label><input type="radio" name="light" value="night"><span>Night</span></label>
+    </fieldset>
+  </div>
+</header>
+<main>
+  <section id="docks">
+    <div class="words"><h2>Pick a dock. Start there.</h2><p>Every dot is a real docking station in central London, where the city put it. Pick one and your ride begins beside it.</p></div>
+    <div class="map" tabindex="0" role="application" aria-label="Map of 303 docking stations. Use the arrow keys to move between docks and Enter to start riding."><!--MAP--><output class="plate" hidden></output></div>
+    <div class="from"><p><span class="at">Westminster Bridge</span></p><button type="button" class="ride">Start here</button></div>
+  </section>
+  <section class="shots">
+    <h2>What you do once you are moving</h2>
+    <figure><img src="./landing/tower.webp" alt="Riding on to Tower Bridge in the morning, with the Tower of London behind it" width="1440" height="810" loading="lazy"><figcaption><h3>See the sights from the saddle</h3><p>There are 56 to ride past, from the Natural History Museum to Tower Bridge. Stop for a photograph and it goes in your album. Look up and you can read 612 wall plaques.</p></figcaption></figure>
+    <figure><img src="./landing/soho.webp" alt="Riding down a Soho street at night in the rain, with lit shop windows" width="1440" height="810" loading="lazy"><figcaption><h3>Deliver something odd</h3><p>Fifteen jobs send you across town against the clock: tea for a guard, cream tea for a judge, one lost corgi. Rain is optional.</p></figcaption></figure>
+    <figure><img src="./landing/pauls.webp" alt="Riding towards St Paul’s Cathedral on Ludgate Hill in low evening sun" width="1440" height="810" loading="lazy"><figcaption><h3>Or go nowhere in particular</h3><p>Find the 30 golden bells hidden in mews and alleys. Get lost behind St Paul’s. If you have a smart trainer or a power meter, connect it and pedal for real.</p></figcaption></figure>
+  </section>
+  <section class="ask">
+    <h2>Questions people ask</h2>
+    <div class="list">
+      <article><h3>Is Boris Bikes free?</h3><p>Yes. Boris Bikes is a free browser game with no account, no download and no purchases. The code is open source under the MIT licence.</p></article>
+      <article><h3>What do I need to play it?</h3><p>A laptop or desktop computer with an up-to-date browser. The first visit loads about 33 MB, which takes roughly 15 seconds on a 20 Mbps connection.</p></article>
+      <article><h3>Does it work on a phone?</h3><p>It is made for a computer for now. It has touch controls and you can try it, but the city needs more memory than many phones have.</p></article>
+      <article><h3>Which part of London can I ride in?</h3><p>About 8 by 5 kilometres of central London: from Chelsea and South Kensington in the west, through Westminster, Soho and the City, to Tower Bridge in the east.</p></article>
+      <article><h3>Are the streets real?</h3><p>Yes. Streets, buildings and trees come from OpenStreetMap and Overture Maps, and the docks from Transport for London’s open data. Shop names and adverts are invented.</p></article>
+      <article><h3>How do I steer?</h3><p><kbd>W</kbd> pedals, <kbd>A</kbd> and <kbd>D</kbd> steer, <kbd>S</kbd> brakes and <kbd>Shift</kbd> sprints. <kbd>M</kbd> opens the map. The arrow keys work too.</p></article>
+      <article><h3>Can I use a smart trainer?</h3><p>Yes. Smart trainers, smart bikes, power meters and heart rate straps connect over Bluetooth in Chrome and Edge. Your watts move the bike, and you can keep the ride as a .fit file.</p></article>
+      <article><h3>What is a Boris bike?</h3><p>It is the nickname of London’s public hire bikes, launched in 2010 when Boris Johnson was mayor. Today the scheme is called Santander Cycles. This game is independent and is not connected with it.</p></article>
+    </div>
+  </section>
+  <section class="last"><img src="./landing/palace.webp" alt="Riding down The Mall towards Buckingham Palace at noon" width="1440" height="810" loading="lazy"><div><h2>The bike is waiting.</h2><button type="button" class="ride">Start riding</button></div></section>
+</main>
+<footer><p>Boris Bikes is an independent open-source game. It is not connected with Transport for London or Santander.</p><p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and Overture Maps. Docks: powered by TfL Open Data. All other credits are in the game’s menu.</p><p><a href="https://github.com/terminum-labs/boris-bikes">Source code on GitHub</a> <a href="<!--HOST-->">Hosted on Terminum</a></p></footer>
+</div>
