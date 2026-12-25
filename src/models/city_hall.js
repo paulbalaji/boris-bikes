@@ -23,14 +23,14 @@ export const meta = {
 };
 
 export function build(k, detail) {
-  const { THREE, hash, lerp, clamp } = k, V = (x, y, z) => new THREE.Vector3(x, y, z), far = detail > 0, col = new THREE.Color(), UP = V(0, 1, 0), DN = V(0, -1, 0);
+  const { THREE, hash, lerp, clamp, surface: done } = k, V = (x, y, z) => new THREE.Vector3(x, y, z), far = detail > 0, col = new THREE.Color(), UP = V(0, 1, 0), DN = V(0, -1, 0);
   const sheet = () => ({ p: [], n: [], c: [], u: [] });
   // a flat four-sided (or three-sided) panel; the winding is put right from the outward direction
   const quad = (S, pts, hex, dir, { uv = [0, 0], use } = {}) => {
     const n = pts[1].clone().sub(pts[0]).cross(pts[2].clone().sub(pts[0])).normalize(); let q = pts; if (n.dot(dir) < 0) { q = [...pts].reverse(); n.negate(); }
     const m = use || n; col.set(hex); for (const i of q.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) { const v = q[i]; S.p.push(v.x, v.y, v.z); S.n.push(m.x, m.y, m.z); S.c.push(col.r, col.g, col.b); S.u.push(...uv); }
   };
-  const done = S => { const g = new THREE.BufferGeometry(); for (const [n, d, i] of [['position', S.p, 3], ['normal', S.n, 3], ['color', S.c, 3], ['uv', S.u, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(d, i)); return g; };
+
   const wob = (n, i, j, g) => n.clone().add(V(hash(i, j) - .5, hash(j, i + 7) - .5, hash(i + 3, j + 5) - .5).multiplyScalar(g)).normalize();
 
   // ---------- the shape

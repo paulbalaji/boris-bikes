@@ -2,6 +2,7 @@
 // Every front is modelled flat, facing +z with the wall face at z=0, then turned onto its side of the real footprint.
 const BODY = [[-29.5, -12], [42.3, -35.3], [44.4, -34.9], [47.7, -32.9], [49.5, -29.9], [57.6, 9.4], [56.6, 13.3], [53.4, 16.4], [50.3, 17.45], [-23.3, 22.3]]; // clockwise from the north-west corner
 
+import { moulding, cap, ell, chain, both, len, cut, face } from './_figures.js';
 export const meta = {
   id: 'royal_exchange', name: 'The Royal Exchange',
   about: 'The gilded grasshopper on the tower is the crest of Sir Thomas Gresham, who founded the first Exchange in Tudor times.',
@@ -11,28 +12,7 @@ export const meta = {
   solid: [[[-47.67, 11.41], [-44.32, 10.81], [-45.13, 6.29], [-48.48, 6.89]]],   // steps of the London Troops memorial, wider than the mapped shaft
 };
 
-// ---------- mouldings: a profile [[offset, y], ...] (bottom to top, offset outwards) swept round a closed plan
-function moulding(k, pts, prof, hex, crease = .8) {
-  const n = pts.length; let area = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }); const sg = area > 0 ? 1 : -1;
-  const en = pts.map((p, i) => { const q = pts[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1; return [dz / l * sg, -dx / l * sg]; });
-  const mit = pts.map((_, i) => { const a = en[(i + n - 1) % n], b = en[i], d = 1 + a[0] * b[0] + a[1] * b[1]; return [(a[0] + b[0]) / d, (a[1] + b[1]) / d]; });
-  const soft = pts.map((_, i) => { const a = en[(i + n - 1) % n], b = en[i]; if (a[0] * b[0] + a[1] * b[1] < crease) return null; const x = a[0] + b[0], z = a[1] + b[1], l = Math.hypot(x, z); return [x / l, z / l]; });
-  const m = prof.length, pn = []; for (let j = 0; j < m - 1; j++) { const dx = prof[j + 1][0] - prof[j][0], dy = prof[j + 1][1] - prof[j][1], l = Math.hypot(dx, dy) || 1; pn.push([dy / l, -dx / l]); }
-  const ps = j => { const a = pn[j - 1], b = pn[j]; if (!a || !b || a[0] * b[0] + a[1] * b[1] < crease) return null; const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); return [x / l, y / l]; }, sj = prof.map((_, j) => ps(j));
-  const P = [], N = []; for (let i = 0; i < n; i++) { const i2 = (i + 1) % n, na = soft[i] || en[i], nb = soft[i2] || en[i]; for (let j = 0; j < m - 1; j++) {
-    const v = (q, h, nn, pp) => [[pts[q][0] + mit[q][0] * prof[h][0], prof[h][1], pts[q][1] + mit[q][1] * prof[h][0]], [nn[0] * pp[0], pp[1], nn[1] * pp[0]]], lo = sj[j] || pn[j], hi = sj[j + 1] || pn[j];
-    const A = v(i, j, na, lo), B = v(i2, j, nb, lo), C = v(i2, j + 1, nb, hi), D = v(i, j + 1, na, hi); for (const q of sg > 0 ? [A, C, B, A, D, C] : [A, B, C, A, C, D]) { P.push(...q[0]); N.push(...q[1]); } } }
-  const g = new k.THREE.BufferGeometry(); g.setAttribute('position', new k.THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new k.THREE.Float32BufferAttribute(N, 3)); return k.paint(g, hex);
-}
-
-const cap = (a, b, ra, rb = ra, k = .06) => ({ a, b, ra, rb, k }), ell = (c, r, rot = [0, 0, 0], k = .06) => ({ c, r, rot, k });
-function chain(pts, rs, n = 14, k = .05, sq) { // round chain along a smooth curve
-  const at = t => { const f = t * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), u = f - i, P = j => pts[Math.max(0, Math.min(pts.length - 1, j))], R = j => rs[Math.max(0, Math.min(rs.length - 1, j))], cr = (a, b, c, d) => .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u); return [[0, 1, 2].map(q => cr(P(i - 1)[q], P(i)[q], P(i + 1)[q], P(i + 2)[q])), R(i) + (R(i + 1) - R(i)) * u]; };
-  const o = []; for (let i = 0; i < n; i++) { const [a, ra] = at(i / n), [b, rb] = at((i + 1) / n); o.push(cap(a, b, ra, rb, k)); } return o;
-}
-const flipX = L => L.map(p => p.a ? { ...p, a: [-p.a[0], p.a[1], p.a[2]], b: [-p.b[0], p.b[1], p.b[2]] } : { ...p, c: [-p.c[0], p.c[1], p.c[2]], rot: [p.rot[0], -p.rot[1], -p.rot[2]] });
-const both = (...L) => [...L.flat(), ...flipX(L.flat())];
-const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z), cut = p => ({ ...p, sub: 1 }), fine = L => L.map(p => ({ ...p, f: 1 }));
+const fine = L => L.map(p => ({ ...p, f: 1 }));
 /** Body in broad cells, whatever is marked fine (heads, hands, snouts) in small ones. */
 const figure = (k, L, h, hf, tone, floor, hx = 0) => { const X = p => hx && p.x, a = sculpt(k, L.filter(p => !p.f && !X(p)), h, tone, floor), b = L.filter(p => p.f && !X(p)), c = L.filter(X); return k.merge([a, ...(b.length ? [sculpt(k, b, hf, tone)] : []), ...(c.length ? [sculpt(k, c, hx, tone)] : [])]); };
 const head = L => L.map(p => ({ ...p, x: 1 }));                     // heads get the smallest cells of all, so that they have faces
@@ -57,8 +37,6 @@ function sculpt(k, prims, h, tone, floor = -9) {
   for (let i = 0; i < P.length / 3; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = nn.getX(i), b = nn.getY(i), c = nn.getZ(i), s = v => Math.max(0, v), f = F[at(Math.min(nx - 1, s(Math.round((x + a * r - o[0]) / h))), Math.min(ny - 1, s(Math.round((y + b * r - o[1]) / h))), Math.min(nz - 1, s(Math.round((z + c * r - o[2]) / h))))]; tone(q, Math.max(0, Math.min(1, f / r)), b, x, y, z); q.toArray(col, i * 3); }
   g.setAttribute('color', new T.BufferAttribute(col, 3)); g = g.toNonIndexed(); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g;
 }
-
-function face(x, y, z, r = 1, yaw = 0) { const c = Math.cos(yaw), s = Math.sin(yaw), at = (a, b, d) => [x + (a * c + d * s) * r, y + b * r, z + (d * c - a * s) * r], S = v => v * r; return [ell(at(0, 0, 0), [S(.09), S(.125), S(.11)], [0, yaw, 0], S(.03)), ell(at(0, -.075, .045), [S(.055), S(.05), S(.055)], [0, yaw, 0], S(.03)), cap(at(0, .025, .1), at(0, -.022, .118), S(.013), S(.02), S(.018)), ...[-1, 1].map(q => cut(ell(at(q * .04, .004, .112), [S(.021), S(.014), S(.016)], [0, yaw, 0]))), cap(at(-.045, .032, .092), at(.045, .032, .092), S(.018), S(.018), S(.02)), cap(at(-.022, -.062, .1), at(.022, -.062, .1), S(.013), S(.013), S(.012)), cap(at(0, -.05, -.015), at(0, -.2, -.03), S(.052), S(.058), S(.03))]; }
 
 // ---------- figures. Front is +z, 1.75 m tall, feet at y=0
 const lift = (L, x, y, z) => L.map(p => p.a ? { ...p, a: [p.a[0] + x, p.a[1] + y, p.a[2] + z], b: [p.b[0] + x, p.b[1] + y, p.b[2] + z] } : { ...p, c: [p.c[0] + x, p.c[1] + y, p.c[2] + z] });

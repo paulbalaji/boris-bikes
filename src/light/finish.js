@@ -1,6 +1,6 @@
 // The finishing pass: soft shade in corners, contact shadows, wet mirrors, glow, exposure, film curve, smooth edges. See docs/LIGHT.md.
 import * as THREE from 'three';
-import { U, lerp } from '../data.js';
+import { U } from '../data.js';
 import { L } from './chunks.js';
 
 const VS = 'varying vec2 u; void main() { u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', HF = THREE.HalfFloatType;

@@ -29,6 +29,10 @@ export class Front {
   constructor(plot, pts, H0, o) { this.plot = plot; pts = this.pts = Array.from(pts); const n = pts.length / 2, S = this.S = [0]; for (let i = 1; i < n; i++) S[i] = Math.fround(S[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1])); this.W = S[n - 1]; this.H = H0; this.y0 = 0; this.main = true; this.pave = 99; this.street = ''; this.rank = 9; this.e = -1; this.joinL = this.joinR = 0; this.seed = plot.seed; this.gaps = null; Object.assign(this, o); }
   /** World place and direction at x metres from the left. */
   at(x, o = {}) { const { S, pts } = this, n = S.length; let i = 1; while (i < n - 1 && x > S[i]) i++; const L = S[i] - S[i - 1] || 1, tx = (pts[i * 2] - pts[i * 2 - 2]) / L, tz = (pts[i * 2 + 1] - pts[i * 2 - 1]) / L, d = x - S[i - 1]; o.x = pts[i * 2 - 2] + tx * d; o.z = pts[i * 2 - 1] + tz * d; o.tx = tx; o.tz = tz; o.nx = -tz; o.nz = tx; o.i = i; return o; }
+  /** Whether something w metres wide, its middle at x, reaches into the mouth of a passage. */
+  mouth(x, w) { return !!this.gaps?.some(([a, b]) => x + w / 2 > a && x - w / 2 < b); }
+  /** The stretches from x0 to x1 beside the mouths, which lie in order along the front. */
+  beside(x0, x1) { const o = []; for (const [a, b] of this.gaps || []) if (b > x0 && a < x1) { if (a > x0) o.push([x0, a]); x0 = b; } if (x0 < x1) o.push([x0, x1]); return o; }
   rnd(k) { return H.rnd(this, k); } range(k, a, b) { return H.range(this, k, a, b); } chance(k, p) { return H.chance(this, k, p); } pick(k, list) { return H.pick(this, k, list); }
 }
 
@@ -51,6 +55,9 @@ export function openings(L, f, q) {
   const out = []; if (!q.n || q.kind === 'shop' || q.kind === 'blank' || q.kind === 'curtain') return out; const lh = q.lh; for (let r = 0; r < (q.repeat || 1); r++) for (let i = 0; i < q.n; i++) { const door = !!q.doors?.includes(i), o = door ? q.door : q.win, x = q.x0 + (i + .5) * q.bw; out.push({ x, y: q.y + r * lh + o.sill, w: o.w, h: o.h, arch: o.arch, i, floor: q.i + r, door, blank: !!q.blanks?.includes(i), q }); } return out;
 }
 
+/** How wide the name over a shop is; the shader works it out in the same way. */
+export const lettering = (w, s) => Math.min(w * (w < 5.5 ? .64 : .76), s.fascia * 9.2);
+
 /** The records of all fronts, four numbers to a texel, 2048 texels to a row. */
 export class Records {
   constructor() { this.a = new Float32Array(1 << 20); this.n = 0; }
@@ -63,7 +70,7 @@ export class Records {
     for (const q of F) { const w = q.win || { w: 1, h: 1, sill: 1, arch: 0, cols: 1, rows: 1, meet: 0, fw: .06, lights: 1, depth: .13 }, k = KIND[q.kind] ?? 0; put(q.x0, q.bw, q.n, k);
       if (k === 1) put(q.panes ?? Math.max(1, Math.round((q.bw - .5) / 1.7)), q.lh, 0, 0); else if (k === 3) put(q.post ?? .04, w.h, w.sill, 0); else put(w.w / 2, w.h, w.sill, w.arch); let m = 0; for (const d of q.doors || []) if (d < 12) m += 2 ** d; for (const d of q.blanks || []) if (d < 12) m += 2 ** (d + 12);
       put(w.cols + w.rows * 16 + (w.meet ? 256 : 0) + Math.round(w.fw * 100) * 512 + w.lights * 16384, (HEAD[q.head] ?? 0) + Math.min(31, Math.round((q.headH ?? .25) / .05)) * 8 + Math.round((q.trimW ?? 0) * 100) * 256 + (q.sills === false ? 0 : 16384), m, q.band ?? 0); put(q.color ?? -1, (SURF[q.wall ?? L.wall] ?? 0) + Math.round((q.rust ?? 0) * 100) * 16, w.depth, k === 1 || q.doors?.length ? ex : 0); if (k === 1) ex += q.n * 2; else if (q.doors?.length) ex += 2; }
-    for (const q of F) if (q.kind === 'shop') for (const [i, s] of q.shops.entries()) { put(s.paint, s.ink, s.sign, (SIDE[s.door] ?? 0) + (SHOP[s.sells] ?? 1) * 4 + look(s, f, i, told(s.sign)) * 32); put(s.top - s.fascia, s.top, s.stall, s.recess); } else if (q.doors?.length) { const d = q.door; put(d.w / 2, d.h, d.sill, d.arch); put(d.color, DOOR[d.kind] ?? 0, d.fan, d.depth); }
+    for (const q of F) if (q.kind === 'shop') for (const [i, s] of q.shops.entries()) { put(s.paint, s.ink, f.mouth(q.x0 + (i + .5) * q.bw, lettering(q.bw, s)) ? -1 : s.sign, (SIDE[s.door] ?? 0) + (SHOP[s.sells] ?? 1) * 4 + look(s, f, i, told(s.sign)) * 32); put(s.top - s.fascia, s.top, s.stall, s.recess); } else if (q.doors?.length) { const d = q.door; put(d.w / 2, d.h, d.sill, d.arch); put(d.color, DOOR[d.kind] ?? 0, d.fan, d.depth); }
     return R;
   }
   data() { const h = Math.max(1, Math.ceil(this.n / 2048)), a = this.a.subarray(0, h * 2048 * 4); if (a.length === h * 8192) return { a, h }; const b = new Float32Array(h * 8192); b.set(a); return { a: b, h }; }

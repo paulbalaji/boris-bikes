@@ -9,12 +9,12 @@ export const meta = {
 };
 
 export function build(k, detail) {
-  const { box, cyl, prism, put, merge, shade, hash, card } = k, far = detail > 0, PI = Math.PI, P = { metal: [], window: [], glass: [], plain: [], roof: [], stone: [], glow: [], matte: [] };
+  const { box, cyl, prism, put, merge, shade, hash, card, keepFaces: trim } = k, far = detail > 0, PI = Math.PI, P = { metal: [], window: [], glass: [], plain: [], roof: [], stone: [], glow: [], matte: [] };
   const FL = 10 / 3, ST = 0xaab1b3, ST2 = 0x8d9698, SP = 0x64777d, GL = 0x1d2b30, CON = 0xb9b7ae, Y0 = FL * 3, YT = FL * 33, TOP = 118;      // floors sit on multiples of 3.33 m, like the lit windows
   const tint = (g, hex) => shade(g, (x, y, z, c) => c.set(hex));
   /** a quad standing on the segment p-q, facing outwards (p to q runs left to right as you face it) */
   const quad = (p, q, y0, y1, hex, d = 0) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), ry = Math.atan2(-(q[1] - p[1]), q[0] - p[0]); return put(tint(card(L, y1 - y0), hex), { at: [(p[0] + q[0]) / 2 + Math.sin(ry) * d, (y0 + y1) / 2, (p[1] + q[1]) / 2 + Math.cos(ry) * d], rot: [0, ry, 0] }); };
-  const trim = (g, f) => { const N = g.attributes.normal.array, keep = []; for (let i = 0; i < N.length / 9; i++) if (f(N[i * 9], N[i * 9 + 1], N[i * 9 + 2])) keep.push(i); for (const n of Object.keys(g.attributes)) { const at = g.attributes[n], s = at.itemSize * 3, o = new Float32Array(keep.length * s); keep.forEach((i, j) => { for (let q = 0; q < s; q++) o[j * s + q] = at.array[i * s + q]; }); g.setAttribute(n, new k.THREE.BufferAttribute(o, at.itemSize)); } return g; };
+
   const fin = (w, h, d, hex) => trim(box(w, h, d, hex), (x, y, z) => z > .5 || Math.abs(x) > .5);
   const curve = (a, m, b, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, c = [2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2], u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; });
   /** mullions every s metres along a line of points */

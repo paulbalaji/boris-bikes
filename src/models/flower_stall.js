@@ -24,8 +24,7 @@ function bed(k) {
 /** Under the awning: petals glow a little as light comes through them; after dark the festoon lights the whole display. uv.x = 1 marks petals and leaves. */
 const shared = []; const litMat = (k, two) => { if (shared[two]) return shared[two]; const m = shared[two] = new k.THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: two ? k.THREE.DoubleSide : k.THREE.FrontSide }); m.name = 'flower-stall'; m.onBeforeCompile = s => { s.uniforms.uNight = k.U.uNight; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 fP, fN; varying float fL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfP = position; fN = normal; fL = uv.x;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 fP, fN; varying float fL; uniform float uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ vec2 q = vec2(1.98, -1.3) - fP.yz; float d = length(q), f = max(0., dot(normalize(fN).yz, q / max(d, .01))); totalEmissiveRadiance += diffuseColor.rgb * (fL * .3 * (1. - uNight) + uNight * vec3(1., .74, .46) * (.12 + .5 * f + fL * .16) / (.55 + d * d * .55)); }'); }; m.customProgramCacheKey = () => 'flower-stall'; return m; };
 const flat = g => { g.attributes.uv?.array.fill(0); return g; };
-/** Leaves out triangles nobody can see: hide(normal, centre) -> true. */
-const trim = (list, hide) => [list].flat(9).filter(Boolean).map(g0 => { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position.array, keep = []; for (let t = 0; t < p.length; t += 9) { const u = [p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]], v = [p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l > 1e-10 && !hide(n.map(q => q / l), [0, 1, 2].map(i => (p[t + i] + p[t + 3 + i] + p[t + 6 + i]) / 3))) keep.push(t / 9); } if (!keep.length) return null; const o = g.clone(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize * 3, A = new a.array.constructor(keep.length * w); keep.forEach((t, i) => A.set(a.array.subarray(t * w, t * w + w), i * w)); const b = a.clone(); b.array = A; b.count = keep.length * 3; o.setAttribute(k, b); } return o; }).filter(Boolean);
+
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** A little frame at c looking along d: f(radius, angle, height) -> world point */
@@ -137,7 +136,7 @@ function sheet(c, w, h) {
 }
 
 export function build(k, detail) {
-  const { box, cyl, rod, lathe, tube, merge, put, hash } = k, lo = !!detail, B = bed(k), A = bed(k), D = bed(k), W = 1.72, lit = [], paint = [], matte = [], metal = [], glow = [], gold = [], cards = [];
+  const { box, cyl, rod, lathe, tube, merge, put, hash, trim } = k, lo = !!detail, B = bed(k), A = bed(k), D = bed(k), W = 1.72, lit = [], paint = [], matte = [], metal = [], glow = [], gold = [], cards = [];
   const G = 0x1c5a3e, G2 = 0x164a33, CREAM = 0xf3ead4, WOOD = 0xb08a58, S = lo ? 5 : 8;
   const sign = (w, h, [u0, v0, u1, v1], o) => { const g = k.card(w, h), U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, (u0 + U.getX(i) * (u1 - u0)) / 1024, 1 - (v1 + U.getY(i) * (v0 - v1)) / 720); cards.push(put(g, { ...o, rot: o.rot ?? [0, Math.PI, 0] })); };
 

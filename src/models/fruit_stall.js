@@ -6,8 +6,6 @@ export const meta = {
 };
 const GREEN = 0x1d4a33, DARK = 0x14362a, CREAM = 0xe6d9b0, RED = 0x9c2320, WOOD = 0xb08a5a, STEEL = 0xa9adb0;
 
-/** Leaves out triangles nobody can see: hide(normal, centre) -> true. */
-const trim = (list, hide) => [list].flat(9).filter(Boolean).map(g0 => { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position.array, keep = []; for (let t = 0; t < p.length; t += 9) { const u = [p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]], v = [p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l > 1e-10 && !hide(n.map(q => q / l), [0, 1, 2].map(i => (p[t + i] + p[t + 3 + i] + p[t + 6 + i]) / 3))) keep.push(t / 9); } if (!keep.length) return null; const o = g.clone(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize * 3, A = new a.array.constructor(keep.length * w); keep.forEach((t, i) => A.set(a.array.subarray(t * w, t * w + w), i * w)); const b = a.clone(); b.array = A; b.count = keep.length * 3; o.setAttribute(k, b); } return o; }).filter(Boolean);
 // ---- one canvas holds all the lettering; each card is a window on to it: [x, y, w, h] in pixels
 const A = 1024, CARDS = {
   fascia: [0, 0, 1024, 76], back: [0, 80, 1024, 76], dial: [0, 420, 200, 200], blank: [900, 900, 40, 40], blankStar: [470, 420, 250, 250],
@@ -52,7 +50,7 @@ const lampLit = {}; function underLamps(k, slot, glsl, o = {}, name = slot) {
 const BULBS = 'vec2 q = vec2(1.945, -.8) - P.yz; float d = length(q), f = max(0., dot(N.yz, q / max(d, .01))), in_ = smoothstep(1.6, 1.1, abs(P.x)); w = (f * .75 + .13 * step(P.y, 1.93) * step(P.z, .6)) / (.42 + d * d * .7) * in_ * mix(.3, 1., smoothstep(.74, .84, P.y));';
 
 export function build(k, detail) {
-  const { THREE, box, rbox, cyl, lathe, rod, tube, skin, put, plate, shade, hash, card, decal, merge } = k, far = detail > 0, PI = Math.PI;
+  const { THREE, box, rbox, cyl, lathe, rod, tube, skin, put, plate, shade, hash, card, decal, merge, trim } = k, far = detail > 0, PI = Math.PI;
   const P = { paint: [], matte: [], cloth: [], metal: [], leaf: [], glow: [], fruit: [] }, cards = [], tone = (hex, f) => new THREE.Color(hex).multiplyScalar(f), mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
   /** drop triangles nobody can see: hide(nx, ny, nz) says which way they face */
   const cull = (g, hide) => { if (Array.isArray(g)) return g.map(q => cull(q, hide)); const p = g.attributes.position.array, keep = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); for (let t = 0; t < p.length / 9; t++) { a.fromArray(p, t * 9); b.fromArray(p, t * 9 + 3).sub(a); c.fromArray(p, t * 9 + 6).sub(a); b.cross(c); const l = b.length(); if (l < 1e-9) continue; b.divideScalar(l); if (!hide(b.x, b.y, b.z)) keep.push(t); } const o = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(g.attributes)) { const w = at.itemSize * 3, A = new Float32Array(keep.length * w); keep.forEach((t, i) => A.set(at.array.subarray(t * w, t * w + w), i * w)); o.setAttribute(n, new THREE.BufferAttribute(A, at.itemSize)); } return o; };

@@ -12,7 +12,7 @@ const OFF = [.13, 0, .47]; // everything is laid out round the crate, then moved
 const BEAT = 1.8;          // beats per second
 
 export function build(k, detail) {
-  const { THREE, skin, rod, box, paint, clamp, lerp, put, shade, lathe, hash } = k, far = detail > 0, X = Math.PI / 2, TAU = Math.PI * 2, V = (...a) => new THREE.Vector3(...a);
+  const { THREE, skin, rod, box, paint, clamp, lerp, put, shade, lathe, hash, cham } = k, far = detail > 0, X = Math.PI / 2, TAU = Math.PI * 2, V = (...a) => new THREE.Vector3(...a);
   const q = (a, b) => far ? b : a, cr = (a, b, c, d, f) => b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
   // tube of changing section through [x, y, z, rx, ry]; at(u, w, off) gives any point of its surface
   const loft = (c, { e = 2, ref = [1, 0, 0], warp } = {}) => {
@@ -34,7 +34,7 @@ export function build(k, detail) {
   const outline = (H, n) => { const L = [...H.map(([x, y]) => V(x, -y, 0)), ...H.slice(1, -1).reverse().map(([x, y]) => V(x, y, 0))], c = new THREE.CatmullRomCurve3(L, true, 'centripetal'); return Array.from({ length: n }, (_, i) => { const p = c.getPointAt(i / n); return [p.x, p.y]; }); };
   const inset = (R, t) => R.map((p, i) => { const a = R[(i + R.length - 1) % R.length], b = R[(i + 1) % R.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [p[0] - dy / l * t, p[1] + dx / l * t]; });
   const lift = (R, z) => R.map(([x, y]) => [x, y, z]), ringed = (rows, hex) => skin(rows, hex, { closeU: true });
-  const cham = (w, h, d, c, hex, ...p) => { const a = w / 2, b = h / 2, L = [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]], g = new THREE.ExtrudeGeometry(new THREE.Shape(L.map(v => new THREE.Vector2(...v))), { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return paint(g, hex, ...p); };
+
   const tone = (hex, f) => new THREE.Color(hex).multiplyScalar(f).getHex();
   const P = { cloth: [], matte: [], paint: [], metal: [], glow: [] }, D = [], fore = { matte: [] }, foot = { matte: [] }, head = [], jaw = [];
 
