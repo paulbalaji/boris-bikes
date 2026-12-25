@@ -2,15 +2,15 @@
 // Two more things are put right on the way: a passage that build_map.py cut a little short is carried through to the street or yard it leads to, and a street with no corner to move is given the width there is between its walls.
 // Run it once after tools/build_map.py; the lanes suite of tools/test.mjs looks for the same thing:
 //   node tools/lane-ease.mjs [--dry]      changes public/data/buildings.json and streets.json in place. Running it again finds next to nothing left to do
-import fs from 'node:fs'; import path from 'node:path'; import * as THREE from 'three'; import { ROOT } from './serve.mjs'; import { pack } from './pack.mjs'; import { readPack } from '../src/data.js';
+import fs from 'node:fs'; import path from 'node:path'; import * as THREE from 'three'; import { data, PIECE } from './piece.mjs'; import { readPack } from '../src/data.js';
 globalThis.self = globalThis; const { buildBuildings } = await import('../src/buildings.js'), { replaced } = await import('../src/world.js'), { Streets } = await import('../src/streets.js');
-const load = name => { const file = path.join(ROOT, `public/data/${name}.json`), parts = JSON.parse(fs.readFileSync(file)).map(s => Buffer.from(s, 'base64')), B = new Uint8Array(Buffer.concat(parts)); return { file, sizes: parts.map(p => p.length), B, p: readPack(B, file) }; };
-const files = [load('buildings'), load('streets')], [bp, sp] = files.map(f => f.p), gp = pack('ground');
+const load = name => { const file = data(name + '.json'), parts = JSON.parse(fs.readFileSync(file)).map(s => Buffer.from(s, 'base64')), B = new Uint8Array(Buffer.concat(parts)); return { file, sizes: parts.map(p => p.length), B, p: readPack(B, file) }; };
+const files = [load('buildings'), load('streets')], [bp, sp] = files.map(f => f.p), gp = load('ground').p, stood = PIECE ? undefined : replaced(); // the models of world.js stand in the centre
 const ring = bp.lines('ring'), rings = bp.get('rings'), low = bp.get('mh'), X = ring.xy, R = .42, STEPS = [0, .35, -.35, .7, -.7, 1.1, -1.1], cm = v => Math.round(v * 100) / 100;
 
 /** Places where the left lane has no way through, as in the lanes suite (a dead end may stop at a wall): [street, metres along it, side, how far out the lane is]. */
 function blocked() {
-  const feet = low.slice(), c = buildBuildings(bp, sp, { wall: {} }, { pubs: [] }, new THREE.Scene(), null, replaced()); while (!c.step(Infinity)); low.set(feet); /* the game lifts a building that stands on another, in the list it was given: that must not be written back */ const S = new Streets(sp, null, c.walls, gp), out = [];
+  const feet = low.slice(), c = buildBuildings(bp, sp, { wall: {} }, { pubs: [] }, new THREE.Scene(), null, stood); while (!c.step(Infinity)); low.set(feet); /* the game lifts a building that stands on another, in the list it was given: that must not be written back */ const S = new Streets(sp, null, c.walls, gp), out = [];
   for (let e = 0; e < S.n; e++) if (S.rank[e] <= 5) for (const dir of S.one[e] ? [1] : [1, -1]) for (let s = 1; s < S.len[e] - (S.adj[S.b[e]].length < 2 ? 2 : 0); s += 1.5) { const o = S.at(e, s), k = S.one[e] ? 0 : S.w[e] / 4 + .6; if (!STEPS.some(d => !S.resolve({ x: o.x - o.dz * (k - d) * dir, z: o.z + o.dx * (k - d) * dir }, R))) out.push([e, s, dir, k]); }
   return { S, out };
 }

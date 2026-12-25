@@ -1,12 +1,8 @@
 // Thousands of shapes never move, and are not worked out again in every frame. On low graphics the ground, which lies in squares of 512 m, also skips the squares far away as a whole.
 import * as THREE from 'three';
 const Q = 512, SEEN = 1500, still = () => {}; let cells = null, last = null;
-/** Once everything is loaded. ground: the group of all ground shapes; groups: others that stand still; see(view, camera): told before each drawing what the camera sees. */
-export function settleDown(scene, ground, groups, see = still) {
-  scene.updateMatrixWorld(true);
-  // The scene stays at the origin. Rebuilding its matrix would force an update
-  // of every descendant, including meshes that move only through instancing.
-  scene.matrixAutoUpdate = false;
+/** Gathers the shapes of the ground by squares. */
+function squares(ground) {
   const by = new Map(), sphere = new THREE.Sphere();
   function cell(sphere) {
     const i = Math.floor(sphere.center.x / Q), j = Math.floor(sphere.center.z / Q), k = i * 4096 + j;
@@ -35,8 +31,16 @@ export function settleDown(scene, ground, groups, see = still) {
     g.userData.bounds.union(sphere);
     g.add(o);
   }
-  cells = [...by.values()];
-  for (const g of cells) { if (!g.children.length) continue; ground.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = still; }
+  for (const g of by.values()) { if (!g.children.length) continue; ground.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = still; }
+  return [...by.values()];
+}
+/** Once everything is loaded. ground: the group of all ground shapes; groups: others that stand still; see(view, camera): told before each drawing what the camera sees. */
+export function settleDown(scene, ground, groups, see = still) {
+  scene.updateMatrixWorld(true);
+  // The scene stays at the origin. Rebuilding its matrix would force an update
+  // of every descendant, including meshes that move only through instancing.
+  scene.matrixAutoUpdate = false;
+  cells = squares(ground);
   // Test each square once per camera. Keep off-screen casters for the sun.
   const view = new THREE.Frustum(), pv = new THREE.Matrix4();
   const keep = o => o.castShadow || !o.frustumCulled;
@@ -45,8 +49,12 @@ export function settleDown(scene, ground, groups, see = still) {
     for (const g of cells) g.visible = g.userData.near && (view.intersectsSphere(g.userData.bounds) || g.children.some(keep));
     see(view, camera);
   };
-  for (const g of [ground, ...groups]) { g.matrixAutoUpdate = false; g.updateMatrixWorld = still; const add = g.add; g.add = function (...L) { add.apply(this, L); for (const o of L) o.updateMatrixWorld(true); return this; }; } // what is added later is placed once
+  for (const g of [ground, ...groups]) placed(g);
 }
+/** Another piece of the map has been built. */
+export function settleMore(ground, groups) { for (const g of [ground, ...groups]) g.updateMatrixWorld(true); cells.push(...squares(ground)); last = null; for (const g of [ground, ...groups]) placed(g); }
+/** What is added later is placed once. */
+function placed(g) { g.matrixAutoUpdate = false; g.updateMatrixWorld = still; const add = g.add; g.add = function (...L) { add.apply(this, L); for (const o of L) o.updateMatrixWorld(true); return this; }; }
 export function look(x, y, z, low) {
   const limit = low && y < 25;
   if (!cells || last && last.limit === limit && (!limit || Math.abs(last.x - x) + Math.abs(last.z - z) < 20)) return;

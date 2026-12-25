@@ -12,12 +12,12 @@ const look = (fx, fz) => Math.atan2(fx, -fz), seedOf = id => { let h = 7; for (c
 // parts of town, so that a rule can say "city" and not list ten names
 export const TOWN = {
   west: ['Mayfair', 'Belgravia', 'Marylebone', 'East Marylebone', 'Fitzrovia', "St. James's", 'Bloomsbury', 'Victoria'], soho: ['Soho', 'Covent Garden', 'Seven Dials', 'St Giles'], legal: ['Holborn', "Gray's Inn", 'Temple', 'St Clement Danes', 'Hatton Garden'],
-  city: ['Bank', "St Paul's", 'Moorgate', 'Monument', 'Bishopsgate', 'Leadenhall Market', 'Blackfriars', 'Tower Hill', 'Aldgate', 'Barbican', 'West Smithfield', 'Farringdon'], east: ['Spitalfields', 'Bishopsgate Without', 'East Smithfield', 'Finsbury', 'Clerkenwell', 'Clerkenwell Green'],
-  south: ['The Borough', 'Lambeth', 'South Bank', 'Bankside', 'Waterloo', 'Southwark', 'Borough Market', 'Elephant and Castle', 'Bermondsey Village', 'Bermondsey Spa', "Butler's Wharf", "St Olave's Estate", 'Purbrook Estate', "St John's Estate"], westminster: ['Westminster'],
+  city: ['Bank', "St Paul's", 'Moorgate', 'Monument', 'Bishopsgate', 'Leadenhall Market', 'Blackfriars', 'Tower Hill', 'Aldgate', 'Barbican', 'West Smithfield', 'Farringdon'], east: ['Spitalfields', 'Bishopsgate Without', 'East Smithfield', 'Finsbury', 'Clerkenwell', 'Clerkenwell Green', 'Bethnal Green', 'Haggerston', 'Hoxton', 'Globe Town', 'Stepney', 'Limehouse', 'Poplar', 'Ratcliffe', 'Shadwell', 'St. George in the East', 'Victoria Park Village', 'Bromley-by-Bow'],
+  south: ['The Borough', 'Lambeth', 'South Bank', 'Bankside', 'Waterloo', 'Southwark', 'Borough Market', 'Elephant and Castle', 'Bermondsey Village', 'Bermondsey Spa', "Butler's Wharf", "St Olave's Estate", 'Purbrook Estate', "St John's Estate", 'Rotherhithe', 'Canada Water', 'Millwall', 'Cubitt Town', 'Isle of Dogs', 'Blackwall'], docklands: ['Canary Wharf'], westminster: ['Westminster'],
 };
 const PART = {}; for (const k in TOWN) for (const h of TOWN[k]) PART[h] = k;
 // how much of the kerb that could be parked on really is, and how many ordinary two-way streets have cars down both sides
-const PARKED = { west: .88, soho: .42, legal: .66, city: .3, east: .74, south: .8, westminster: .6 }, BOTH = { west: .62, south: .5, east: .45, legal: .35 };
+const PARKED = { west: .88, soho: .42, legal: .66, city: .3, east: .74, south: .8, docklands: .1, westminster: .6 }, BOTH = { west: .62, south: .5, east: .45, legal: .35 };
 const NOPARK = /Bridge|Embankment|The Mall|Whitehall|Parliament|Horse Guards|Birdcage|Constitution|Piccadilly|Regent Street|Oxford Street|Strand|Trafalgar|Tower Hill|Leicester Square|Carnaby|Market|Neal Street|Inner Temple|Middle Temple|Approach|Tunnel|Underpass|Queen's Walk/;
 // how much room the things that were here before take, in metres round their middle
 const ROOM = { k2: .75, k6: .7, pillar_box: .4, edward_post_box: .4, street_lamp: .28, dolphin_lamp: .4, trafalgar_lamp: .5, park_bench: 1, camel_bench: 1.1, bollard: .22, litter_bin: .4, belisha_beacon: .3, traffic_light: .35, bus_stop: 2.7, tube_entrance: 4, cafe_set: 1.35, flower_stall: 1.5, fruit_stall: 1.6, news_stand: 1.5, road_works: 2.9 };
@@ -26,7 +26,7 @@ export class Placer {
   constructor(props) { this.p = props; this.s = props.s; this.busy = new Grid(8); this.tall = new Grid(32); this.zones = new Grid(32); this.own = new Map(); this.hoods = new Map(); }
   async ready(L) {
     this.L = L; const S = this.s, P = this.p; S.rasters.delete = () => false; // keep every raster while we work; done() puts that back
-    const [bp, gp] = await Promise.all(['buildings', 'ground'].map(n => loadPack(`./data/${n}.json`))); this.gp = gp; for (const k in ROOM) for (const o of L[k] || []) if (!o.gone) this.block(o.x, o.z, ROOM[k]); for (const l of Object.values(POSTS)) for (const q of l) this.block(...project(q[0], q[1]), 1.5); /* guards, buskers and the rest keep their pitch */
+    const [bp, gp] = await Promise.all(['buildings', 'ground'].map(n => loadPack(`./data/${P.id ? P.id + '/' : ''}${n}.json`))); this.gp = gp; for (const k in ROOM) for (const o of L[k] || []) if (!o.gone) this.block(o.x, o.z, ROOM[k]); for (const l of Object.values(POSTS)) for (const q of l) this.block(...project(q[0], q[1]), 1.5); /* guards, buskers and the rest keep their pitch */
     for (const o of P.K.tree) this.block(o.x, o.z, .55); for (const d of L.docks) { for (const [x, z] of d.slots) { this.block(x, z, 1.1); this.block(x - Math.sin(d.yaw) * 1.6, z + Math.cos(d.yaw) * 1.6, 1); this.zone(x, z, 8.5); } if (d.sign) this.block(...d.sign, .6); const [mx, mz] = d.slots[d.slots.length >> 1] || [], g = mx !== undefined && S.nearest(mx, mz, 90, 6); if (g) { const n = Math.ceil(Math.hypot(g.x - mx, g.z - mz)); for (let i = 1; i < n; i++) this.block(mx + (g.x - mx) * i / n, mz + (g.z - mz) * i / n, 2.6); } } // the way in from the street stays open
     // where nothing may be parked: crossings, lights, bus stops, stations, stalls, starting places, job ends, sights and landmarks, junctions
     const X = gp.get('cross'); this.cross = []; for (let i = 0; i < X.length; i += 5) { this.zone(X[i], X[i + 1], X[i + 4] === 1 ? 15 : 9); this.cross.push({ x: X[i], z: X[i + 1] }); this.block(X[i], X[i + 1], X[i + 3] / 2 + 1.6); }
@@ -49,7 +49,7 @@ export class Placer {
 
   // ---- house fronts: every outside wall that looks at a street, with its bays and railings (the same sums as src/buildings.js)
   fronts(bp) {
-    const S = this.s, ring = bp.lines('ring'), rings = bp.get('rings'), G = Object.fromEntries(['h', 'mh', 'mat', 'use', 'lm'].map(k => [k, bp.get(k)])), skip = replaced(), F = this.F = []; this.fg = new Grid(16); this.rails = new Grid(12);
+    const S = this.s, ring = bp.lines('ring'), rings = bp.get('rings'), G = Object.fromEntries(['h', 'mh', 'mat', 'use', 'lm'].map(k => [k, bp.get(k)])), skip = this.p.id ? new Set() : replaced(), F = this.F = []; this.fg = new Grid(16); this.rails = new Grid(12);
     for (let i = 0; i < G.h.length; i++) {
       if (G.mh[i] >= 1 || G.h[i] < 5 || skip.has(i)) continue; const P = ring.of(rings[i]), n = P.length / 2, m = G.mat[i], h = G.h[i], use = G.use[i]; let A = 0; for (let j = 0; j < n; j++) { const q = (j + 1) % n; A += P[j * 2] * P[q * 2 + 1] - P[q * 2] * P[j * 2 + 1]; } const railed = use === 0 && (m === 0 || m === 2) && !G.lm[i] && h > 8.5 && h < 21 && Math.abs(A) / 2 < 420;
       for (let j = 0; j < n; j++) {

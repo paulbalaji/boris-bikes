@@ -1,6 +1,7 @@
 """Building heights and materials from Overture Maps for the ride area. Uses the STAC index so only the London file is read."""
 import sys, json, time, urllib.request, duckdb
-REL = '2026-12-16.0'; B = (-0.186, 51.4785, -0.067, 51.525)
+import pieces as P
+REL = '2026-12-16.0'; B = (P.W - .001, P.S - .001, P.E + .001, P.N + .001)
 base = f'https://stac.overturemaps.org/{REL}/buildings/building/'
 def get(u, n=5):
     for i in range(n):
