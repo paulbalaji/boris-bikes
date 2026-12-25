@@ -22,6 +22,8 @@ The `Dockerfile` in the main folder makes one image of both. It listens on `PORT
 
 On `SIGTERM` it takes no new lines and sends the riders away at once. Whoever is still fetching the game gets the rest, for 8 seconds at most, so give it the usual 10 before it is killed.
 
+It logs when it opens and closes, and once a minute at most that London is full or that a file cannot be opened. If `SITE` has no game it says so at the start. The log never says anything about a rider.
+
 **Run exactly one copy of it.** Two copies are two separate Londons, whose riders cannot see each other. The host must pass WebSockets through, on `/world`. If the line drops, as it does when a new version goes out, games connect again by themselves. Many hosts also cut every line after five minutes, so each game moves to a new one after about four, and the other riders notice nothing.
 
 | Setting | What it does |
@@ -32,6 +34,8 @@ On `SIGTERM` it takes no new lines and sends the riders away at once. Whoever is
 | `IDLE` | 180 unless set: seconds after which a rider who sends no place, such as a tab left in the background, makes room for somebody else. The game comes back when somebody looks at that tab |
 | `HASTE` | 1 unless set. For the tests: makes the pauses and rounds of tag that many times shorter |
 | `ORIGINS` | Addresses whose pages may connect, separated by commas. Unless set, only pages from the server's own address |
+
+There is no limit for each address. Behind a proxy every line comes from the proxy, `X-Forwarded-For` can be forged unless you know how many proxies add to it, and a school shares one address: a wrong limit would lock out real riders. If somebody takes all the places, limit them at the proxy, which knows who they are.
 
 If the game is hosted elsewhere, build it with `WORLD_URL=wss://your-server/world` and put the game's address in `ORIGINS`. Without `WORLD_URL` the game is built for riding alone.
 

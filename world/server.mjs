@@ -15,6 +15,8 @@ const IDLE = (+process.env.IDLE || 180) * 1000; // whoever sends no place for th
 const STREET = 5.5 /* messages a second about pedestrians: the game sends 5, and one more when it hands them all over */, BIG = TOP + MOST_PEOPLE * (LINE + LOOK);
 const SEEN = 150; // metres: a game borrows no pedestrian further than 112 from its rider and lets go of them at 132 (src/people/shared.js); what they look like is repeated every 2 s, in time for whoever rides towards them
 const NAMES = 1e6, COATS = 12;
+/** What whoever runs this should know, once a minute at most for each thing. Never anything about a rider: no name, address, place or code. */
+const told = {}, grumble = what => { const now = Date.now(); if (!(now - told[what] < 60000)) { told[what] = now; console.error(what); } }, full = ws => { grumble(`London is full (${MOST} riders): turning people away`); ws.close(4002, 'London is full'); };
 
 // ---- the riders
 const riders = new Set(), byCode = new Map(); let next = 1, active = []; // of a rider r: r.met is whom they are told about, r.eyes who is told about them. With more than CROWD around, the two differ
@@ -44,7 +46,7 @@ function map(now) { if (now - drawn >= 1000) { drawn = now; sheet = JSON.stringi
 
 function hello(r, m) {
   if (r.code || typeof m.key !== 'string' || !/^[\w-]{16,64}$/.test(m.key)) return r.ws.close(1008, 'bad hello');
-  const code = codeOf(m.key), old = byCode.get(code); if (!old && byCode.size >= MOST) return r.ws.close(4002, 'London is full'); r.code = code; r.people = !!m.people; r.name = nameIn(m.name); r.coat = Number.isInteger(m.coat) && m.coat >= 0 && m.coat < COATS ? m.coat : 0;
+  const code = codeOf(m.key), old = byCode.get(code); if (!old && byCode.size >= MOST) return full(r.ws); r.code = code; r.people = !!m.people; r.name = nameIn(m.name); r.coat = Number.isInteger(m.coat) && m.coat >= 0 && m.coat < COATS ? m.coat : 0;
   r.safe = Date.now() + ARRIVE;
   if (old) { for (const k of ['id', 'at', 'raw', 'seen', 'rang', 'ears', 'calm', 'safe', 'rest', 'struck', 'hitBy', 'hitAt', 'since']) r[k] = old[k]; r.eyes = old.eyes; for (const o of r.eyes) { o.met.delete(old); o.met.add(r); if (old.name !== r.name) say(o, { t: 'name', id: r.id, name: r.name }); } leave(old); old.ws.close(4001, 'riding elsewhere'); } byCode.set(code, r); // the same rider on a new line: the others notice nothing
   const friend = typeof m.with === 'string' && m.with ? byCode.get(m.with) : undefined, there = friend && friend !== r && friend.at;
@@ -126,7 +128,7 @@ async function file(q, r, url) {
   const plain = !rel.includes('\0') && f.startsWith(SITE + path.sep) && !/[\\/]\./.test(rel) && await stat(f).catch(() => null); if (!plain || !plain.isFile()) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('Not found'); }
   const zip = /\.(js|css)$/.test(f) && /\bgzip\b/.test(q.headers['accept-encoding']) && await stat(f + '.gz').catch(() => null), s = zip || plain; // the build leaves a zipped copy beside the code that the page does not unzip itself (vite.config.js)
   const tag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, h = { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: tag, vary: 'Accept-Encoding', ...zip && { 'content-encoding': 'gzip' }, 'cache-control': /^\/(assets|data-\w+)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // those two folders carry a fingerprint in their names
-  if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); } r.writeHead(200, { ...h, 'content-length': s.size }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(zip ? f + '.gz' : f), r, () => {}); // unlike pipe(), this also closes the file when somebody leaves halfway
+  if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); } r.writeHead(200, { ...h, 'content-length': s.size }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(zip ? f + '.gz' : f), r, e => { if (e?.path) grumble('A file of the game cannot be opened: ' + e.code); }); // unlike pipe(), this also closes the file when somebody leaves halfway
 }
 /** What is wrong, or ''. */
 const ill = async () => SITE && !(await stat(path.join(SITE, 'index.html')).catch(() => null))?.isFile() ? 'no index.html in SITE' : '';
@@ -146,14 +148,14 @@ server.on('upgrade', (q, s, h) => {
   idle.delete(s); s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => s.destroy()); // or it stays open for as long as the other side likes
   wss.handleUpgrade(q, s, h, ws => {
     ws.on('error', () => {}); // first of all: even a line that is being turned away can still send nonsense, and nobody listening would end the server for everybody
-    if (riders.size >= MOST + 5) return ws.close(4002, 'London is full');
+    if (riders.size >= MOST + 5) return full(ws);
     const r = { ws, line: s, kept: 0, id: next++, code: '', name: 0, coat: 0, at: null, raw: null, seen: 0, met: new Set(), eyes: new Set(), told: 0, ears: false, voices: new Map(), calm: false, safe: 0, round: null, room: 60, last: Date.now(), since: Date.now(), alive: true }; riders.add(r);
     ws.on('message', (d, b) => { if (!r.gone) heard(r, d, b); }); ws.on('pong', () => { r.alive = true; }); ws.on('close', () => leave(r)); setTimeout(() => { if (!r.code) ws.close(1008, 'no hello'); }, 10000).unref();
   });
 });
 setInterval(tick, TICK); setInterval(() => tag.tick(active, Date.now()), 500); setInterval(() => { const now = Date.now(); for (const r of riders) if (r.code && now - (r.seen || r.since) > IDLE) r.ws.close(4003, 'nobody riding'); }, 1000); setInterval(() => { for (const r of riders) { if (!r.alive) { r.ws.terminate(); continue; } r.alive = false; r.ws.ping(); } }, 25000); // also keeps the line open through whatever stands in between
-server.listen(+PORT, () => console.log(`London is open on ${PORT}, for ${MOST} riders${SITE ? ', with the game from ' + SITE : ''}`));
+server.listen(+PORT, async () => { const bad = await ill(); console.log(`London is open on ${PORT}, for ${MOST} riders${SITE ? ', with the game from ' + SITE : ''}`); if (bad) console.error(bad); });
 // Hosts allow about 10 s between SIGTERM and pulling the plug. Riders go at once, and their games look for the next server; whoever is still fetching the game has 8 s to get the rest.
 // Every connection is ended rather than cut, and this waits until the other side has hung up as well (http's own close() cuts; net's only stops listening). Then one second more:
 // whoever asked for the connection to be closed after the answer is not waited for, and what the system has not sent yet when the process ends is lost with the container.
-process.on('SIGTERM', () => { const bye = ms => setTimeout(() => process.exit(0), ms); net.Server.prototype.close.call(server, () => bye(1000)); for (const s of idle) s.end(); for (const r of riders) r.ws.close(1001, 'back in a moment'); bye(8000); });
+process.on('SIGTERM', () => { console.error('London is closing'); const bye = ms => setTimeout(() => process.exit(0), ms); net.Server.prototype.close.call(server, () => bye(1000)); for (const s of idle) s.end(); for (const r of riders) r.ws.close(1001, 'back in a moment'); bye(8000); });
