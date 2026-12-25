@@ -4,6 +4,7 @@
 const A = 9 * Math.PI / 180, CA = Math.cos(A), SA = Math.sin(A), OX = -7, OZ = 17, MORE = [7.44, 17.76]; // the statue's place in the frame
 const toMap = ([x, z]) => [+(x * CA + z * SA + OX).toFixed(2), +(-x * SA + z * CA + OZ).toFixed(2)];
 
+import { faces } from './_chelsea.js';
 export const meta = {
   id: 'chelsea_old_church', name: 'Chelsea Old Church and Thomas More',
   about: 'A parachute mine wrecked the church in 1941, but the chapel Thomas More rebuilt in 1528 survived. His statue looks out over the Thames.',
@@ -16,18 +17,13 @@ export const meta = {
 export function build(k, detail) {
   const { THREE, box, cyl, lathe, plate, put, hash, spire, rod, archPts, shade, lerp, clamp, skin, body, paint, flood } = k;
   const far = detail > 0, PI = Math.PI, q = (a, b) => far ? b : a;
+  const { tri, quad, N, E, P, at, face, bx, sweep, bake } = faces(k, s => buf[s] ??= { p: [], n: [], c: [] });
   const BRICK = 0x78594a, RUB = 0x7a4a3a, OLD = 0x74604f, STONE = 0xc3bcab, GREY = 0xa9a293, COVE = 0xd3cdbf, TILE = 0x6b4a3d, LEAD = 0x868c90, GLASS = far ? 0x3f474d : 0x1f262b, OAK = 0x3c2a1e, BAR = 0x9a9384;
 
-  // ================================================================ flat faces, laid fast; frames on walls as in royal_hospital_chelsea
-  const cols = new Map(), rgb = h => { let c = cols.get(h); if (!c) { const t = new THREE.Color(h); cols.set(h, c = [t.r, t.g, t.b]); } return c; }, buf = {}, geo = {};
-  const tri = (s, a, b, c, h, m = [1, 1, 1]) => { const B = buf[s] ??= { p: [], n: [], c: [] }, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, t = rgb(h); [a, b, c].forEach((p, i) => { B.p.push(...p); B.n.push(n[0] / l, n[1] / l, n[2] / l); B.c.push(t[0] * m[i], t[1] * m[i], t[2] * m[i]); }); };
-  const quad = (s, a, b, c, d, h, lo = 1, hi = lo) => { tri(s, a, b, c, h, [lo, lo, hi]); tri(s, a, c, d, h, [lo, hi, hi]); };
+  const buf = {}, geo = {};                                                              // flat faces, laid fast, and everything else
   const add = (s, ...g) => (geo[s] ??= []).push(...g.flat(4));
-  const S = (z, x0) => ({ x: x0, z, dx: 1, dz: 0 }), N = (z, x1) => ({ x: x1, z, dx: -1, dz: 0 }), E = (x, z1) => ({ x, z: z1, dx: 0, dz: -1 }), W = (x, z0) => ({ x, z: z0, dx: 0, dz: 1 });
-  const P = (F, s, y, o) => [F.x + F.dx * s - F.dz * o, y, F.z + F.dz * s + F.dx * o], ang = F => Math.atan2(-F.dz, F.dx), at = (F, s, o, g, y = 0) => put(g, { at: P(F, s, y, o), rot: [0, ang(F), 0] });
-  const face = (sl, F, s0, s1, y0, y1, o, h, lo, hi) => quad(sl, P(F, s0, y0, o), P(F, s1, y0, o), P(F, s1, y1, o), P(F, s0, y1, o), h, lo, hi);
-  const bx = (sl, F, s0, s1, y0, y1, o0, o1, h, no = '') => { const p = (s, y, o) => P(F, s, y, o); if (!no.includes('f')) quad(sl, p(s0, y0, o1), p(s1, y0, o1), p(s1, y1, o1), p(s0, y1, o1), h); if (!no.includes('l')) quad(sl, p(s0, y0, o0), p(s0, y0, o1), p(s0, y1, o1), p(s0, y1, o0), h); if (!no.includes('r')) quad(sl, p(s1, y0, o1), p(s1, y0, o0), p(s1, y1, o0), p(s1, y1, o1), h); if (!no.includes('t')) quad(sl, p(s0, y1, o1), p(s1, y1, o1), p(s1, y1, o0), p(s0, y1, o0), h); if (!no.includes('b')) quad(sl, p(s0, y0, o0), p(s1, y0, o0), p(s1, y0, o1), p(s0, y0, o1), h); };
-  const sweep = (sl, F, len, prof, h, e0 = 0, e1 = 0) => { for (let i = 0; i < prof.length - 1; i++) { const [a, y] = prof[i], [b, z] = prof[i + 1]; quad(sl, P(F, -a * e0, y, a), P(F, len + a * e1, y, a), P(F, len + b * e1, z, b), P(F, -b * e0, z, b), Array.isArray(h) ? h[i % h.length] : h); } };
+  const S = (z, x0) => ({ x: x0, z, dx: 1, dz: 0 }), W = (x, z0) => ({ x, z: z0, dx: 0, dz: 1 });
+
   const string = (F, len, y, e0 = 1, e1 = 1, d = .1) => sweep('brick', F, len, far ? [[0, y], [d, y + .12], [0, y + .26]] : [[0, y], [d * .5, y + .04], [d * .5, y + .1], [d, y + .14], [d, y + .22], [0, y + .28]], RUB, e0, e1);
   const plinth = (F, len, e0 = 1, e1 = 1) => sweep('brick', F, len, [[.12, 0], [.12, .75], [0, .9]], [0x6c5141, RUB], e0, e1);
   /** Brick wall with holes cut through: holes are outlines [[s, y], ...] on the wall. Shaded near the ground and under the eaves. */
@@ -174,7 +170,7 @@ export function build(k, detail) {
   }
 
   // ================================================================ gather
-  const parts = {}, bake = b => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(b.p.length / 3 * 2), 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); return g; };
+  const parts = {};
   if (far) { for (const s of ['metal', 'paint']) { if (buf[s]) { const d = buf.plain; for (const n of ['p', 'n', 'c']) for (const v of buf[s][n]) d[n].push(v); delete buf[s]; } if (geo[s]) { add('plain', geo[s]); delete geo[s]; } } }
   for (const s of new Set([...Object.keys(buf), ...Object.keys(geo)])) parts[s] = [...(buf[s] ? [bake(buf[s])] : []), ...(geo[s] || [])];
   const where = { at: [OX, 0, OZ], rot: [0, A, 0] }; if (!far) return { joints: { church: { ...where, parts, extra } } };
