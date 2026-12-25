@@ -1,9 +1,9 @@
 // Rosie as she sees herself: her bare hands on the grips, the black cuffs of her jumper and the sleeves of her mustard jacket (colours from HERO in hero.js). Shapes and pictures are made beforehand: the hand by tools/hero/grip.mjs and grip-bake.mjs, the sleeve by letting cloth fall on an arm, tools/hero/sleeve-bake.mjs. They are made for the right side; the left is its mirror.
-import { json } from './net.js';
+import { json, picture as image } from './net.js';
 import * as THREE from 'three';
 import { U } from './data.js';
 import { materials, contact } from './kit.js'; import { HERO } from './hero.js';
-import { STIR, image, texture, relief, buf, handSkin, OCCLUDE } from './hero/skin.js'; import { DROPS } from './hero/wet.js';
+import { STIR, texture, relief, buf, handSkin, OCCLUDE } from './hero/skin.js'; import { DROPS } from './hero/wet.js';
 const AT = [.3335, 1.0968, 0], attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** Both hands, in the frame of the handlebars. Empty until load() */
 export const hands = () => { const m = new THREE.Mesh(new THREE.BufferGeometry(), materials().flesh); m.castShadow = m.receiveShadow = true; m.visible = true; return m; };

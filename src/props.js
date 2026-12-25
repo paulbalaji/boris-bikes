@@ -121,7 +121,7 @@ export class Props {
   *edges(re) { const S = this.s; for (let e = 0; e < S.n; e++) if (S.name[e] && re.test(S.names[S.name[e] - 1])) yield e; }
   update(x, z, t, all) {
     this.green?.update(x, z, t, all); this.clutter?.update(x, z, all);
-    const night = U.uNight.value, ph = lightState(0, t) + '' + lightState(1, t), moved = !this.last || Math.hypot(this.last[0] - x, this.last[1] - z) > 7 || this.all !== all; if (moved || ph !== this.phase) { this.phase = ph; this.signals(x, z, t, all); }
+    const ph = lightState(0, t) + '' + lightState(1, t), moved = !this.last || Math.hypot(this.last[0] - x, this.last[1] - z) > 7 || this.all !== all; if (moved || ph !== this.phase) { this.phase = ph; this.signals(x, z, t, all); }
     { const d = VIEW.d, l = Math.hypot(d.x, d.z); if (l > .2 && (d.x * VIEW.x + d.z * VIEW.z) / l < .94) { VIEW.x = d.x / l; VIEW.z = d.z / l; for (const f of this.stills || []) f.dirty = true; if (this.clutter) this.clutter.dirty = true; } } // turned round: other things are in sight
     if (!moved) return; this.last = [x, z]; this.all = all;
     const L = [...this.lampGrid.near(x, z, 40)].map(o => [o, (o.x - x) ** 2 + (o.z - z) ** 2]).sort((a, b) => a[1] - b[1]); this.pools.forEach((p, i) => { const o = L[i]?.[0]; p.on = !!o; if (o) p.set(o.x, 3.9, o.z); });

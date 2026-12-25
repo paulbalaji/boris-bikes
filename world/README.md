@@ -37,7 +37,7 @@ While developing: `ORIGINS=http://localhost:5199 node world/server.mjs`, `npm ru
 
 ## Test it
 
-`npm test` here plays the server with pretend riders. `node test.mjs load 300` puts 300 riders in one crowd, which is the worst case, and prints the cost: about 60% of one processor, 112 MB, and 23 kB/s to each rider, most of it pedestrians.
+`npm test` here plays the server with pretend riders. `node test.mjs load 300` puts 300 riders in one crowd, which is the worst case, and prints the cost: about 25% of one processor, 150 MB, and 23 kB/s to each rider, most of it pedestrians.
 
 `node tools/ram.mjs` in the main folder plays the real game against a pretend rider: ramming, being rammed, tag, and "Leave me be". With a folder as its argument it also takes pictures, which without a graphics card is so slow that the round may run out in between.
 
