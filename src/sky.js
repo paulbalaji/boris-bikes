@@ -58,7 +58,7 @@ export class Sky {
   }
   setReach(h) { if (h === this.half) return; this.half = h; const c = this.sun.shadow.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); }
   /** Makes the town's light map; call once, when buildings, lamps and trees are known. */
-  raise(pack, bounds, lamps, trees, streets) { this.town = new Town(this.r, pack, bounds, lamps, trees, streets); this.far = new FarShade(this.r, this.town); this.town.sun(this.dir, true); this.scene.add(this.halo = this.halos(lamps)); this.halo.visible = this.t.night > .5; }
+  raise(pack, bounds, lamps, trees, streets) { this.town = new Town(this.r, pack, bounds, lamps, trees, streets); if (this.town.walls) this.far = new FarShade(this.r, this.town); this.town.sun(this.dir, true); this.scene.add(this.halo = this.halos(lamps)); this.halo.visible = this.t.night > .5; }
   set(key, wet = this.wetTo) {
     const t = TIMES[key]; this.key = key; this.t = t; this.wetTo = wet; this.wet = wet; U.uWet.value = wet; U.uNight.value = t.night; U.uDay.value = 1 - t.night;
     const az = t.az * Math.PI / 180, el = t.el * Math.PI / 180;
