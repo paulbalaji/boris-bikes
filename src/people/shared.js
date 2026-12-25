@@ -37,7 +37,7 @@ export class Shared {
       if (p.from || p.guest || p.gone || lines.length >= MOST_PEOPLE) continue; if (!this.seen(p.x, p.z, REACH)) { p.told = 0; continue; } if (!p.uid) { p.uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1; p.turn = 0; } this.by.set(p.uid, p);
       const first = !p.told, still = !first && !p.down && p.v < .02 && p.last0 === p.mode && Math.abs(p.x - p.x0) + Math.abs(p.z - p.z0) < .03; if (first || news || (this.n + p.uid) % 10 === 0) looks.push(this.look(p)); if (still && (this.n + p.uid) % 5) continue; /* who stands is mentioned once a second */ p.told = 1; p.last0 = p.mode; p.x0 = p.x; p.z0 = p.z; lines.push(this.line(p));
     }
-    if (lines.length || looks.length) T.send(packPeople(B.x, B.z, this.P.t - this.fresh < FRESH * 2, lines, looks));
+    this.c = [B.x, B.z]; /* leave() needs it: by then the bike stands at the new place, and the server would not believe that */ if (lines.length || looks.length) T.send(packPeople(B.x, B.z, this.P.t - this.fresh < FRESH * 2, lines, looks));
   }
   look(p) { const hand = h => Math.max(0, HANDS.indexOf(h ?? null)); let has = 0; for (const h of p.has) has |= 1 << THINGS.indexOf(h); return { id: p.uid, n: p.n, shade: p.shade, has, body: IDS.indexOf(p.body.id), pal: p.pal, scale: p.scale, wide: p.wide, L: hand(p.L), R: hand(p.R), sit: p.mode === 'sit' ? p.sit : 0, seed: p.seed }; }
   /** This rider, or a car that slides (car) in their game, has knocked p over: from now on p is theirs, and everybody nearby is told at once. */
@@ -45,7 +45,7 @@ export class Shared {
   /** Somebody leaves this rider's crowd: too far away, or gone for good. */
   drop(p) { if (!p.uid) return; if (!p.from) this.tell(p, !p.gone && this.seen(p.x, p.z, LAST) ? LEFT : GONE); if (this.by.get(p.uid) === p) this.by.delete(p.uid); }
   /** This rider is off to another place at once: the others keep the people. */
-  leave() { if (this.B && this.on) { for (const p of this.P.p) if (!p.from && !p.guest && !p.gone) this.tell(p, LEFT); const L = this.out.splice(0); if (L.length) this.T.send(packPeople(this.B.x, this.B.z, false, L.slice(0, MOST_PEOPLE), [])); } this.by.clear(); this.fresh = this.P.t; this.joined = false; }
+  leave() { if (this.c && this.on) { for (const p of this.P.p) if (!p.from && !p.guest && !p.gone) this.tell(p, LEFT); const L = this.out.splice(0); if (L.length) this.T.send(packPeople(...this.c, false, L.slice(0, MOST_PEOPLE), [])); } this.by.clear(); this.fresh = this.P.t; this.joined = false; }
 
   // ---- hearing
   hear({ by, now, fresh, lines, looks }) {
