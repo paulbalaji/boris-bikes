@@ -20,17 +20,19 @@ export class Voice {
   /** Off, hold a key to talk, or the microphone always open. */
   set(how) { this.saved.voice = how; this.trouble = ''; if (!how) return this.close(); this.open(); return this.listen(); }
   open() { if (this.c) { if (this.c.state === 'suspended') this.c.resume(); return; } this.c = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' }); const l = this.c.createDynamicsCompressor(); l.threshold.value = -12; this.main = this.c.createGain(); this.main.connect(l).connect(this.c.destination); }
-  close() { this.hold = false; for (const id of [...this.said.keys()]) this.forget(id); this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; if (this.enc?.state !== 'closed') this.enc?.close(); this.enc = null; this.c?.close(); this.c = this.asking = null; }
+  close() { this.hold = this.talking = false; this.loud = 0; for (const id of [...this.said.keys()]) this.forget(id); this.shut(); this.c?.close(); this.c = null; }
+  /** Lets go of the microphone, and of anything said that has not been sent. */
+  shut() { this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; if (this.enc?.state !== 'closed') this.enc?.close(); this.enc = this.asking = null; this.out.length = 0; }
 
   /** Asks for the microphone, once. */
   listen() {
     if (this.asking || !this.c) return this.asking; const c = this.c, mine = () => this.c === c; return this.asking = (async () => {
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (!mine()) return mic.getTracks().forEach(t => t.stop()); this.mic = mic;
-        const u = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' })); await c.audioWorklet.addModule(u); URL.revokeObjectURL(u); if (!mine()) return;
+        const u = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' })); try { await c.audioWorklet.addModule(u); } finally { URL.revokeObjectURL(u); } if (!mine()) return;
         this.enc = new AudioEncoder({ output: k => { const b = new Uint8Array(k.byteLength); k.copyTo(b); this.out.push(b); if (this.out.length >= BUNDLE) this.post(); }, error: e => { this.trouble = 'Your voice cannot be sent from this browser.'; console.warn(e); } }); this.enc.configure({ ...CODEC, bitrate: 24000 });
-        const tap = new AudioWorkletNode(c, 'tap', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }), quiet = c.createGain(); quiet.gain.value = 0; c.createMediaStreamSource(mic).connect(tap).connect(quiet).connect(c.destination); this.at = 0; tap.port.onmessage = e => this.take(e.data); this.trouble = '';
-      } catch (e) { if (!mine()) return; this.asking = null; this.trouble = e.name === 'NotAllowedError' ? 'The browser does not allow the microphone. You can still listen.' : e.name === 'NotFoundError' ? 'No microphone found. You can still listen.' : 'The microphone did not start. You can still listen.'; }
+        const tap = new AudioWorkletNode(c, 'tap', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }), quiet = c.createGain(); quiet.gain.value = 0; c.createMediaStreamSource(mic).connect(tap).connect(quiet).connect(c.destination); this.at = 0; tap.port.onmessage = e => mine() && this.take(e.data); this.trouble = '';
+      } catch (e) { if (!mine()) return; this.shut(); this.trouble = e.name === 'NotAllowedError' ? 'The browser does not allow the microphone. You can still listen.' : e.name === 'NotFoundError' ? 'No microphone found. You can still listen.' : 'The microphone did not start. You can still listen.'; }
     })();
   }
   /** 20 ms of the microphone. With an open microphone only speech is sent, not the silence between. */
