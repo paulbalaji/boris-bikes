@@ -69,7 +69,7 @@ function part(b, x, z, at) {
 function crowd(r, data, now) {
   if (!isPeople(data)) return r.ws.close(1008, 'bad people'); if (!r.at || now - r.seen > QUIET) return; r.street = Math.min(4, (r.street ?? 4) + (now - (r.crowd || now)) / 1000 * STREET); r.crowd = now; if (r.street < 1) return; r.street--;
   const x = data.readFloatLE(12), z = data.readFloatLE(16); if (!(Math.hypot(x - r.at.x, z - r.at.z) < 60)) return; // only round themselves; NaN fails this too
-  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of r.eyes) if (o.people && o.ws.readyState === 1 && o.ws.bufferedAmount - o.kept < 32768) { const c = part(b, x, z, o.at); if (!c) continue; if (!o.kept) o.line.cork(); const was = o.ws.bufferedAmount; o.ws.send(c); o.kept += o.ws.bufferedAmount - was; }
+  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of r.eyes) if (o.people && o.ws.readyState === 1 && o.ws.bufferedAmount - o.kept < 32768) { const c = part(b, x, z, o.at); if (!c) continue; if (!o.kept) o.line.cork(); const was = o.ws.bufferedAmount; o.ws.send(c); o.kept += o.ws.bufferedAmount - was; if (o.ws.bufferedAmount > 16384) loose(o); /* a line that cannot keep up has to show it */ }
 }
 /** One rider has knocked somebody over: the others see it too. */
 function fall(r, m, now) {
