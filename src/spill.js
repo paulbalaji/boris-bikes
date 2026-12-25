@@ -33,7 +33,7 @@ export class Spill {
   }
   /** Back to an ordinary ride at once, wherever the bike is then put. */
   stop() {
-    if (!this.on && !this.F) return; const B = this.bike, H = B.hero; if (this.F) this.people.falls?.end(this.F); this.F = this.T = null; this.on = null; this.people.afoot = false; this.mark.firstChild.style.display = 'none'; if (/bike/.test(this.ui.h0 || '')) this.ui.hint(''); B.shade.visible = true; B.root.rotation.set(0, -B.yaw, 0); H.release(); H.out = undefined; H.who(B);
+    if (!this.on && !this.F) return; const B = this.bike, H = B.hero; if (this.F) this.people.falls?.end(this.F); this.people.falls?.drop(this.T); /* or it would lie in the road unseen for as long as anybody else is down */ this.F = this.T = null; this.on = null; this.people.afoot = false; this.mark.firstChild.style.display = 'none'; if (/bike/.test(this.ui.h0 || '')) this.ui.hint(''); B.shade.visible = true; B.root.rotation.set(0, -B.yaw, 0); H.release(); H.out = undefined; H.who(B);
   }
   /** One step, in place of bike.update(). I: the controls. */
   update(dt, I) {

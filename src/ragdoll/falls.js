@@ -235,7 +235,7 @@ export class Falls {
       if (out !== !!e.out) e.layer((e.out = out) ? THROUGH : 2);
     });
   }
-  /** Something loose near somebody who falls: it flies, slides and comes to rest until the last of them is up. shape: as in world.js, round the origin of what is drawn; at: { x, y, z, q }. */
+  /** Something loose near somebody who falls: it flies, slides and comes to rest until the last of them is up, or until drop(). shape: as in world.js, round the origin of what is drawn; at: { x, y, z, q }. */
   loose(shape, at, v, spin, kg) {
     const T = { ...at, knock: 0 };
     T.b = this.w.add({ shape, pos: [at.x - this.o[0], at.y, at.z - this.o[1]], q: at.q, motion: 'dynamic', layer: 3, mass: kg, friction: 0.45, restitution: 0.15, angDamp: 0.4, ccd: true, maxW: 14 });
@@ -244,6 +244,13 @@ export class Falls {
     T.b.onHit = (o, _, s) => (T.knock = Math.max(T.knock, Math.abs(s)));
     this.things.push(T);
     return T;
+  }
+  /** Takes a loose thing away again, for instance once somebody rides it. */
+  drop(T) {
+    const i = this.things.indexOf(T);
+    if (i < 0) return;
+    this.things.splice(i, 1);
+    this.w.remove(T.b);
   }
   where(T) {
     const { p, q, v } = T.b.read();
