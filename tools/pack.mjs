@@ -1,7 +1,7 @@
 // Reads the game's packed map files from node.
 import fs from 'node:fs'; import path from 'node:path'; import { ROOT } from './serve.mjs';
 import { readPack } from '../src/data.js';
-export { project, unproject } from '../src/data.js';
+export { project, place as unproject } from '../src/data.js';
 export function pack(n) {
   const file = path.join(ROOT, `public/data/${n}.json`);
   const parts = JSON.parse(fs.readFileSync(file, 'utf8'));

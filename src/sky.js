@@ -26,7 +26,7 @@ async function picture(id) {
 }
 
 /** What the sun draws: the box of its shadow map. A shape can ask `f === SUN` in intersectsFrustum(f) to tell the sun's pass from the camera's. */
-export const SUN = new THREE.Frustum();
+export let SUN;
 
 export class Sky {
   constructor(renderer, scene, noise) {
@@ -51,7 +51,7 @@ export class Sky {
           c = mix(c, p, pic); } if (env < .5) c = mix(c, hazeAt(v, haze, dir, lGlow), exp(-y * 16.)); else c = mix(c, haze, exp(-y * 20.));
         if (v.y < 0.) c = haze; if (env > .5) { float l = dot(c, vec3(.3, .59, .11)); c = mix(c, vec3(l) * vec3(1.04, 1., .95), mix(.5, .28, pic)); if (v.y < 0.) c = mix(c, vec3(dot(hor, vec3(.33))) * vec3(.34, .31, .27) * mix(1., .6, night), smoothstep(0., -.25, v.y)); } gl_FragColor = vec4(c, 1.); }` }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome);
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; sh.mapSize.set(4096, 4096); sh.camera.near = 1; sh.camera.far = 900; sh.bias = -.00018; sh.normalBias = .035; sh.radius = 2.2; sh._frustum = SUN; scene.add(this.sun, this.sun.target); this.half = 0; this.setReach(82);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const sh = this.sun.shadow; sh.mapSize.set(4096, 4096); sh.camera.near = 1; sh.camera.far = 900; sh.bias = -.00018; sh.normalBias = .035; sh.radius = 2.2; SUN = sh.getFrustum(); scene.add(this.sun, this.sun.target); this.half = 0; this.setReach(82);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x665f55, .3); scene.add(this.hemi); scene.fog = new THREE.FogExp2(0xffffff, .0005);
     this.pm = new THREE.PMREMGenerator(renderer); this.envScene = new THREE.Scene(); this.envDome = new THREE.Mesh(this.dome.geometry, this.dome.material); this.envDome.frustumCulled = false; this.envScene.add(this.envDome);
     this.rain = new Rain(); scene.add(this.rain); this.beams = new Beams(scene); this.pics = new Map(); this.set('morning', 0); this.live = true;

@@ -77,7 +77,6 @@ export const angleTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math
 
 const LAT0 = 51.5080, LON0 = -0.1281;
 export const KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111260;
-export const unproject = (x, z) => [LAT0 - z / KZ, LON0 + x / KX];
 export const project = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
 /** and back: [lat, lon] */
 export const place = (x, z) => [LAT0 - z / KZ, LON0 + x / KX];
