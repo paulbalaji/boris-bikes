@@ -1,7 +1,7 @@
 // Use photographs when ready. If the town needs a surface first, draw its fallback
 // and update the same textures when the photograph arrives.
 import * as THREE from 'three';
-import { drop, lettering } from './lean.js';
+import { drop, lettering, phone } from './lean.js';
 import { hash, clamp, lerp } from './data.js';
 
 const NS = 256, noise = new Float32Array(NS * NS);
@@ -102,7 +102,7 @@ const TRADES = ['Books', 'Bakery', 'Tailor', 'Flowers', 'Coffee', 'Fishmonger', 
 const SUR = ['Hartley', 'Pemberton', 'Okafor', 'Marlowe', 'Singh', 'Ashdown', 'Kaur', 'Whitlock', 'Rahman', 'Bellamy', 'Dunmore', 'Castell', 'Yilmaz', 'Fenwick', 'Adeyemi', 'Prewett', 'Tolliver', 'Chaudhry', 'Larkin', 'Wren', 'Abbott', 'Mistry', 'Greaves', 'Osei', 'Penrose', 'Quill', 'Rossi', 'Sandhu', 'Thackray', 'Underhill', 'Vane', 'Corrigan', 'Zeller', 'Hargreave', 'Nwosu', 'Ibbotson', 'Jessop', 'Khan', 'Lovelace', 'Malik', 'Norrington', 'Demir', 'Pike', 'Rook'];
 export const SIGN = { cols: 8, rows: 106, shops: 200 };
 export function makeSigns(pubs) {
-  const c = document.createElement('canvas'); c.width = 4096; c.height = 5120; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 4096, 5120); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const c = document.createElement('canvas'), k = phone ? .875 : 1; /* iPhones and iPads allow a canvas 16.8 million pixels */ c.width = 4096 * k; c.height = 5120 * k; const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = '#000'; g.fillRect(0, 0, 4096, 5120); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const put = (i, s, f) => { g.font = f; const x = (i % 8) * 512, y = Math.floor(i / 8) * 48; const w = g.measureText(s).width; g.save(); g.translate(x + 256, y + 25); if (w > 480) g.scale(480 / w, 1); g.fillText(s, 0, 0); g.restore(); };
   const F = ['600 37px Georgia, serif', '700 33px "Gill Sans", "Gill Sans Nova", Optima, sans-serif', '500 36px Baskerville, Georgia, serif', '700 31px "Helvetica Neue", Arial, sans-serif', 'italic 600 37px Georgia, serif'];
   for (let i = 0; i < SIGN.shops; i++) { const t = TRADES[i % TRADES.length], s = SUR[Math.floor(hash(i, 51) * SUR.length)], k = hash(i, 52); let n = k < .34 ? `${s} ${t}` : k < .55 ? `${s} & ${SUR[Math.floor(hash(i, 53) * SUR.length)]}` : k < .8 ? t : `${s}’s`; const f = Math.floor(hash(i, 54) * F.length); if (f === 1 || f === 3) n = n.toUpperCase(); put(i, n, F[f]); }
