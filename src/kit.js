@@ -3,7 +3,6 @@
 import { json, fromBase64 as b64 } from './net.js';
 import * as THREE from 'three';
 import { lettering } from './lean.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as S from './shapes.js';
 import { U, hash, clamp, lerp } from './data.js';
 import { detailTexture, streetTexture } from './textures.js';

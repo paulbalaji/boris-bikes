@@ -1,7 +1,7 @@
 import { ahead, json, rest as wait, twice } from './net.js';
 import FIRST from './first.js';
 import * as THREE from 'three';
-import { loadPack, U, project, clamp, damp, lerp } from './data.js';
+import { loadPack, U, project, clamp, lerp } from './data.js';
 import { makeTextures, makeSigns } from './textures.js';
 import { buildGround } from './ground.js';
 import { dressRoads } from './road/index.js';

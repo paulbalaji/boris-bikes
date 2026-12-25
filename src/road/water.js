@@ -2,7 +2,6 @@
 // a picture seen from above, tBank, says where walls (g), piers (r) and the water behind them (b) are, for foam, wakes and mud.
 import * as THREE from 'three';
 import { patch } from './shade.js';
-import { R } from './map.js';
 export const W = { tBank: { value: null }, uBank: { value: new THREE.Vector2(1e6, 1e6) }, tWave: { value: null }, uFlow: { value: new THREE.Vector2(1, 0) } };
 const N = 1024, HALF = 256, NEAR = 9; // the picture covers 512 m; a wall is felt 9 m out
 const WATER = river => `

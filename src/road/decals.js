@@ -6,7 +6,6 @@ import { drop } from '../lean.js';
 import { hash } from '../data.js';
 import { decalMat } from './shade.js';
 import { KINDS } from './decals/index.js';
-import { follow } from './paint.js';
 const PX = 256, MAX = 7000, T = 256, F = 12, STEP = 12; // picture size; most decals at once; square size; numbers per decal; metres between refreshes
 const idOf = s => { let h = 7; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return h & 0xffff; };
 

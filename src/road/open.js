@@ -3,7 +3,6 @@ import { json, fromBase64 as raw } from '../net.js';
 import * as THREE from 'three';
 import { shed } from '../lean.js';
 import { KERB } from '../ground.js';
-import { Kerbs } from './kerb.js';
 import { groundMat } from '../ground.js';
 
 export const loadOpen = () => /[?&](bake|noopen)/.test(location.search) ? null : json('./data/open.json').then(unpack).catch(() => null);

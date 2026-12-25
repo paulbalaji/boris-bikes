@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { hash } from '../data.js';
 import { model } from '../world.js';
 import { Crowd as Copies } from '../kit.js';
-import { box, rod, lathe, ball, cyl, merge } from '../shapes.js';
+import { box, rod, lathe, ball, merge } from '../shapes.js';
 import { Crowd, loadBody } from '../people/crowd.js';
 import { solve, stride, HOLD } from '../people/pose.js';
 import { things } from '../people/things.js';

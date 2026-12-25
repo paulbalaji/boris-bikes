@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { WORN, BOARD, look, letters } from './shops.js'; import { told } from './layout.js';
 import { FIT as K } from './fit.js';
-import { U, project } from '../data.js';
+import { project } from '../data.js';
 import { SKIN, SOAK, MIRROR, ACROSS, surfaces } from './shader.js';
 import { SURF, H, Front, finish, openings, sign, lettering } from './layout.js';
 import { PARTS, STYLES } from './index.js';

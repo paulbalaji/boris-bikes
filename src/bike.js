@@ -3,7 +3,7 @@ import * as THREE from 'three'; import { Hero } from './hero.js';
 import { box, cyl, ball, tube, rod, torus, rbox, merge, capsule, paint, lathe } from './shapes.js';
 import { clamp, damp, lerp, U, angleTo } from './data.js';
 import { model } from './world.js';
-import { single, materials, streetAt } from './kit.js';
+import { single, streetAt } from './kit.js';
 import { LOOK } from './light/finish.js'; import { wear } from './hero/finish.js'; import { hands, sleeves, shade, load as dressArms } from './rider.js';
 import { LIVERIES } from './jobs.js';
 import { Feel } from './feel.js';
@@ -15,7 +15,6 @@ const bars = () => [tube([[-.33, 1.1, -.19], [-.3, 1.105, -.27], [-.2, 1.1, -.36
   // a rack with an elastic strap rather than a basket, as on London's hire bikes
   rbox(.34, .035, .24, .015, 0x1b1d1f, 0, .9, -.56), rbox(.05, .25, .24, .02, 0x1b1d1f, -.15, 1, -.57, .06), rbox(.05, .25, .24, .02, 0x1b1d1f, .15, 1, -.57, .06), rbox(.34, .24, .035, .015, FR, 0, 1.0, -.685, .1), rod([-.15, 1.13, -.5], [.15, 1.13, -.62], .006, 0x111111), rod([.15, 1.13, -.5], [-.15, 1.13, -.62], .006, 0x111111),
   rbox(.115, .03, .085, .012, 0x17191b, 0, 1.092, -.37, .5), lathe([[0, 0], [.024, 0], [.03, .012], [.022, .026], [0, .031]], 0xc9a04a, 16, -.135, 1.092, -.372), box(.075, .075, .05, 0x17191b, 0, .86, -.71), cyl(.028, .028, .02, 0xfff6da, 12, 0, .86, -.74, Math.PI / 2)];
-export function hireBike(whole) { const g = merge([...wheel(-.56), ...wheel(.55), ...frame(), ...front(), ...bars()]); return g; }
 
 const DOWN = new THREE.Vector3(-.3, .07, -.03), OFF = new THREE.Vector3(0, -.18, -.12); // at a stop: where the left ankle goes, and how far the rider slides down off the saddle, which is too high to reach the ground from
 export class Bike {

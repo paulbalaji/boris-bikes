@@ -2,7 +2,7 @@
 // drawn by the wall shader (src/facade/shader.js) and, near the rider, given real mouldings (src/facade/relief.js). See docs/FACADES.md.
 import { wallSurface } from './facade/surface.js';
 import * as THREE from 'three';
-import { U, hash, clamp } from './data.js';
+import { hash, clamp } from './data.js';
 import { SIGN } from './textures.js';
 import { wallMat } from './facade/shader.js';
 import { Survey } from './facade/survey.js';
