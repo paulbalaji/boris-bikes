@@ -35,7 +35,7 @@ Paving at least 4.4 m from a kerb and 2.4 m from a wall counts as open ground. `
 
 1. Make one file, `src/road/decals/<id>.js`, which exports `kind` (or `kinds`, a list).
 2. Run `node tools/catalogue.mjs`. It writes `src/road/decals/index.js`; never edit that by hand. Files starting with `_` are helpers and are skipped. The tool also reports on models: lines saying MISSING scan file only mean the raw downloads are not on this machine. Success is the last line, `5 decal files` (one more than before).
-3. Look, from the saddle: make the folder `work/v`, then `node work/look.mjs name "lat,lon,yaw,morning,0"` writes `work/v/name0.png`. `yaw` there is in degrees. For kinds you place yourself, `node work/kinds.mjs name "your_kind:3,morning,0"` finds the third one on the map and photographs it.
+3. Look, from the saddle: `node tools/game.mjs work/try.png "lat,lon,1.6,yaw,0,66" --time morning`, with `yaw` in degrees.
 
 ```js
 import { grain } from './_draw.js';

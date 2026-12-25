@@ -2,7 +2,7 @@
 #   python3 tools/score.py            -> work/film/score.wav (48 kHz stereo, about -14 LUFS, true peak under -1 dB) and work/film/score.png
 #   python3 tools/score.py stems      also writes music, city and voices apart, in work/film/stems, before the last loudness step
 # It reads the cut and every camera through tools/score.mjs, so music, city and voices follow when shots change length. Only numpy, node and ffmpeg are needed. Same seed, same sound.
-# Voices: put a recording at work/film/voices/<id>.wav (list: VOICES below, how to record: work/film/voices/README.md) and run this again.
+# Voices: put a recording at work/film/voices/<id>.wav (list: VOICES below) and run this again.
 import json, os, re, subprocess, sys, wave
 import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'work', 'film'); TOWN = os.path.join(OUT, 'town'); VOX = os.path.join(OUT, 'voices'); os.makedirs(VOX, exist_ok=True); SR = 48000; R = np.random.default_rng(7)

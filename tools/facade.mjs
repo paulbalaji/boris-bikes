@@ -3,7 +3,7 @@
 //   --w 6,7,5 --h 14 --use shop,house --mat stock --seed 3 --gap 4     change the sample (else meta.sample in the style file is used)
 //   --cam "x,y,z > x,y,z @fov"              your own view as well. x along the street (middle = 0), y up, z towards the viewer; the walls stand at z = -6.6
 //   --quick                                 only the first three views
-//   --where <style id>                      where in London the game uses this style: prints ten places for work/road.mjs
+//   --where <style id>                      where in London the game uses this style: prints ten places (lat, lon, direction) for tools/game.mjs
 import fs from 'node:fs'; import path from 'node:path'; import sharp from 'sharp'; import { serve, ROOT } from './serve.mjs'; import { open } from './chrome.mjs'; import { play } from './game.mjs';
 const a = process.argv.slice(2), val = k => { const i = a.indexOf('--' + k); return i < 0 ? undefined : a[i + 1]; }, has = k => a.includes('--' + k); let code = 0;
 if (has('where')) { const id = val('where'), g = await play({ w: 640, h: 400 }); const r = await g.p.evaluate(id => LDN.city.relief.find(id, 10), id); console.log(r.length ? r.join('\n') : `no front in London uses "${id}": is fits() ever above the others?`); console.log('share of all plots:', JSON.stringify(await g.p.evaluate(() => LDN.city.styled))); await g.close(); process.exit(0); }
