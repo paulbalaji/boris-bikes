@@ -309,10 +309,11 @@ export class Falls {
       this.sides.set(s, 1);
       box([0.04, TALL / 2, L / 2], [(w[0] + w[2]) / 2 - ox, TALL / 2, (w[1] + w[3]) / 2 - oz], qyaw(Math.atan2(dx, dz)), 0.6);
     }
-    for (const q of S.posts.near(ox + mx, oz + mz, r)) {
-      if (this.sides.has(q)) continue;
-      this.sides.set(q, 1);
-      B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, q[2]) }, pos: [q[0] - ox, 0.6, q[1] - oz], motion: 'static', friction: 0.6 }));
+    const posts = S.postData; // x, z, radius
+    for (const i of S.posts.near(ox + mx, oz + mz, r)) {
+      if (this.sides.has(~i)) continue; // walls and posts are both numbered from 0
+      this.sides.set(~i, 1);
+      B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, posts[i + 2]) }, pos: [posts[i] - ox, 0.6, posts[i + 1] - oz], motion: 'static', friction: 0.6 }));
     }
     return B;
   }
