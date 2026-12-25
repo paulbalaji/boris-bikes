@@ -33,6 +33,7 @@ function start(out, data) {
   const page = `${out}/index.html`, h = readFileSync(page, 'utf8'), tag = /<script type="module" src="\.\/assets\/(app-[\w-]+)\.js"><\/script>\s*/, app = tag.exec(h)[1], js = readFileSync(`${out}/assets/${app}.js`, 'utf8');
   writeFileSync(`${out}/assets/${app}.z`, gzipSync(js.replaceAll('import.meta.url', 'self.APP').replace(/import\(`\.\/([\w-]+\.js)`\)/g, 'import(new URL(`$1`,self.APP).href)'), { level: 9 }));
   for (const f of readdirSync(`${out}/assets`).filter(f => f.endsWith('.wasm'))) { const p = `${out}/assets/${f}`; writeFileSync(p.replace(/wasm$/, 'z'), gzipSync(readFileSync(p), { level: 9 })); rmSync(p); } // src/net.js opens it
+  for (const f of readdirSync(`${out}/assets`).filter(f => /\.(js|css)$/.test(f) && f !== app + '.js')) writeFileSync(`${out}/assets/${f}.gz`, gzipSync(readFileSync(`${out}/assets/${f}`), { level: 9 })); // the rest of the code: world/server.mjs sends these copies to browsers that take them
   writeFileSync(page, h.replace(tag, '').replace('</body>', () => `<script>${START(app, data)}</script>\n</body>`));
 }
 function freshData() {
