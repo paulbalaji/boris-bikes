@@ -259,7 +259,7 @@ function render(raw, dt) {
   if (mode === 'ride' && !document.hidden) { frames++; const d = auto ? pace.frame(raw * 1000, finish.level, !waiting.size && !world.busy) : 0; if (d) quality(['low', 'medium', 'high'][finish.level + d]); }
 }
 function see() {
-  const p = bike.pos; for (const s of SIGHTS) if (!ui.saved.found.includes(s[0])) { const [x, z] = project(s[1], s[2]); if (Math.hypot(x - p.x, z - p.z) < s[3]) { ui.saved.found.push(s[0]); ui.save(); ui.marks(); sound.found(); if (s[0] === 'Elizabeth Tower') setTimeout(() => sound.chime(), 700); ui.toast(s[0], s[4], `${ui.saved.found.length} of ${SIGHTS.length} sights`); break; } }
+  const p = bike.pos; for (const s of SIGHTS) if (!ui.saved.found.includes(s[0])) { const [x, z] = project(s[1], s[2]); if (Math.hypot(x - p.x, z - p.z) < s[3]) { ui.saved.found.push(s[0]); ui.save(); game.unlocks(); ui.marks(); sound.found(); if (s[0] === 'Elizabeth Tower') setTimeout(() => sound.chime(), 700); ui.toast(s[0], s[4], `${ui.saved.found.length} of ${SIGHTS.length} sights`); break; } }
   if (spill.on) { dock = null; return; }
   dock = game.near(p.x, p.z); if (dock && Math.abs(bike.v) < 6) ui.hint(`<kbd class="tap">E</kbd> Dock at ${dock.name.replace(/[<&]/g, '')}`); else if (ui.h0?.includes('Dock at')) ui.hint(''); if ((frames & 31) === 0) ui.save();
 }

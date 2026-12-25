@@ -7,7 +7,7 @@ const order = (bank, slow) => new Promise(done => { let w = null, over = false; 
 export class Sound {
   constructor() { this.vol = .8; this.bank = {}; this.world = {}; this.loading = true; this.cooked = order(this.bank, () => cook(this.bank, () => this.loading ? rest() : idle(), () => this.loading ? 6 : 3)).then(b => pour(b, () => this.loading ? rest() : idle())); addEventListener('visibilitychange', () => { if (this.c) document.hidden ? this.c.suspend() : this.c.resume(); }); }
   /** The town to listen to: { traffic, life, props, streets, sky, camera, gp, bp, bounds }. */
-  async attach(world) { this.world = world; await Ears.survey(world, () => this.loading ? rest() : idle()); this.loading = false; }
+  async attach(world) { Object.assign(this.world, world); /* whoever clicked early already listens to it */ await Ears.survey(world, () => this.loading ? rest() : idle()); this.loading = false; }
   /** Browsers allow sound only after a click or a key. */
   start() { if (this.c) { if (this.c.state === 'suspended' && !document.hidden) this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { this.c = new C({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { this.c = new C(); } this.cooked.then(() => this.open(this.c)); }
   open(c) { this.m = new Mixer(c, this.bank, this.vol, this.only); this.ears = new Ears(this.m, this.world); this.age = 0; }
