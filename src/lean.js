@@ -3,10 +3,11 @@ import * as THREE from 'three';
 
 export const lean = typeof location !== 'undefined' && !/[?&](film|keep)/.test(location.search);
 
-/** Lettering is drawn once. Keep the source canvas only for film and inspection. */
-export function lettering(canvas) {
-  const texture = new THREE.CanvasTexture(canvas);
-  if (lean) texture.onUpdate = t => { t.image = null; };
+/** A painted picture, let go once it is on the card. Given a function, it is painted when a renderer first asks for it, and again for the album (viewer.js), which has a renderer of its own. */
+export function lettering(from) {
+  const paint = typeof from === 'function' ? from : () => null, texture = new THREE.CanvasTexture(); let canvas = paint === from ? null : from;
+  Object.defineProperty(texture.source, 'data', { get: () => canvas ??= paint(), set: c => { canvas = c; } });
+  if (lean) texture.onUpdate = () => { canvas = null; };
   return texture;
 }
 
