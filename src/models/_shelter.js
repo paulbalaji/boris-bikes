@@ -118,7 +118,7 @@ export const shelter = (C, extras) => async (k, detail) => {
     const signs = [...extras(k, C, add)]; if (C.cloth) extra.push(C.cloth);
     for (const [s, u, y, w, h, d, n] of C.boards) { bar(s, u - w / 2 - .012, u + w / 2 + .012, y - h / 2 - .012, y + h / 2 + .012, d - .03, d, n > 3 ? 0xd8d2c2 : 0x4a3220); signs.push(on(s, cell(k.card(w, h, u, y, d + .002), n))); }
     if (C.roundel) { const [s, u, y, r, d] = C.roundel; add('metal', on(s, k.cyl(r + .008, r + .008, .05, 0x8a7440, 28, u, y, d - .026, Math.PI / 2))); signs.push(on(s, cell(put(k.paint(new k.THREE.CircleGeometry(r, 28).toNonIndexed(), 0xffffff), { at: [u, y, d + .001] }), 4))); }
-    if (signs.length) extra.push(k.decal(k.merge(signs.flat(3)), 1152, 1024, (c, w, h) => slates(c, w, h, C), { key: 'cab-slates', rough: .85 }));
+    if (signs.length) extra.push(k.decal(k.merge(signs.flat(3)), 1152, 1024, (c, w, h) => slates(c, w, h, C), { key: 'cab-slates-' + C.scan, rough: .85 }));
     if (C.newDoor) add('metal', on(C.door, k.rbox(.035, .16, .014, .005, 0xb08d45, .27, 1.05, -.036)), on(C.door, rod([.27, 1.07, -.02], [.17, 1.07, -.02], .009, 0xb08d45)));
   }
   return { joints: { hut: { at: [C.at[0], 0, C.at[1]], rot: [0, C.turn, 0], parts, extra } } };
