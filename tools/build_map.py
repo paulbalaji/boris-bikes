@@ -483,7 +483,8 @@ def main(osm, ov, docks, outdir):
     share = dict(bld=T(collide), water=T(big(water)), bridge=T(polys(bridge)), roads=T(roads), passages=T(passages), grass=T(grass), hard=T(hard), paths=T(paths), nomark=T(nomark), pts=dict(bypt))
     jobs = [(tx, tz) for tx in range(math.floor(X0 / TILE), math.ceil(X1 / TILE)) for tz in range(math.floor(Z0 / TILE), math.ceil(Z1 / TILE)) if AREA.intersects(box(tx * TILE, tz * TILE, (tx + 1) * TILE, (tz + 1) * TILE))]
     log('tiles', len(jobs))
-    if os.environ.get('CACHE'): pickle.dump((share, jobs), open(os.environ['CACHE'], 'wb'))
+    cache = os.environ.get('CACHE', '')
+    if cache: pickle.dump((share, jobs), open(cache, 'wb'))
     with Pool(12, init, (share,)) as pool: res = pool.map(safe_tile, jobs, chunksize=2)
     bad = [r for r in res if len(r) == 2]
     if bad:
