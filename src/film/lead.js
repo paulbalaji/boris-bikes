@@ -22,7 +22,7 @@ export class Part {
 function outOf(q) { q.out = (v, lean) => { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), l = lean ? q.lean : 0, rx = v[0] * Math.cos(l) + v[1] * Math.sin(l), uy = v[1] * Math.cos(l) - v[0] * Math.sin(l); let y = uy, a = v[2]; if (lean && q.pitch) { const zz = a + .55, yy = y - .33; a = zz * Math.cos(q.pitch) - yy * Math.sin(q.pitch) - .55; y = yy * Math.cos(q.pitch) + zz * Math.sin(q.pitch) + .33; } return [q.x + c * rx + s * a, q.y + y, q.z + s * rx - c * a]; }; return q; }
 
 /** A wheelie turns the bike about its back axle. */
-function seat(o, q) { const p = q.pitch || 0, c = Math.cos(p), s = Math.sin(p), a = -.55 + .55 * c + .33 * s, y = .33 - .33 * c + .55 * s, f = [Math.sin(q.yaw), -Math.cos(q.yaw)]; o.rotation.order = 'YXZ'; o.position.set(q.x + f[0] * a, q.y + y + (q.bump || 0), q.z + f[1] * a); o.rotation.set(p, -q.yaw, -q.lean || 0); o.updateMatrixWorld(true); }
+export function seat(o, q) { const p = q.pitch || 0, c = Math.cos(p), s = Math.sin(p), a = -.55 + .55 * c + .33 * s, y = .33 - .33 * c + .55 * s, f = [Math.sin(q.yaw), -Math.cos(q.yaw)]; o.rotation.order = 'YXZ'; o.position.set(q.x + f[0] * a, q.y + y + (q.bump || 0), q.z + f[1] * a); o.rotation.set(p, -q.yaw, -q.lean || 0); o.updateMatrixWorld(true); }
 
 /** The stand-in: a walker from the crowd and a hire bike rider. */
 class StandIn {

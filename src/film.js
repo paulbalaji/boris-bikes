@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { U, clamp } from './data.js';
 import { SHOTS, BEAT } from './film/shots/index.js';
+import { RIDERS, PLACES } from './film/riders.js';
+import { Cyclist } from './film/cyclist.js';
 import { track, smooth } from './film/track.js';
 import { Eye } from './film/camera.js';
 import { Day, Print, HOURS } from './film/look.js';
@@ -12,15 +14,15 @@ import { Cues, Pigeons, Cloud, Lights, dress } from './film/actors.js';
 import { PROPS } from './film/props.js';
 
 export class Film {
-  constructor(L) { this.L = L; this.shots = SHOTS; this.beat = BEAT; }
+  constructor(L) { this.L = L; this.shots = [...SHOTS, ...RIDERS, ...PLACES]; this.others = new Map(); this.beat = BEAT; }
   async load() {
     const L = this.L; L.hold(true); L.shot(51.508, -.1281, 200, 0); document.getElementById('ui').style.display = 'none'; document.body.style.background = '#000'; L.fly = null; const s = L.sky.sun.shadow, n = Math.min(8192, L.renderer.capabilities.maxTextureSize); s.mapSize.set(n, n); s.map?.dispose(); s.map = null; L.sky.res = n;
-    this.town = new Town(L); this.day = new Day(L.sky, L.renderer); this.print = new Print(L); this.between = new Between(L); this.bars = new Bars(L); this.cloud = new Cloud(L.scene); this.lights = new Lights(L); this.lead = await cast(L); this.cam = new THREE.PerspectiveCamera(40, 16 / 9, .1, 12000); this.cam.rotation.order = 'YXZ';
+    this.town = new Town(L); this.day = new Day(L.sky, L.renderer); this.print = new Print(L); this.between = new Between(L); this.bars = new Bars(L); this.cloud = new Cloud(L.scene); this.lights = new Lights(L); this.lead = this.rosie = await cast(L); this.cam = new THREE.PerspectiveCamera(40, 16 / 9, .1, 12000); this.cam.rotation.order = 'YXZ';
     this.lamp = new THREE.SpotLight(0xffffff, 0, 11, .3, 1, 2); L.scene.add(this.lamp, this.lamp.target); return this; // a film lamp for her face: there from the start, only its strength changes, so no shader is built twice
   }
   /** Sets the stage for a shot: light, landmarks, extras, a warm town, and the first frame ready to draw. */
   async stage(id, o = {}) {
-    const L = this.L, S = this.S = typeof id === 'string' ? this.shots.find(s => s.id === id) : id, H = (x, z) => Math.max(0, L.streets.height(x, z)); this.strike?.(); this.strike = null; this.f = -1; this.len = S.beats * BEAT; L.shot(51.508, -.1281, 200, 0);
+    const L = this.L, S = this.S = typeof id === 'string' ? this.shots.find(s => s.id === id) : id, H = (x, z) => Math.max(0, L.streets.height(x, z)); this.strike?.(); this.strike = null; { const w = S.lead?.who, k = w && JSON.stringify(w); this.lead.hide(); if (w && !this.others.has(k)) this.others.set(k, await new Cyclist(w).load(L.scene)); this.lead = w ? this.others.get(k) : this.rosie; } this.f = -1; this.len = S.beats * BEAT; L.shot(51.508, -.1281, 200, 0);
     await this.day.load(Day.pics(S.time.map(k => k[1]), S.wet)); this.part = S.lead ? new Part(S.lead, H, this.lead.star ? this.lead : null) : null; this.eye = new Eye({ ends: [1, 1], ...S.cam }, t => this.pose(t)); this.wetT = track(S.wet ?? 0); this.expT = track(S.ev ?? 0); this.fade = track(S.fade ?? 0); this.titleT = track(S.title ?? 0); this.dens = S.traffic ?? 1; this.town.hours = S.hour ?? HOURS[S.time[0][1]].hour; this.town.nofox = !!S.cues?.some(c => c.kind === 'red_fox'); this.town.nodog = S.dogs === 0; this.keyT = track(S.key?.k ?? 0);
     const path = []; for (let i = 0; i <= 24; i++) { this.eye.at(i / 24 * this.len, this.cam); path.push(this.cam.position.clone()); if (i % 6 === 0) { const d = this.cam.getWorldDirection(new THREE.Vector3()), k = d.y < -.05 ? Math.min(400, -this.cam.position.y / d.y) : 160; path.push(this.cam.position.clone().addScaledVector(d, k)); } } this.path = path; await this.town.landmarks(path, S.near ?? 1);
     this.cues = await new Cues().load(L.scene, S.cues, H); await this.cues.crowd(L.scene, S.crowd, H, L.streets, this.len, t => { this.eye.at(t, this.cam); const c = this.cam.position, q = this.part && this.pose(t), f = this.cam.getWorldDirection(new THREE.Vector3()); return [[c.x, c.z, 2], [c.x + f.x * 2.5, c.z + f.z * 2.5, 1.4], ...(q ? [[q.x, q.z, 1.8], ...[2.5, 4.5, 6.5].map(k => { const l = Math.hypot(q.x - c.x, q.z - c.z) || 1; return [q.x + (q.x - c.x) / l * k, q.z + (q.z - c.z) / l * k, 1.2]; })] : [])]; }); this.birds = await new Pigeons().load(L.scene, S.pigeons); this.free(S.free); const undress = await dress(L.scene, S.dress), built = (S.build || []).map(([n, ...a]) => PROPS[n](L, ...a)).filter(Boolean); for (const b of built) L.scene.add(b); this.built = built; this.strike = () => { this.cues.clear(L.scene); this.birds.clear(L.scene); undress(); for (const b of built) { L.scene.remove(b); b.traverse?.(q => q.geometry?.dispose()); b.dispose?.(); } };

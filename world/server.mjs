@@ -106,12 +106,15 @@ function tick() {
 }
 
 // ---- the game's files
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.xml': 'application/xml' };
 async function file(q, r, url) {
   let rel; try { rel = decodeURIComponent(url); } catch { rel = '\0'; } const f = path.join(SITE, rel.endsWith('/') ? rel + 'index.html' : rel);
   const s = !rel.includes('\0') && f.startsWith(SITE + path.sep) && !/[\\/]\./.test(rel) && await stat(f).catch(() => null); if (!s || !s.isFile()) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('Not found'); }
-  const tag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, h = { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: tag, 'cache-control': /^\/(assets|data-\w+)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // those two folders carry a fingerprint in their names
-  if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); } r.writeHead(200, { ...h, 'content-length': s.size }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(f), r, () => {}); // unlike pipe(), this also closes the file when somebody leaves halfway
+  const tag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, h = { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: tag, 'accept-ranges': 'bytes', 'cache-control': /^\/(assets|data-\w+)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // those two folders carry a fingerprint in their names
+  if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); }
+  const m = q.method === 'GET' && (q.headers['if-range'] || tag) === tag && /^bytes=(\d*)-(\d*)$/.exec(q.headers.range || ''), part = m && (m[1] || m[2]) && { start: m[1] ? +m[1] : Math.max(0, s.size - m[2]), end: m[1] && m[2] ? Math.min(+m[2], s.size - 1) : s.size - 1 }; // Safari only plays a film that it can ask for in parts
+  if (part && part.start > part.end) { r.writeHead(416, { 'content-range': `bytes */${s.size}` }); return r.end(); }
+  r.writeHead(part ? 206 : 200, { ...h, 'content-length': part ? part.end - part.start + 1 : s.size, ...(part && { 'content-range': `bytes ${part.start}-${part.end}/${s.size}` }) }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(f, part || {}), r, () => {}); // unlike pipe(), this also closes the file when somebody leaves halfway
 }
 export const server = http.createServer((q, r) => {
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }

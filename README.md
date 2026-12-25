@@ -25,7 +25,7 @@ To let people see each other ride, use the `Dockerfile` instead: it serves the s
 
 The build zips the map, the models and the code itself, and the page opens them (`tools/zip.mjs`, `src/net.js`), because not every host zips files on the way out. After adding something that loads at the start, run `node tools/first.mjs` with the dev server going: it refreshes the list of files that are asked for early. `SITE=dist node tools/test.mjs keys` tests the built copy.
 
-The built site opens on a landing page (`landing/`, put in by `tools/landing.mjs`); the dev server starts the game at once. `?ride` in the address skips the page, and so does a friend's link. `landing/map.json` holds the docks and the river for its map.
+The built site opens on a landing page (`landing/`, put in by `tools/landing.mjs`); the dev server starts the game at once. `?ride` in the address skips the page, and so does a friend's link. Its words are in `landing/words.mjs`, which also feeds search engines (structured data) and AI assistants (`llms.txt`), so change them there. `landing/map.json`, `route.json` (`tools/route.mjs`) and `parks.json` (`tools/parks.mjs`) hold its map. The riders are filmed in the game: `node tools/riders.mjs film` films them (`src/film/riders.js` says who, where and in which light; it needs ffmpeg and a graphics card), `node tools/riders.mjs pictures` cuts the portraits and posters, and `node tools/bus.mjs` photographs the bus.
 
 `W` pedals, `Shift` sprints, `A` and `D` steer, `S` brakes, `M` opens the map. The rest is under Keys in the menu.
 

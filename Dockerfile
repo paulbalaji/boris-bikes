@@ -8,6 +8,7 @@ COPY index.html vite.config.js ./
 COPY public public
 COPY src src
 COPY tools tools
+COPY landing landing
 COPY world/wire.mjs world/wire.mjs
 ARG SITE_URL=
 ARG COUNT_URL=
