@@ -109,7 +109,6 @@ export function makeSigns(pubs) {
   const max = SIGN.cols * SIGN.rows - SIGN.shops; pubs.slice(0, max).forEach((p, i) => put(SIGN.shops + i, p, i % 3 ? F[0] : F[2]));
   const t = lettering(c); t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.format = THREE.RedFormat; return t;
 }
-export function textTexture(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 // ---- close-up detail for every material in kit.js. One tile of 512: slopes of a fine grain in red and green, slopes of rain beads in blue and alpha
 export function detailTexture() {

@@ -2,7 +2,7 @@
 import * as THREE from 'three'; import { rest } from './net.js';
 import { CAT } from './models/index.js';
 import { compile, single, Crowd, materials, LAZY, FINISH, uber, scans } from './kit.js';
-import { U, project } from './data.js';
+import { project } from './data.js';
 import { Grid } from './streets.js';
 import { HIDDEN } from './hidden.js';
 import { shedAll } from './lean.js';

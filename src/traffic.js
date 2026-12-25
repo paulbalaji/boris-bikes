@@ -1,5 +1,5 @@
 // Black cabs, red buses, cars and vans keeping left. People on the pavements live in people.js; Traffic starts them, moves them on and stops for them.
-import { hash, clamp, damp, angleTo } from './data.js';
+import { hash, clamp, damp } from './data.js';
 import { Fleet } from './world.js';
 import { lightState } from './streets.js';
 import { People } from './people.js';

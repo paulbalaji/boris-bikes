@@ -1,5 +1,5 @@
 // Loose curls and eyelashes: narrow ribbons with a picture of strands on them, laid over the hair mass. In the head's centimetres.
-import { clamp, lerp, sstep, hash, noise } from './sdf.mjs'; import { hull, PART, CLUMPS, along, within, wear, grown, carried } from './hairhull.mjs'; import * as H from './head.mjs'; import { grad } from './mesh.mjs'; import { V3, HEAD } from '../../src/hero/rig.js';
+import { clamp, lerp, sstep, hash } from './sdf.mjs'; import { hull, PART, CLUMPS, along, within, wear, grown, carried } from './hairhull.mjs'; import * as H from './head.mjs'; import { grad } from './mesh.mjs'; import { V3, HEAD } from '../../src/hero/rig.js';
 const { add, sub, dot, cross, norm } = V3;
 export function curls(level) { // -> list of ribbons { rows: [[left, right, normal, v, room, shade, tone, along]], strip, rep }
   const film = level === 'film', wide = film ? 1 : 1.5, step = film ? 1.25 : 2.1, out = [], C = [0, 1.5, -1.8], onto = D => { let t = 19; for (let k = 0; k < 70; k++) { const d = hull(...add(C, D, t)); if (d < .02 || t < 1) break; t -= d * .8; } return t < 3 ? null : add(C, D, t); };

@@ -1,6 +1,6 @@
 // Her right hand closed on the grip, as she sees it over the bars. Centimetres from the middle of the grip's axis (AT in src/rider.js): x outwards, y up, z back towards her.
 // sdf = the clay, micro = creases, veins and pores that only the pictures carry, color = what it is painted with. tools/hero/grip-bake.mjs makes the files.
-import { clamp, lerp, sstep, gau, smin, smax, cut, ell, cap, curve, near, noise, fbm, hash } from './sdf.mjs';
+import { lerp, sstep, gau, smin, smax, cut, ell, cap, curve, near, noise, fbm, hash } from './sdf.mjs';
 const D = Math.PI / 180, on = (th, r, z) => [Math.sin(th * D) * r, Math.cos(th * D) * r, z], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), mul = (c, k) => c.map(v => v * k);
 export const BAR = 1.92, WR = [-.5, 4.75, -5.0], KN = [on(42, 3.95, -16.3), on(45, 4.25, -14.15), on(50, 4.12, -12.15), on(57, 3.72, -10.35)];
 export const FING = [
