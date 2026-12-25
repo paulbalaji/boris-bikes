@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { hash } from '../data.js';
 import { box, cyl, lathe, ball, merge, rod } from '../shapes.js';
-import { decal, card, put, FONT } from '../kit.js';
+import { decal, card, FONT } from '../kit.js';
 import { folk, gulls } from './folk.js';
 const COL = [0xb3202c, 0xf1ead8, 0x1f4b8f, 0xe0a83a, 0x2e7d5b, 0xd8697a], RAD = Math.PI / 180;
 const paintM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 }), solid = L => { const m = new THREE.Mesh(merge(L), paintM); m.castShadow = m.receiveShadow = true; return m; };

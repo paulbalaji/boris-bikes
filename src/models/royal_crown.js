@@ -8,13 +8,11 @@ export const meta = {
 
 const GOLD = 0xffc64a, GOLD_HI = 0xffd878, GOLD_LO = 0xe0a030, PEARL = 0xf6efe2;
 const RUBY = 0xb00018, SAPPHIRE = 0x0a22b8, EMERALD = 0x007e38, DIAMOND = 0xe4f1ff;
-// a shared slot with a little warmth of its own after dark, so the treasure can be seen in the tray; rim adds a cool edge light for black things
-const own = {}; const lit = (k, slot, warm, rim = 0) => own[slot] ??= (() => { const a = k.materials()[slot], m = a.clone(); m.name = slot + '-lit'; m.customProgramCacheKey = () => a.customProgramCacheKey() + 'lit' + warm + '/' + rim; m.onBeforeCompile = s => { a.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += uNight * (diffuseColor.rgb * vec3(1., .82, .6) * ${warm.toFixed(3)} + vec3(.55, .7, 1.) * ${rim.toFixed(3)} * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5));`); }; return m; })();
+
 let gemMat, velvetMat, pearlMat, glintMat;
 
 export function build(k, detail) {
-  const { THREE, lathe, skin, plate, put, copy, around, hash, shade, paint, decal, U } = k, far = detail > 0, PI = Math.PI;
+  const { THREE, lathe, skin, plate, put, copy, around, hash, shade, paint, decal, U, lit } = k, far = detail > 0, PI = Math.PI;
   const gold = [], pearls = [], gems = [], velvet = [];
 
   // ---------- small pieces, all built facing +z at the origin
@@ -117,7 +115,7 @@ export function build(k, detail) {
   const spot = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r], SPOTS = [spot(0, .224, .125), spot(PI * .75, .224, .125), spot(PI * 1.5, .23, .222), spot(PI, .225, .222), spot(PI * .5, .236, .315), spot(PI * 1.25, .23, .25), spot(PI, .176, .43), spot(PI * .25, .222, .13), [.02, .53, 0], spot(0, .226, .225), spot(PI * 1.75, .23, .25), spot(PI * 1.5, .15, .443), spot(PI * 1.12, .22, .12), spot(PI * .5, .12, .448), [-.036, .455, -.02]];
   const joints = {}; for (let i = 0; i < 3; i++) joints['twinkle' + i] = { at: SPOTS[[3, 12, 14][i]], extra: [{ geo: glint([.075, .055, .045][i]), mat: glintMat }] };
   return {
-    extra: [{ geo: k.merge(gold), mat: lit(k, 'gold', .17) }, pearls.length && { geo: k.merge(pearls), mat: pearlMat }, { geo: k.merge(gems), mat: gemMat }, { geo: k.merge(velvet), mat: velvetMat }, ermine], joints: far ? {} : joints,
+    extra: [{ geo: k.merge(gold), mat: lit('gold', .17) }, pearls.length && { geo: k.merge(pearls), mat: pearlMat }, { geo: k.merge(gems), mat: gemMat }, { geo: k.merge(velvet), mat: velvetMat }, ermine], joints: far ? {} : joints,
     animate(J, t) { if (!J.twinkle0) return; for (let i = 0; i < 3; i++) { const u = t / (1.1 + i * .23) + i * .37 + .5, n = Math.floor(u), f = u - n, o = J['twinkle' + i]; o.position.set(...SPOTS[Math.floor(hash(n + 3, i + 1) * SPOTS.length) % SPOTS.length]); o.scale.setScalar(Math.max(.001, Math.sin(f * PI) ** 3)); o.rotation.set(0, f * 1.2, 0); } },
   };
 }

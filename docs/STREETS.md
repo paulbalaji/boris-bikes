@@ -27,7 +27,7 @@ node tools/placed.mjs cone --fresh     the same after you changed meta.place. Al
 |---|---|---|
 | `at` | what kind of spot (table below) | `'kerb'` |
 | `size` | `[along the kerb, away from the kerb]` in metres: the ground it covers. A model that faces along the street (`face: 'along'` or `'traffic'`) is turned, so give the size **as it stands**, not as modelled | `[.6, .6]` |
-| `tall` | height in metres. Anything over 1.9 stays 95 m away from the 40 sights, so that it is never in a famous view | 1 |
+| `tall` | height in metres. Anything over 1.9 stays 95 m away from the 56 sights, so that it is never in a famous view | 1 |
 | `every` | metres between tries (kerb, park, river, road) | 40 |
 | `chance` | 0 to 1: how many of the tries succeed | 1 |
 | `districts` | multiplies `chance`. Keys: a part of town (`west soho legal city east south westminster`), a district by name (`'Mayfair'`), or `'*'` for the rest. If you give `districts` without `'*'`, places not listed get none | everywhere the same |
@@ -74,7 +74,7 @@ What you need not think about: nothing is ever put on a road (except `road`, `ba
 Up to 6,000 triangles near and a tenth of that far; two or three draws (slots `stone plain brick roof paint metal gold matte cloth` are joined into one; `tint`, `glass`, `glow` and each decal are one more each). Copies behind the rider are not drawn. Thirty kinds of object at three draws each, near and far, is about 180 draws in all, so spend them well: lettering on something seen at 15 m is worth a draw, a badge is not. Textures of 512 or less. Everything is made while the game loads: keep `build` under 20 ms.
 
 ## Clutter
-`src/clutter/` holds some thirty kinds of small untidy thing, each in two to nine versions: racks of unlike bicycles, hire bikes (some fallen over), sacks and cardboard, trade bins, cafe and pub tables, kegs, crates, roll cages, works barriers, cones, bent bollards, guard rail, sign posts, pay machines, agents' boards, alarm boxes, cables, notices on lamp posts. A kind is `{ id, n, place, build(k, far, version) }`: `place` is the same as `meta.place` above, plus `maxLean`, `same` (neighbours share a version), `rare` ({ version: how often it may appear }), `ends` (walls: only at the two ends of a front, away from the windows) and `posts` (solid only at these distances along the object: `row`, five bollards in one copy). Not in the album.
+`src/clutter/` holds 25 kinds of small untidy thing, each in two to nine versions: racks of unlike bicycles, hire bikes (some fallen over), sacks and cardboard, trade bins, cafe and pub tables, kegs, crates, roll cages, works barriers, cones, bent bollards, guard rail, sign posts, pay machines, agents' boards, alarm boxes, cables, notices on lamp posts. A kind is `{ id, n, place, build(k, far, version) }`: `place` is the same as `meta.place` above, plus `maxLean`, `same` (neighbours share a version), `rare` ({ version: how often it may appear }), `ends` (walls: only at the two ends of a front, away from the windows) and `posts` (solid only at these distances along the object: `row`, five bollards in one copy). Not in the album.
 All versions of all kinds share three batches (near, far, lettering on one 2048 sheet), so a new kind costs no more draws; use only slots known to `uber()` plus `tint`. `index.js` picks the nearest copies when the rider has gone 5 m or turned. Low quality draws the simple shapes only. The simple shape must keep every big part (basket, panniers, mudguards), or things change as you ride up; lettering stays on out to 2.6 times `near`. Look with `C.level = 0` against `C.level = 2` from one spot. `max` in `place` is multiplied by 1.32 and is what limits most kinds: each copy costs about 9 bytes in `layout.json`.
 `age.js` is `uber()` with dirt, rain runs, faded paint and rust, different on every copy; `weather(fleet)` gives it to anything that stands still. Old posts and boxes lean a little: `LEAN` in `props.js`.
 Nothing solid is placed where it would catch a bicycle in its lane (`inLane`) or on the way from the street to a dock. After changes: `node tools/bake.mjs`, then the `docks`, `lanes` and `starts` tests.
@@ -91,37 +91,37 @@ Sizes are width x depth x height in metres. The things already made are `bike_st
 2. (made, src/clutter) **Pay-and-display machine**: .3 x .3 x 1.7, dark blue or black, small solar panel, green P. Kerb by bays, one in 80 m.
 3. **Street name plate**: .9 x .02 x .25, white, black capitals, red postcode. On the wall at 2.6 m near corners (it needs the name of the street, so ask for a hook in `props.js`).
 4. (made, src/clutter) **Commercial waste bin**, 1100 litres: 1.37 x 1.1 x 1.4, steel or plastic, four castors, sloping lid. Behind shops and pubs, in lanes and mews, against the wall.
-5. **Shop awning**: 3 to 5 wide, 1.2 out, 2.5 clear height, striped canvas. On shop fronts, `up`.
+5. (made, src/facade) **Shop awning**: 3 to 5 wide, 1.2 out, 2.5 clear height, striped canvas. On shop fronts, `up`.
 6. (made, src/clutter) **Window air-conditioner and flue pipes**: .8 x .3 x .55. Side and back walls, `up: [3, 9]`.
 7. (made, src/clutter) **Estate agent's board**: .65 x .05 x .9 on a 3 m post fixed to railings at 45 degrees, TO LET. Homes, one in thirty.
 8. **Basement railings with a gate and steps down**: 1 x 1.1. Georgian houses.
 9. (made, src/clutter) **Boiler-suited burglar alarm box**: .25 x .08 x .3, white or yellow, `up: [3.2, 4.5]`, shops and homes.
-10. **Drainpipe and hopper head**: .11 pipe the height of the house, hopper .3 x .25 x .3. Between houses, `front` with `fit`.
+10. (made, src/facade) **Drainpipe and hopper head**: .11 pipe the height of the house, hopper .3 x .25 x .3. Between houses, `front` with `fit`.
 11. (made, src/clutter) **Bollard, plain steel or cast iron, in rows of four to eight**: .15 x 1.0. Corners and narrow pavements.
 12. (made, src/clutter) **Guard rail** at junctions: 2.0 x .05 x 1.0 panels, grey steel. Along the kerb at signals.
 13. **Traffic island beacon and keep-left bollard**: .3 x .3 x 1.1, lit, white with a blue arrow. Middle of wide roads (needs a new `at`).
 14. **Street tree guard and planted pit**: 1.2 x 1.2 x 1.5 steel hoops. `beside` tree.
-15. **Planter, wood or black steel**: 1.2 x .5 x .6 with box or lavender. Outside pubs, cafes and offices.
-16. **Hanging basket on a bracket**: .45 across, `up: 2.7`. Pubs, thick in summer.
-17. **Pub table with two benches**: 1.8 x 1.5 x .75; or a barrel with two stools. Outside pubs.
-18. **Dockless hire bikes, badly parked**: 1.75 x .6 x 1.1, two or three, one fallen over. Corners and stations. No brand.
+15. (made, src/models) **Planter, wood or black steel**: 1.2 x .5 x .6 with box or lavender. Outside pubs, cafes and offices.
+16. (made, src/models) **Hanging basket on a bracket**: .45 across, `up: 2.7`. Pubs, thick in summer.
+17. (made, src/clutter) **Pub table with two benches**: 1.8 x 1.5 x .75; or a barrel with two stools. Outside pubs.
+18. (made, src/clutter) **Dockless hire bikes, badly parked**: 1.75 x .6 x 1.1, two or three, one fallen over. Corners and stations. No brand.
 19. **Electric scooters in a painted bay**: 1.2 x .5 x 1.2. City and Westminster corners.
 20. **Electric car charger**: .35 x .25 x 1.4 post or a lamp post with a socket, cable to the car. Beside bays.
 21. **Free newspaper rack**: .4 x .4 x 1.1 in white or purple steel. Stations.
 22. **Market stall frame**, folded and open: 3 x 1.5 x 2.6, green striped cover. `beside` market.
-23. **Fruit crates and pallets**: 1.2 x .8 x .15 pallet; crates .6 x .4 x .2. Outside shops, lanes.
-24. **Kegs waiting for the dray**: .41 across, .6 tall, steel, six in a stack. Pubs, beside the cellar flap.
+23. (made, src/clutter) **Fruit crates and pallets**: 1.2 x .8 x .15 pallet; crates .6 x .4 x .2. Outside shops, lanes.
+24. (made, src/clutter) **Kegs waiting for the dray**: .41 across, .6 tall, steel, six in a stack. Pubs, beside the cellar flap.
 25. **Pub cellar flap**: 1.5 x 1.2 flat wooden doors in the pavement. Pubs, `flat`.
 26. **Coal-hole covers**: .33 round cast iron, each pattern different. Pavement before Georgian houses, `flat`.
-27. **Manhole and utility covers** in the pavement: .6 x .45 to 1.2 x .7. Every 15 m, `flat`.
+27. (made, src/road/decals) **Manhole and utility covers** in the pavement: .6 x .45 to 1.2 x .7. Every 15 m, `flat`.
 28. **Pavement lights**: 1.5 x .6 glass blocks in an iron frame, lit at night. Shops and offices, `flat`.
 29. **Hoarding round a site**: 2.4 x .1 x 2.4 plywood panels, painted, with a viewing window and permits. `front`.
 30. **Pile of paving slabs with orange mesh fence**: 1.2 x .9 x .6; fence 2 x 1. Kerb.
-31. **Traffic cones, a stack and strays**: .4 x .4 x .75. Kerb, always one on something it should not be on.
+31. (made, src/clutter) **Traffic cones, a stack and strays**: .4 x .4 x .75. Kerb, always one on something it should not be on.
 32. **Water-filled barrier**, red and white: 1.0 x .5 x 1.0. Road works.
 33. **Portable toilet**: 1.1 x 1.1 x 2.3, blue. Building sites.
 34. **Builder's bags of sand and a mixer**: .9 cube white sack; mixer 1.2 x .7 x 1.4. Beside scaffolding or skip.
-35. **CCTV camera on a wall or a tall post**: .3 x .4 arm at 4 to 6 m. Junctions in Westminster and the City.
+35. (made, src/clutter) **CCTV camera on a wall or a tall post**: .3 x .4 arm at 4 to 6 m. Junctions in Westminster and the City.
 36. **Speed camera, yellow**: .75 x .4 on a 2.5 m post. Main roads, one in a kilometre.
 37. **Bus lane and congestion camera sign**: red C in a white ring, .6 across at 2.5 m. Main roads at the edge of the zone.
 38. **Tourist map sign**: .7 x .15 x 2.2 slab, dark blue and yellow. Stations, squares, sights nearby (keep `tall` honest).
@@ -133,7 +133,7 @@ Sizes are width x depth x height in metres. The things already made are `bike_st
 44. **Smokers' bin and a doorway mat**: .1 x .1 x .5 wall tube; mat 1.2 x .8. Pubs and offices.
 45. **Milk crate and yesterday's papers** at a shop door before it opens: .4 x .35 x .3.
 46. **Folded sleeping bag and a paper cup**: handle with respect; a few, in office doorways by the Strand.
-47. **Window boxes**: 1.0 x .22 x .3, geraniums and ivy. Homes in Belgravia and Mayfair, `up: [1.2, 5]`, `middle`.
-48. **Satellite dishes and aerials**: .6 across; aerial 1.2 tall. Upper walls and chimneys.
+47. (made, src/models) **Window boxes**: 1.0 x .22 x .3, geraniums and ivy. Homes in Belgravia and Mayfair, `up: [1.2, 5]`, `middle`.
+48. (made, src/facade and src/clutter) **Satellite dishes and aerials**: .6 across; aerial 1.2 tall. Upper walls and chimneys.
 49. **Christmas or jubilee bunting** across a street: 8 to 12 m span at 6 m. Soho, Carnaby, three or four streets.
-50. **Delivery trolley cage**: .7 x .8 x 1.7 wire, half full. Shops, mornings.
+50. (made, src/clutter) **Delivery trolley cage**: .7 x .8 x 1.7 wire, half full. Shops, mornings.

@@ -24,9 +24,9 @@ export const meta = {
 };
 
 export function build(k, detail) {
-  const { box, cyl, lathe, plate, prism, put, merge, shade, hash, card, archPts } = k, far = detail > 0, PI = Math.PI, P = { brick: [], plain: [], stone: [], window: [], paint: [], roof: [], glow: [], leaf: [], metal: [], timber: [] };
+  const { box, cyl, lathe, plate, prism, put, merge, shade, hash, card, archPts, keepFaces: trim } = k, far = detail > 0, PI = Math.PI, P = { brick: [], plain: [], stone: [], window: [], paint: [], roof: [], glow: [], leaf: [], metal: [], timber: [] };
   const B = [0x6e4b41, 0x69463c, 0x745147, 0x6b493f], ST = 0xc9c2ae, ST2 = 0xb4ad9a, WH = 0xc9cac4, GL = far ? 0x3c464b : 0x232c31, G = 3.6, FL = 2.95, XC = -63.55; let id = 0;
-  const trim = (g, f) => { const N = g.attributes.normal.array, keep = []; for (let i = 0; i < N.length / 9; i++) if (f(N[i * 9], N[i * 9 + 1], N[i * 9 + 2])) keep.push(i); for (const n of Object.keys(g.attributes)) { const at = g.attributes[n], s = at.itemSize * 3, o = new Float32Array(keep.length * s); keep.forEach((i, j) => { for (let q = 0; q < s; q++) o[j * s + q] = at.array[i * s + q]; }); g.setAttribute(n, new k.THREE.BufferAttribute(o, at.itemSize)); } return g; };
+
   const F = (x, y, z) => z > .5, V = (x, y, z) => z > .5 || (!far && Math.abs(x) > .5), H = (x, y, z) => z > .5 || (!far && Math.abs(y) > .5), D = .22, dark = g => shade(g, (x, y, z, c) => c.set(GL));
   /** A brick wall of flats from p to q (left to right as you face it): one sheet of glass behind brick piers and floor bands, with white steel frames.
    *  base = height at which it starts, n = floors, s = bay, ww = window width, stone = floors faced in stone */

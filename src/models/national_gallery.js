@@ -13,15 +13,8 @@ export const meta = {
   solid: [STAIR.map(toMap), STAIR.map(([x, z]) => toMap([-x, z]))],
 };
 
-/** A shared material with warm floodlights that come up after dark; glsl sets float f from kP (place) and kN (facing). */
-const floodMats = {}; function flood(src, key, glsl) {
-  if (floodMats[key]) return floodMats[key]; const m = src.clone(); m.name = key; m.customProgramCacheKey = () => key;
-  m.onBeforeCompile = s => { src.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (uNight > .02) { float f = 0.; ${glsl} totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * f * uNight; }`); };
-  return floodMats[key] = m;
-}
-
 export function build(k, detail) {
-  const { box, cyl, lathe, plate, wallWith, prism, put, copy, mirror, merge, shade, skin, hash, card, around, ball, archPts } = k;
+  const { box, cyl, lathe, plate, wallWith, prism, put, copy, mirror, merge, shade, skin, hash, card, around, ball, archPts, flood } = k;
   const far = detail > 0, PI = Math.PI;
   const P = { stone: [], plain: [], roof: [], window: [], paint: [], glow: [], cloth: [], metal: [], glass: [] };
   const M = { stone: [], plain: [], roof: [], window: [], paint: [], glow: [], cloth: [], metal: [], glass: [] };     // mirrored about the centre line
@@ -151,7 +144,7 @@ export function build(k, detail) {
     e(19, 13.45, 13.6, F, S1); if (!far) { for (let i = 0; i < 8; i++) P.plain.push(box(.3, .3, 6.8, S2, xs[i], 13.34, 6)); for (let i = 0; i < 4; i++) P.plain.push(box(18.6, .3, .3, S2, 0, 13.34, 3 + i * 1.75)); }
     e(X * 2 + .26, 13.62, 13.72, F + .63, S1); e(X * 2, 13.72, 14.28, F + .5, 0xc9c3b4); e(X * 2 + .24, 14.28, 14.6, F + .62, S2); e(X * 2 + 1.1, 14.6, 14.84, F + 1.05, S1); e(X * 2 + 1.35, 14.84, YE, F + 1.17, S2); P.plain.push(...dentils(-X, X, F + .5), ...mirror(put(dentils(-3.6, 3.4, 0), { at: [X, 0, 6.6], rot: [0, PI / 2, 0] })));
     // pediment: tympanum set back, raking cornice with dentils
-    const W = X + .67, H = 3.55, an = Math.atan2(H, W), L = Math.hypot(W, H); P.stone.push(plate([[-W + .4, 0], [W - .4, 0], [0, H - .15]], .5, 0xcbc5b6).translate(0, YE, F + .1)); 
+    const W = X + .67, H = 3.55, an = Math.atan2(H, W), L = Math.hypot(W, H); P.stone.push(plate([[-W + .4, 0], [W - .4, 0], [0, H - .15]], .5, 0xcbc5b6).translate(0, YE, F + .1));
     P.plain.push(...mirror(put(box(L + .05, .22, 1.15, S1, -L / 2, .03, 0), { at: [0, YE + H, F + .6], rot: [0, 0, an] })));
     P.plain.push(...mirror([put([box(L, .2, .75, S2, -L / 2, -.22, 0), box(L - .3, .1, .55, S3, -L / 2, -.37, 0), ...(far ? [] : Array.from({ length: 22 }, (_, i) => box(.24, .17, .3, S1, -.35 - i * .46, -.4, .3)))], { at: [0, YE + H, F + .4], rot: [0, 0, an] })].flat()));
     P.roof.push(put(plate([[-W, 0], [W, 0], [0, H]], 8.6, 0x868c8f), { at: [0, YE, F - 4.2] }));

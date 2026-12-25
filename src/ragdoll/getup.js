@@ -146,11 +146,6 @@ export function startGetup(i) {
           break t;
         }
       }
-  i.weak.fill(0);
-  i.stam = Math.max(i.stam, 0.75);
-  i.wounds.length = 0;
-  i.legHurt = undefined;
-  i.gut = 0;
 }
 function getupPose(i, t, n) {
   let s = t.c.sample(n);
@@ -206,7 +201,6 @@ export function getup(i, t) {
     i.F[L] = 1;
   }
   let g = C * i.tone,
-    v = n.t / n.c.dur,
     k = i.b[0],
     $ = i.b[I.chest],
     x = mul(sub(y.root, j.root), (n.speed / 0.02) * (A > 0 ? 1 : 0)),

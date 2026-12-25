@@ -1,7 +1,7 @@
 import { ahead, json, rest as wait, twice } from './net.js';
 import FIRST from './first.js';
 import * as THREE from 'three';
-import { loadPack, U, project, clamp, damp, lerp } from './data.js';
+import { loadPack, U, project, clamp, lerp } from './data.js';
 import { makeTextures, makeSigns } from './textures.js';
 import { buildGround } from './ground.js';
 import { dressRoads } from './road/index.js';
@@ -119,17 +119,6 @@ canvas.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if
 const up = e => { ptr.delete(e.pointerId); if (!ptr.size) { I.looking = false; touch.on = false; touch.steer = 0; } if (mode === 'aloft' && moved < 6 && e.type === 'pointerup') { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); const o = r.ray.origin, d = r.ray.direction, t = -o.y / d.y; A.land(o.x + d.x * t, o.z + d.z * t); } }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'aloft') aloft.h = clamp(aloft.h * Math.exp(e.deltaY * .0012), 160, 3200); if (mode === 'photo') game.lens = clamp(game.lens * Math.exp(-e.deltaY * .0012), .8, 5); }, { passive: false }); addEventListener('contextmenu', e => { if (e.target === canvas) e.preventDefault(); });
 
-// Model lettering is painted once. A print stylesheet can still be in flight
-// when document.fonts.ready first resolves.
-async function modelFonts() {
-  const link = document.getElementById('fonts');
-  if (link?.media === 'print') await new Promise(done => {
-    link.addEventListener('load', done, { once: true });
-    link.addEventListener('error', done, { once: true });
-  });
-  await document.fonts?.ready;
-}
-
 async function boot() {
   canvas.addEventListener('webglcontextlost', () => { if (!document.hidden) location.reload(); else addEventListener('visibilitychange', () => location.reload(), { once: true }); }); // the shapes live only on the graphics card: if it is taken away, start afresh. What was found is saved
   ui = new UI(root, A); together = new Together(ui, sound); if (window.MARK) { const f = ui.progress.bind(ui); let l; ui.progress = (k, n) => { f(k, n); if (n !== l || !n) MARK((l = n) + ' ' + k.toFixed(2)); }; } renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = false; renderer.info.autoReset = false; renderer.debug.checkShaderErrors = !import.meta.env?.PROD; // asking every program for its errors makes the graphics card finish it first
@@ -157,7 +146,7 @@ async function boot() {
   }
   ui.progress(.82, 'Raising the landmarks');
   await wait();
-  await Promise.race([modelFonts(), new Promise(r => setTimeout(r, 1500))]);
+  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]); // the models' lettering is painted once
   streets = new Streets(sp, ground, city.walls, gp);
   if (lean) city.walls.length = 0; // Streets has copied the collision segments.
   bike = new Bike(scene, streets); world = new World(scene, streets); world.lean = lean; await world.build(f => ui.progress(.82 + f * .06)); let nn = 0; const step = name => () => { nn++; ui.progress(.88 + .11 * Math.min(1, nn / 70), name); };

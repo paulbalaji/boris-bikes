@@ -63,7 +63,7 @@ Through her eyes: `hero.show(true); hero.eyes(true)`, put the camera at `hero.ey
 - **Shade.** The hair must stay without `alphaToCoverage`, and ends with alpha -1, which tells `light/finish.js` to leave out most corner shade and all contact shadow: they show as dark blotches between the locks. It asks for its shadow 18 cm towards the sun (`DEEP`), so it is not shaded by itself. Locks cast no shadow, the bed under them does.
 - The ear rings are part `hoop` (kind 3). The bed is hollowed round the lobe so that they show.
 
-Triangles, body and locks: film 41 + 51.5 thousand, play 12.4 + 11.6 thousand, far 3 thousand.
+Triangles, body and locks: film 41 + 54 thousand, play 12.4 + 12 thousand, far 3 thousand.
 
 ## Measures
 

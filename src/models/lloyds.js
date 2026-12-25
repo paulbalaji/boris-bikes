@@ -12,19 +12,8 @@ export const meta = {
   demo: {},
 };
 
-// Office glass, near and far alike: the shared `curtain` cladding by day, but at night it has rooms: warm and cool lamps, brighter at the
-// ceiling, some floors gone home. lob = height of the lit lobby, share = how much of the building is still at work.
-let office = null;
-function officeGlass(k, lob, share) {
-  if (office) return office; const base = k.materials().curtain, m = office = new k.THREE.MeshStandardMaterial({ vertexColors: true, roughness: base.roughness, metalness: base.metalness });
-  m.onBeforeCompile = s => { base.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('float fl = fract(kP.y / 3.9)', `float fl = kP.y < ${lob.toFixed(2)} ? .5 : fract(kP.y / 3.9)`).replace('.85 + kh(', '.93 + kh(').replace('* .3 * vv', '* .14 * vv')
-    .replace(/if \(uNight > \.05\) \{[^]*?uNight; \}/, `if (uNight > .05) { vec3 q = vec3(kP.x * .33, kP.y / 3.9, kP.z * .33), c = floor(q), g = floor(vec3(kP.x * .085, c.y, kP.z * .085)); float h = kh(c), v = fract(q.y), a = h * .3 + kh(vec3(c.y, 4., 1.)) * .32 + kh(g + 7.) * .38; vec3 lamp = mix(vec3(1., .74, .42), vec3(.82, .92, 1.), step(.7, kh(g + 3.)));
-      if (kP.y < ${lob.toFixed(2)}) totalEmissiveRadiance += vec3(1., .74, .46) * (.1 + .24 * smoothstep(0., 1., kP.y / ${Math.max(lob, .01).toFixed(2)})) * uNight; else totalEmissiveRadiance += lamp * step(${(1 - share).toFixed(2)}, a) * (1. - smoothstep(.84, .9, v)) * (.2 + .8 * smoothstep(.1, .8, v)) * (.2 + h * .3) * uNight; }`); };
-  m.customProgramCacheKey = () => 'office' + lob + '/' + share; m.name = 'office'; return m;
-}
-
 export function build(k, detail) {
-  const { THREE, hash } = k, hi = !detail, B = {}, tmp = new THREE.Color(), cols = new Map();
+  const { THREE, hash, officeGlass } = k, hi = !detail, B = {}, tmp = new THREE.Color(), cols = new Map();
   const lin = h => { let c = cols.get(h); if (!c) { tmp.set(h); cols.set(h, c = [tmp.r, tmp.g, tmp.b]); } return c; };
   // ---- a small, fast mesh writer: everything goes straight into one buffer per material
   let M = new THREE.Matrix4(), e = M.elements, pre = '';
@@ -85,7 +74,7 @@ export function build(k, detail) {
 
   // ---- the atrium: a glass barrel vault in a steel cage, with a great arched window looking south over the terraces
   { const c = -17.35, R = 7.45, s = 16 * F, b0 = -12.8, b1 = 22.4, n = seg(20, 10), WHITE = 0xc9cdcf, AG = 0x9db4bd, P = (r, i, m = n) => { const q = PI * i / m; return [c - Math.cos(q) * r, s + Math.sin(q) * r]; };
-    span('clear', c - R, c + R, 10 * F, s, b0, b1, AG, 'tb'); 
+    span('clear', c - R, c + R, 10 * F, s, b0, b1, AG, 'tb');
     // behind the clear skin, a softly lit lining that glows evenly at night
     const IN = 0x6a7370, Q = R - .2, h0 = b0 + .2, h1 = b1 - .2; span('glow', c - Q, c + Q, 10 * F, s, h0, h1, IN, 'tb');
     for (let i = 0; i < n; i++) { const [x0, y0] = P(Q, i), [x1, y1] = P(Q, i + 1), n0 = [(x0 - c) / Q, (y0 - s) / Q, 0], n1 = [(x1 - c) / Q, (y1 - s) / Q, 0]; tri('glow', [x0, y0, h0], [x1, y1, h0], [x1, y1, h1], n0, n1, n1, IN); tri('glow', [x0, y0, h0], [x1, y1, h1], [x0, y0, h1], n0, n1, n0, IN); for (const [z, d] of [[h0, -1], [h1, 1]]) tri('glow', [c, s, z], [x0, y0, z], [x1, y1, z], [0, 0, d], [0, 0, d], [0, 0, d], IN); }
@@ -121,8 +110,8 @@ export function build(k, detail) {
     for (let i = 0; i <= n; i++) { const y = y0 + i * F, o = i === n ? .25 : .75; bx('metal', w + o * 2, .16, d + o * 2, 0xb4babd, c, y, z); if (i && i < n && !hi) continue; for (const q of [v0 - o + .06, v1 + o - .06]) rail(u0 - o, u1 + o, y + .08, q); within(place(0, 0, 0, PI / 2), () => { rail(-v1 - o, -v0 + o, y + .08, u0 - o + .06); rail(-v1 - o, -v0 + o, y + .08, u1 + o - .06); }); } };
   const tank = (u, v, y, r, h) => { sweep('metal', circ(r, seg(12, 6), u, v), [[-.1, y], [0, y + .15], [0, y + h * .5], [.05, y + h * .5], [.05, y + h * .5 + .12], [0, y + h * .5 + .12], [0, y + h - .2], [-.3, y + h]], 0xb9bec2); lid('metal', circ(r, seg(12, 6), u, v), -.3, y + h, 1, DULL); };
   /** the blue roof cranes, left behind after the building work because they looked right */
-  const crane = (u, v, y, yaw, L = 12, lift = .42) => within(place(u, y, v, yaw), () => { sweep('paint', circ(.75, seg(12, 6)), [[.35, 0], [.35, .25], [0, .25], [0, 2.3], [.3, 2.3], [.3, 2.6]], BLUE); bx('paint', 2.4, .4, 4, BLUE2, 0, 2.8, -.6); bx('paint', 2.1, 1.5, 1.3, BLUE, 0, 3.7, -2); bx('paint', 1.1, 1.7, 1.3, BLUE, -1.35, 3.8, .7); bx('window', .9, .8, .1, 0x40525a, -1.35, 4.1, 1.37); 
-    const c = Math.cos(lift), s = Math.sin(lift), J = (x, h, t) => [x, 3.3 + s * t + c * h, 1 + c * t - s * h], m = seg(9, 4), tip = J(0, .4, L); for (const x of [-.5, .5]) for (const h of [0, .95]) bar('paint', J(x, h, 0), J(x * .6, h * .6 + .2, L), .1, BLUE, 4); 
+  const crane = (u, v, y, yaw, L = 12, lift = .42) => within(place(u, y, v, yaw), () => { sweep('paint', circ(.75, seg(12, 6)), [[.35, 0], [.35, .25], [0, .25], [0, 2.3], [.3, 2.3], [.3, 2.6]], BLUE); bx('paint', 2.4, .4, 4, BLUE2, 0, 2.8, -.6); bx('paint', 2.1, 1.5, 1.3, BLUE, 0, 3.7, -2); bx('paint', 1.1, 1.7, 1.3, BLUE, -1.35, 3.8, .7); bx('window', .9, .8, .1, 0x40525a, -1.35, 4.1, 1.37);
+    const c = Math.cos(lift), s = Math.sin(lift), J = (x, h, t) => [x, 3.3 + s * t + c * h, 1 + c * t - s * h], m = seg(9, 4), tip = J(0, .4, L); for (const x of [-.5, .5]) for (const h of [0, .95]) bar('paint', J(x, h, 0), J(x * .6, h * .6 + .2, L), .1, BLUE, 4);
     for (let i = 0; i < m; i++) { const t = L * i / m, t2 = L * (i + 1) / m, f = 1 - .4 * i / m, f2 = 1 - .4 * (i + 1) / m, h = q => .2 * (1 - (q - .6) / .4); for (const x of [-.5, .5]) bar('paint', J(x * f, i % 2 ? .95 * f : h(f), t), J(x * f2, i % 2 ? h(f2) : .95 * f2, t2), .055, BLUE, 3); if (hi) for (const y2 of [h(f2), .95 * f2 + .02]) bar('paint', J(-.5 * f2, y2, t2), J(.5 * f2, y2, t2), .055, BLUE, 3); }
     for (const x of [-.8, .8]) { bar('paint', [x, 3, .6], [0, 7, -1.2], .1, BLUE, 4); bar('paint', [x, 3, -2.4], [0, 7, -1.2], .1, BLUE, 4); } bar('metal', [0, 7, -1.2], J(0, .8, L * .95), .035, DARK, 3); bar('metal', [0, 7, -1.2], J(0, .8, L * .55), .035, DARK, 3); bar('metal', tip, [tip[0], tip[1] - 3.2, tip[2]], .03, DARK, 3); bx('paint', .4, .6, .3, 0xd8a21c, tip[0], tip[1] - 3.4, tip[2]); bx('glow', .22, .22, .22, 0xff3020, tip[0], tip[1] + .5, tip[2]); });
   /** open shaft for a glass wall-climber lift */
@@ -179,6 +168,6 @@ export function build(k, detail) {
   const extra = hi ? [k.decal(sign, 1024, 84, (c, w, h) => { c.fillStyle = '#23292d'; c.fillRect(0, 0, w, h); c.fillStyle = '#eef2f4'; c.font = `600 56px ${k.FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = '14px'; c.fillText('ONE LIME STREET', w / 2, h / 2 + 3); }, { glow: 1, key: 'lloyds-sign' })] : [];
   // each lift waits, rides up, waits, rides down
   const ride = (t, T, n) => { const q = ((t / T) % 1 + 1) % 1, f = q < .5 ? q * 2 : 2 - q * 2, x = Math.min(1, Math.max(0, (f - .12) / .76)); return x * x * (3 - 2 * x) * n * F; };
-  if (parts.office) { extra.push({ geo: parts.office, mat: officeGlass(k, 7.8, .5) }); delete parts.office; }
+  if (parts.office) { extra.push({ geo: parts.office, mat: officeGlass(7.8, .5) }); delete parts.office; }
   return { parts, extra, joints, animate(J, t) { J.liftA.position.y = ride(t + 17, 46, 9); J.liftC.position.y = ride(t + 9, 38, 9); } };
 }

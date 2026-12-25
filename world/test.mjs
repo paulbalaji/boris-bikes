@@ -1,5 +1,5 @@
 // Plays the server with small pretend riders: node test.mjs, or node test.mjs knock for those with that word in their name. `node test.mjs load 300` rides that many at once instead and prints what it costs.
-import { spawn, spawnSync } from 'node:child_process'; import { mkdtempSync, mkdirSync, readdirSync, truncateSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import path from 'node:path'; import http from 'node:http'; import assert from 'node:assert/strict'; import WebSocket from 'ws';
+import { spawn, spawnSync } from 'node:child_process'; import { chmodSync, mkdtempSync, mkdirSync, readdirSync, renameSync, truncateSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import path from 'node:path'; import http from 'node:http'; import net from 'node:net'; import assert from 'node:assert/strict'; import WebSocket from 'ws';
 import { write, read, unpack, tidy, SIZE, VOICE, packVoice, unpackVoice, PEOPLE, packPeople, unpackPeople, FLAT } from './wire.mjs';
 import { Live, closures, troubles, docks, usual, weather } from './live.mjs';
 const port = process.env.TEST_PORT || '5393', PORT = +port, at = `localhost:${PORT}`, crowd = process.argv[2] === 'load' ? +process.argv[3] || 200 : 0, site = mkdtempSync(path.join(tmpdir(), 'site-')); writeFileSync(path.join(site, 'index.html'), 'the game'); writeFileSync(path.join(site, '.secret'), 'no'); mkdirSync(path.join(site, 'assets')); writeFileSync(path.join(site, 'assets', 'a.js'), '1'); writeFileSync(site + '-other', 'no');
@@ -10,6 +10,13 @@ let n = 0; const all = []; async function rider(o = {}) {
   w.on('message', (d, b) => { if (b && new Uint8Array(d)[0] === PEOPLE) { (r.crowd ??= []).push(unpackPeople(d)); r.bytes += d.byteLength; return; } if (b && new Uint8Array(d)[0] === VOICE) { (r.said ??= []).push(unpackVoice(d)); return; } if (b) { r.snaps++; r.bytes += d.byteLength; r.last = unpack(d); return; } const m = JSON.parse(d); if (m.t === 'welcome') r.hi = m; if (m.t === 'meet') r.met.set(m.id, m); if (m.t === 'part') r.met.delete(m.id); if (m.t === 'bell') r.bells++; if (m.t === 'name') r.met.get(m.id).name = m.name; if (m.t === 'map') r.map = m.all; if (m.t === 'fall') (r.falls ??= []).push(m); if (m.t === 'knock') (r.knocks ??= []).push(m); if (m.t === 'miss') r.missed = (r.missed || 0) + 1; if (m.t === 'tag') { r.tag = m; (r.tags ??= []).push(m); } }); w.on('error', () => {}); w.on('close', (c) => { r.closed = c; });
   r.go = (x, z, q = {}) => { const b = new DataView(new ArrayBuffer(SIZE)); write(b, 0, { x, z, yaw: 1, v: 5, lean: 0, ...q }); w.send(b.buffer); }; await new Promise(k => { w.once('open', k); w.once('close', k); }); if (r.closed === undefined && o.hello !== false) { w.send(JSON.stringify({ t: 'hello', key: r.key, name: o.name ?? 5, coat: 2, people: o.people ?? 1, with: o.with })); await till(() => r.hi || r.closed, 'a welcome'); } return r;
 }
+/** One more server, for what would end or upset the one that the other tests share. f gets the process, with its port, everything it has said (log) and how it ended (left). */
+async function another(n, env, f) {
+  const port = String(PORT + n), s = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: port, SITE: '', ORIGINS: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); Object.assign(s, { port, log: '', left: undefined }); s.stderr.on('data', d => { s.log += d; }); s.on('exit', (code, signal) => { s.left = signal || code; });
+  try { await new Promise(r => s.stdout.once('data', r)); await f(s); } catch (e) { console.error(s.log); throw e; } finally { s.kill('SIGKILL'); }
+}
+/** A plain line to a server, which says what it is told to and keeps what comes back (got). It never hangs up by itself. */
+const line = async port => { const c = net.connect({ port, host: 'localhost', allowHalfOpen: true }); c.got = ''; c.on('data', d => { c.got += d; }); c.on('error', () => {}); c.on('close', () => { c.shut = true; }); await new Promise(k => c.once('connect', k)); return c; };
 const keep = (r, ...a) => { r.go(...a); r.beat = setInterval(() => r.go(...a), 100); return r; };
 
 if (crowd) {
@@ -92,6 +99,10 @@ const tests = {
       for (const [r, o] of first === 'it' ? [[a, b], [b, a]] : [[b, a], [a, b]]) { ram(r, o); await wait(40); } await wait(200); assert.equal(a.knocks.length, 3, 'both go down'); assert.equal(a.tag.it, b.hi.id, `passed on, with ${first} heard first`); for (const r of [a, b]) { clearInterval(r.beat); r.w.close(); } await wait(300); }
     const [a, b] = [keep(await rider(), 0, 0), keep(await rider(), 3, 0)]; await till(() => a.met.size === 1 && b.met.size === 1, 'meeting'); await ready(a, b); ram(a, b); await wait(40); ram(b, a); await wait(200); assert.equal(a.tag.it, b.hi.id, 'a round that starts head on'); for (const r of [a, b]) { clearInterval(r.beat); r.w.close(); } await wait(200);
   },
+  async 'head on, both go down, even if one of them moves to a new line in between'() {
+    const ram = (r, o) => r.w.send(JSON.stringify({ t: 'knock', id: o.hi.id, nx: 1, nz: 0 })), [a, b] = [keep(await rider(), 0, 0), keep(await rider(), 3, 0)]; await till(() => a.met.size === 1 && b.met.size === 1, 'meeting'); await wait(650); await till(() => !a.last.safe && !b.last.safe, 'both ready', 5000);
+    ram(a, b); await till(() => b.knocks, 'the knock'); const a2 = await rider({ key: a.key }); ram(b, a2); await till(() => a2.knocks || b.missed, 'the other half'); assert.equal(b.missed, undefined); assert.equal(a2.knocks[0].id, a.hi.id); assert.equal(a2.tag.it, b.hi.id); for (const r of [a, b, a2]) { clearInterval(r.beat); r.w.close(); } await wait(200);
+  },
   async 'three riders together start playing by themselves, except whoever would rather not'() {
     const L = []; for (let i = 0; i < 4; i++) L.push(keep(await rider(), i * 9, 0)); L[3].w.send('{"t":"calm","on":true}'); const [a, b, c, d] = L; await till(() => a.tag && b.tag && c.tag, 'the game', 6000); assert.equal(a.tag.n, 3); assert.equal(a.tag.it, c.tag.it); await wait(700); assert(!d.tag); assert.equal(d.last.plays, false);
     for (const [r, x] of [[b, 3000], [c, 6000]]) { clearInterval(r.beat); keep(r, x, 0); } await till(() => L.slice(0, 3).every(r => r.tag.it === 0), 'riding apart ends it', 6000); for (const r of L) { clearInterval(r.beat); r.w.close(); } await wait(200);
@@ -105,7 +116,34 @@ const tests = {
   async 'a full London says so'() { const L = []; for (let i = 0; i < 8; i++) L.push(await rider()); const x = await rider(); await till(() => x.closed === 4002, 'being turned away'); for (const r of L) r.w.close(); await wait(200); },
   async 'nonsense from somebody who is turned away does not end it for everybody'() { const L = []; for (let i = 0; i < 13; i++) L.push(await rider({ hello: false })); const x = await rider({ hello: false }); x.w.on('error', () => {}); x.w.send(Buffer.alloc(200000)); await till(() => x.closed, 'being turned away'); await wait(300); assert.equal(p.exitCode, null); assert.equal((await fetch(`http://${at}/healthz`)).status, 200); for (const r of L) r.w.close(); await wait(200); },
   async 'whoever sends no place for long makes room'() {
-    const port = String(PORT + 1), s = spawn(process.execPath, ['server.mjs'], { cwd: import.meta.dirname, env: { ...process.env, PORT: port, ORIGINS: '', IDLE: '1.5' }, stdio: ['ignore', 'pipe', 'inherit'] }); try { await new Promise(r => s.stdout.once('data', r)); const [idle, rides, stops] = [await rider({ port }), keep(await rider({ port }), 0, 0), await rider({ port })]; stops.go(9, 0); await till(() => idle.closed === 4003 && stops.closed === 4003, 'making room', 5000); assert.equal(rides.closed, undefined); clearInterval(rides.beat); } finally { s.kill('SIGKILL'); }
+    await another(1, { IDLE: '1.5' }, async ({ port }) => { const [idle, rides, stops] = [await rider({ port }), keep(await rider({ port }), 0, 0), await rider({ port })]; stops.go(9, 0); await till(() => idle.closed === 4003 && stops.closed === 4003, 'making room', 5000); assert.equal(rides.closed, undefined); clearInterval(rides.beat); assert.equal(await (await fetch(`http://localhost:${port}/healthz`)).text(), 'ok', 'well without a game to serve'); });
+  },
+  async 'whoever is sent away makes room, even if they do not answer'() {
+    await another(1, { MAX_RIDERS: '1' }, async ({ port }) => { const a = await rider({ port }); a.w.send('{'); a.w._socket.pause(); await wait(200); assert.equal((await rider({ port })).closed, 4002); let b; await till(() => { if (!b || b.closed) { b = {}; rider({ port }).then(r => { b = r; }); } return b.hi; }, 'their place', 8000); a.w.terminate(); });
+  },
+  async 'a line that is refused is cut, whatever the other side does'() { const c = await line(PORT); c.write('GET /elsewhere HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'); await till(() => c.got.includes('403'), 'the refusal'); for (let i = 0; i < 10 && !c.shut; i++) { c.write('x'); await wait(50); } assert(c.shut); },
+  async 'when it closes, riders go at once and downloads are finished, but not for ever'() {
+    const sizes = [6e7, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 2e5 + 3e4)]; for (const n of sizes) { writeFileSync(path.join(site, n + '.bin'), ''); truncateSync(path.join(site, n + '.bin'), n); } // so many that some are written to the end, but not sent, when it closes
+    const fetching = (port, n) => new Promise(k => http.get({ port, path: `/${n}.bin`, agent: false }, r => { r.pause(); r.on('error', () => {}); r.n = 0; k(r); }));
+    const finished = another(2, { SITE: site }, async s => {
+      const { port } = s, a = await rider({ port }), c = await line(port), L = await Promise.all(sizes.map(n => fetching(port, n))); c.write('GET /healthz HTTP/1.1\r\nHost: a\r\n\r\n'); await till(() => /200[^]*\bok\b/.test(c.got), 'health'); c.on('end', () => c.end());
+      s.kill('SIGTERM'); await till(() => a.closed === 1001 && c.shut, 'the rider going, and the idle line'); assert((await rider({ port })).closed, 'no more riders'); await wait(1000);
+      for (const d of L) d.on('data', b => { d.n += b.length; }).resume(); await till(() => L.every(d => d.closed), 'the rest', 5000); assert.deepEqual(L.map(d => d.n), sizes); await till(() => s.left !== undefined, 'the end', 5000); assert.equal(s.left, 0);
+    });
+    await Promise.all([finished, another(3, { SITE: site }, async s => { await fetching(s.port, 6e7); s.kill('SIGTERM'); await till(() => s.left !== undefined, 'the end', 9500); assert.equal(s.left, 0); })]);
+  },
+  async 'when it closes, a line that asked for two things gets both'() {
+    const n = 6e7, f = path.join(site, 'two.bin'), ask = p => `GET /${p} HTTP/1.1\r\nHost: a\r\n\r\n`; writeFileSync(f, ''); truncateSync(f, n);
+    for (const early of [true, false]) await another(1, { SITE: site }, async s => { // the signal comes with the first answer given or not yet given
+      const c = net.connect({ port: s.port, host: 'localhost', allowHalfOpen: true }); let got = 0, zeros = 0; // the file is all zeros, and nothing else is
+      c.on('error', () => {}); c.on('data', d => { got += d.length; for (let i = 0; i < d.length; i++) if (!d[i]) zeros++; }); c.on('end', () => c.end()); await new Promise(k => c.once('connect', k));
+      c.write(ask(early ? 'two.bin' : 'healthz') + ask('two.bin')); await till(() => got > 1000, 'the first of it'); c.pause(); await wait(100); s.kill('SIGTERM'); await wait(300); c.resume(); await till(() => c.destroyed, 'the rest', 8000); assert.equal(zeros, (early ? 2 : 1) * n); await till(() => s.left !== undefined, 'the end', 5000); assert.equal(s.left, 0);
+    });
+  },
+  async 'it says that it is not well without the game'() { const f = path.join(site, 'index.html'), ask = async () => { const r = await fetch(`http://${at}/healthz`); return [r.status, await r.text()]; }; renameSync(f, f + '-'); try { assert.deepEqual(await ask(), [503, 'no index.html in SITE']); } finally { renameSync(f + '-', f); } assert.deepEqual(await ask(), [200, 'ok']); },
+  async 'the log says what is wrong, once, and nothing about anybody'() {
+    const bare = mkdtempSync(path.join(tmpdir(), 'site-')), shut = path.join(bare, 'a.js'), root = process.getuid?.() === 0; writeFileSync(shut, '1'); chmodSync(shut, 0); // root may read it all the same
+    await another(1, { SITE: bare, MAX_RIDERS: '1' }, async s => { const { port } = s; keep(await rider({ port, name: 'Ada' }), 0, 0); for (let i = 0; i < 3; i++) { assert.equal((await rider({ port, name: 'Bo' })).closed, 4002); await fetch(`http://localhost:${port}/a.js`).then(r => r.text()).catch(() => {}); await fetch(`http://localhost:${port}/none`); } s.kill('SIGTERM'); await wait(400); assert.equal(s.left, undefined, 'time to send the last of it'); await till(() => s.left !== undefined, 'the end'); assert.deepEqual(s.log.trim().split('\n'), ['no index.html in SITE', 'London is full (1 riders): turning people away', ...root ? [] : ['A file of the game cannot be opened: EACCES'], 'London is closing']); });
   },
   async 'a download that is cut off leaves no file open'() {
     const f = path.join(site, 'map.bin'); writeFileSync(f, ''); truncateSync(f, 6e7); const open = () => process.platform === 'linux' ? readdirSync(`/proc/${p.pid}/fd`).length : spawnSync('lsof', ['-p', String(p.pid)]).stdout?.toString().split('\n').length || 0, n = open(); if (!n) return; // no way to count them here

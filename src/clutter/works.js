@@ -1,5 +1,5 @@
 // Holes in the pavement and what is put round them; bollards that a lorry has met; guard rail; signs on posts.
-import { slots, sheet, dirt, cone, pic, join, move } from './lib.js';
+import { slots, dirt, cone, pic, join, move } from './lib.js';
 import { some } from './bikes.js';
 const Q = Math.PI / 2;
 /** One plastic barrier, 2 m by 1, orange or red, with its striped board and rubber feet. */

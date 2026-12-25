@@ -20,14 +20,12 @@ const floodMats = {}; function flood(src, key, glsl) {           // a shared mat
 }
 
 export function build(k, detail) {
-  const { box, cyl, prism, put, mirror, merge, shade, hash, card } = k, far = detail > 0, PI = Math.PI;
+  const { box, cyl, prism, put, mirror, merge, shade, hash, card, keepFaces: trim } = k, far = detail > 0, PI = Math.PI;
   const slots = () => ({ plain: [], window: [], paint: [], roof: [], leaf: [], glow: [], metal: [], stone: [], glass: [] }), P = slots(), M = slots();
   const C0 = 0xd6c9a4, C1 = 0xe0d5b4, C2 = 0xc6b88f, C3 = 0xa89c80, GR = 0x2c5f50, GL = [0x1c4a41, 0x215349, 0x18423c], PAVE = 0xa9a493, LV = 3.36;
   const tone = i => [C0, 0xdacdaa, 0xd0c39c][Math.floor(hash(i, 3) * 3)]; let id = 0;
   const grow = (R, d) => { const n = R.length; return R.map((p, i) => { const a = R[(i + n - 1) % n], b = R[(i + 1) % n], nx = (u, v) => { const x = v[0] - u[0], z = v[1] - u[1], l = Math.hypot(x, z); return [-z / l, x / l]; }, m = nx(a, p), q = nx(p, b), c = Math.max(.4, 1 + m[0] * q[0] + m[1] * q[1]); return [p[0] + (m[0] + q[0]) / c * d, p[1] + (m[1] + q[1]) / c * d]; }); };
 
-  /** Drop the triangles nobody sees; f(nx, ny, nz) says which to keep. */
-  const trim = (g, f) => { const N = g.attributes.normal.array, keep = []; for (let i = 0; i < N.length / 9; i++) if (f(N[i * 9], N[i * 9 + 1], N[i * 9 + 2])) keep.push(i); for (const n of Object.keys(g.attributes)) { const at = g.attributes[n], s = at.itemSize * 3, o = new Float32Array(keep.length * s); keep.forEach((i, j) => { for (let q = 0; q < s; q++) o[j * s + q] = at.array[i * s + q]; }); g.setAttribute(n, new k.THREE.BufferAttribute(o, at.itemSize)); } return g; };
   const pierBox = (...a) => trim(box(...a), (x, y, z) => z > .5 || Math.abs(x) > .5), bandBox = (...a) => trim(box(...a), (x, y, z) => z > .5 || (far ? 0 : Math.abs(y) > .5)), barBox = (...a) => trim(box(...a), (x, y, z) => z > -.5 && Math.abs(y) < .5);
   /** A stretch of wall from p to q (left to right as you face it). A sheet of green glass set back behind cream piers and floor bands.
    *  s = bay, pw = pier, sh = height of the floor bands (0 = none), bars = glazing bars per bay, d = depth */
