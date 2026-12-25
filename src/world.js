@@ -25,8 +25,8 @@ function pack(c) { // merge what can be merged, joint by joint
 const cache = new Map();
 /** A finished model, near (0) or far (1). `small` merges it for crowds. */
 export function model(id, detail = 0, small = true) { const k = id + detail + small; if (!cache.has(k)) cache.set(k, !CAT[id] ? Promise.resolve(null) : compile(CAT[id], detail, !small && !detail ? rest : null).then(async c => { if (small) return pack(c); for (const p of c.list) { if (p.slot !== 'extra') slim(p.geo); else p.geo.boundingSphere ?? p.geo.computeBoundingSphere(); if (!detail && p.geo.attributes.position.count > 20000) await rest(); } return c; }).catch(e => { if (e.message === 'later') { cache.delete(k); return 'later'; } console.error('model ' + id + ': ' + e.message); return null; })); return cache.get(k); }
-/** Starts on the skyline before the map has arrived; World.build then finds the shapes ready made. */
-export async function early() { LAZY.on = true; for (const m of landmarks()) { await model(m.meta.id, 1, false); await new Promise(r => setTimeout(r)); } }
+/** Starts on the skyline before the map has arrived; World.build then finds the shapes ready made, and ends this if it gets there first. */
+export async function early() { LAZY.on = true; for (const m of landmarks()) { if (!LAZY.on) return; await model(m.meta.id, 1, false); await new Promise(r => setTimeout(r)); } }
 /** After loading: the crowds have what they need, and what is asked for later is built afresh. */
 export const forget = () => cache.clear();
 /** One detailed model that shares nothing with the city, for the album's own little stage. */
