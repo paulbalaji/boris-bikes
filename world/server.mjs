@@ -13,6 +13,7 @@ const TICK = 100, NEAR = 250, LOSE = 300 /* a little further, so that nobody fli
 const HEARD = 40 /* metres, as in src/voice.js */, VOICES = 6 /* how many can be heard at once */, SAID = 512; // bytes in one voice message: the game sends about 200
 const IDLE = (+process.env.IDLE || 180) * 1000; // whoever sends no place for this long, such as a tab left in the background, makes room for somebody else
 const STREET = 5.5 /* messages a second about pedestrians: the game sends 5, and one more when it hands them all over */, BIG = TOP + MOST_PEOPLE * (LINE + LOOK);
+const SEEN = 150; // metres: a game borrows no pedestrian further than 112 from its rider and lets go of them at 132 (src/people/shared.js); what they look like is repeated every 2 s, in time for whoever rides towards them
 const NAMES = 1e6, COATS = 12;
 
 // ---- the riders
@@ -58,12 +59,17 @@ function speak(r, data, now) {
   }
 }
 
+/** What is left of a message about pedestrians for somebody who is at `at`: those near enough, and the looks that go with them or stand alone. Null if nobody is. */
+function part(b, x, z, at) {
+  const end = TOP + b[1] * LINE, far = new Set(); for (let i = TOP; i < end; i += LINE) { const dx = x + b.readInt16LE(i + 4) / 50 - at.x, dz = z + b.readInt16LE(i + 6) / 50 - at.z; if (dx * dx + dz * dz >= SEEN * SEEN) far.add(b.readUInt32LE(i)); } if (!far.size) return b;
+  const c = Buffer.allocUnsafe(b.length); let o = b.copy(c, 0, 0, TOP); c[1] = c[2] = 0; for (let i = TOP, n; i < b.length; i += n) { const look = i >= end; n = look ? LOOK : LINE; if (!far.has(b.readUInt32LE(i))) { o += b.copy(c, o, i, i + n); c[look ? 2 : 1]++; } } return o > TOP ? c.subarray(0, o) : null;
+}
 /** Passes on what a rider's game says about the pedestrians it moves, to the riders who can see that rider. Their lines hold it until the next tick (kept: how many bytes),
  *  so that it leaves in one piece with the riders' places: one write for each of them, not one for every message. The game shows pedestrians 420 ms late anyway. */
 function crowd(r, data, now) {
   if (!isPeople(data)) return r.ws.close(1008, 'bad people'); if (!r.at || now - r.seen > QUIET) return; r.street = Math.min(4, (r.street ?? 4) + (now - (r.crowd || now)) / 1000 * STREET); r.crowd = now; if (r.street < 1) return; r.street--;
   const x = data.readFloatLE(12), z = data.readFloatLE(16); if (!(Math.hypot(x - r.at.x, z - r.at.z) < 60)) return; // only round themselves; NaN fails this too
-  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of r.eyes) if (o.people && o.ws.bufferedAmount - o.kept < 32768) { if (!o.kept) o.line.cork(); o.kept += b.length; o.ws.send(b); }
+  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of r.eyes) if (o.people && o.ws.bufferedAmount - o.kept < 32768) { const c = part(b, x, z, o.at); if (!c) continue; if (!o.kept) o.line.cork(); o.kept += c.length; o.ws.send(c); }
 }
 /** One rider has knocked somebody over: the others see it too. */
 function fall(r, m, now) {

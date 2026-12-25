@@ -56,7 +56,7 @@ Places are binary (`wire.mjs`); the rest is JSON. A place also says whether the 
 | game | `map` | asks where everybody is; the answer is `map` `{all: [[id, name, x, z, off the bike]]}` |
 | game | `ears` `{on}` | whether this rider wants to hear voices, and be heard |
 | both | voice (binary) | a few pieces of Opus, 512 bytes at most. Passed on to at most 40 m, and nobody hears more than six at once |
-| both | pedestrians (binary, first byte 254) | where the people are that this rider's game moves, five times a second, and now and then what they look like. Passed on to everybody who can see the rider |
+| both | pedestrians (binary, first byte 254) | where the people are that this rider's game moves, five times a second, and now and then what they look like. Passed on to everybody who can see the rider, without the people more than 150 m from them |
 | both | `fall` `{id, turn, x, z, yaw, v, ph, bx, bz, bh, bv, hl, hw, gx, gz}` | this rider has knocked somebody over: who, where, and where the bike was, or the car that slid into them. The server adds `by`, and drops what cannot be, such as a car of less than no length |
 | game | `calm` `{on}` | this rider cannot be run into just now, or does not want to be |
 | game | `knock` `{id, nx, nz}` | this rider has run into another, in that direction |
