@@ -3,9 +3,9 @@
 import initJolt from 'jolt-physics/wasm';
 import wasm from 'jolt-physics/jolt-physics.wasm.wasm?url';
 import { KERB } from '../ground.js';
+import { json } from '../net.js';
 import { Falls } from './falls.js';
 export async function load(streets, most) {
-  const [r, J] = await Promise.all([fetch('./data/getups.json'), initJolt({ locateFile: () => wasm })]);
-  if (!r.ok) throw new Error('getups');
-  return new Falls(J, await r.json(), streets, { most, kerb: KERB });
+  const [clips, J] = await Promise.all([json('./data/getups.json'), initJolt({ locateFile: () => wasm })]);
+  return new Falls(J, clips, streets, { most, kerb: KERB });
 }
