@@ -229,7 +229,7 @@ export const World = class i {
     t.kinVsStatic && (c.mCollideKinematicVsNonDynamic = true);
     t.mass &&
       ((c.mOverrideMassProperties = n.EOverrideMassProperties_CalculateInertia), (c.mMassPropertiesOverride.mMass = t.mass), t.inertia && (c.mInertiaMultiplier = t.inertia));
-    t.group && (c.mCollisionGroup = new n.CollisionGroup(t.group.filter, t.group.id, t.group.sub));
+    t.group && (c.mCollisionGroup = this.keep(new n.CollisionGroup(t.group.filter, t.group.id, t.group.sub)));
     let l = this.bi.CreateBody(c);
     this.bi.AddBody(l.GetID(), p === n.EMotionType_Static ? n.EActivation_DontActivate : n.EActivation_Activate);
     n.destroy(c);
