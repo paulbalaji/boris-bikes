@@ -444,7 +444,7 @@ export function react(i, t, n, s, A, a) {
     };
   if (
     (i.rx.push(C),
-    i.rx.length > 4 && i.rx.shift(),
+    i.rx.length > 4 && (i.rx.shift().e = 0), // a foot may still be held up for it
     (i.flinch = {
       t: 0,
       t0: i.t,
