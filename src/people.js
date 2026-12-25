@@ -14,7 +14,7 @@ export class People {
     // the album looks for passers-by by these four names; everyone counts as one of them
     this.walkers = ['ped_man', 'ped_woman', 'ped_city', 'ped_young'].map(id => ({ id, size: 1.75, a: { items: [], meshes: [] }, get list() { return this.a.items; }, place() {}, draw() {} })); this.kind = Object.fromEntries(this.walkers.map(w => [w.id, w]));
   }
-  async load(say) { const L = await bodies(); this.crowd = new Crowd(L.map(b => ({ ...b, raw: b })), things()); this.B = Object.fromEntries(this.crowd.bodies.map(b => [b.id, b])); this.ids = IDS.filter(i => this.B[i]); this.scene.add(this.crowd); this.walkers[0].a.meshes.push(this.crowd); say?.(); return this; }
+  async load(say) { const L = await bodies(); this.crowd = new Crowd(L.map(b => ({ ...b, raw: b })), things()); for (const b of L) b.a = b.x = b.i = null; /* the pictures are on the graphics card; the ragdolls only need the points */ this.B = Object.fromEntries(this.crowd.bodies.map(b => [b.id, b])); this.ids = IDS.filter(i => this.B[i]); this.scene.add(this.crowd); this.walkers[0].a.meshes.push(this.crowd); say?.(); return this; }
   /** Where people stop: L is the list of street furniture, cross the painted crossings (x, z, road direction, road width, 1 for a zebra). */
   town(L, cross) {
     const S = this.s, add = (o, lx, lz, turn, how) => { const f = [Math.sin(o.yaw), -Math.cos(o.yaw)], x = o.x - f[1] * lx - f[0] * lz, z = o.z + f[0] * lx - f[1] * lz; this.spots.add({ x, z, yaw: o.yaw + turn, id: this.nspot = (this.nspot || 0) + 1, ...how }, x, z, x, z); };
