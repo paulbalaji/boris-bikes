@@ -134,8 +134,9 @@ const tests = {
   async 'when it closes, a line that asked for two things gets both'() {
     const n = 6e7, f = path.join(site, 'two.bin'), ask = p => `GET /${p} HTTP/1.1\r\nHost: a\r\n\r\n`; writeFileSync(f, ''); truncateSync(f, n);
     for (const early of [true, false]) await another(1, { SITE: site }, async s => { // the signal comes with the first answer given or not yet given
-      const c = net.connect({ port: s.port, host: 'localhost', allowHalfOpen: true }); let got = 0, head = ''; c.on('error', () => {}); c.on('data', d => { got += d.length; if (head.length < 2000) head += d.toString('latin1').slice(0, 2000); }); c.on('end', () => c.end()); await new Promise(k => c.once('connect', k));
-      c.write(ask(early ? 'two.bin' : 'healthz') + ask('two.bin')); await till(() => got > 1000, 'the first of it'); c.pause(); await wait(100); s.kill('SIGTERM'); await wait(300); c.resume(); await till(() => c.destroyed, 'the rest', 8000); assert(got > (early ? 2 : 1) * n, `${got} bytes`); await till(() => s.left !== undefined, 'the end', 5000); assert.equal(s.left, 0);
+      const c = net.connect({ port: s.port, host: 'localhost', allowHalfOpen: true }); let got = 0, zeros = 0; // the file is all zeros, and nothing else is
+      c.on('error', () => {}); c.on('data', d => { got += d.length; for (let i = 0; i < d.length; i++) if (!d[i]) zeros++; }); c.on('end', () => c.end()); await new Promise(k => c.once('connect', k));
+      c.write(ask(early ? 'two.bin' : 'healthz') + ask('two.bin')); await till(() => got > 1000, 'the first of it'); c.pause(); await wait(100); s.kill('SIGTERM'); await wait(300); c.resume(); await till(() => c.destroyed, 'the rest', 8000); assert.equal(zeros, (early ? 2 : 1) * n); await till(() => s.left !== undefined, 'the end', 5000); assert.equal(s.left, 0);
     });
   },
   async 'it says that it is not well without the game'() { const f = path.join(site, 'index.html'), ask = async () => { const r = await fetch(`http://${at}/healthz`); return [r.status, await r.text()]; }; renameSync(f, f + '-'); try { assert.deepEqual(await ask(), [503, 'no index.html in SITE']); } finally { renameSync(f + '-', f); } assert.deepEqual(await ask(), [200, 'ok']); },
