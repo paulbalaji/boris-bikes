@@ -7,6 +7,7 @@ const WEST = [[-109.13, 1.61, -73.02, 1.53], [-67.36, 1.52, -26.21, 1.43], [-21.
 const EAST = [[-72.45, -14.07, -108.7, -14.6], [-25.54, -14.17, -67.73, -14.08], [28.5, -14.28, -21.03, -14.18], [75.68, -14.38, 33.56, -14.29], [116.18, -14.46, 79.71, -14.39]];
 const RISE = [[-3.95, -1.95], [-4.6, -1.82], [-5.1, -1.7], [-4.6, -1.82], [-3.95, -1.95]]; // springing and crown: the middle arch is the widest and the highest
 const NOSE = { 1: [2.4, 2.45, 2.5, 3.0], '-1': [2.55, 2.65, 2.1, 2.3] }; // how far the map's pier heads stand out
+import { bridge } from './_bridge.js';
 export const meta = {
   id: 'battersea_bridge', name: 'Battersea Bridge',
   about: 'Whistler painted the wooden bridge that stood here before. Ships kept hitting it, so Bazalgette built this one in iron.',
@@ -16,15 +17,15 @@ export const meta = {
 const G = 0x2f5142, G2 = 0x3d6552, G3 = 0x233e33, DARK = 0x131d19, AU = 0xd0a345, LEAF = 0xe0b352, GRAN = 0x98938a, GRAN2 = 0xaaa59a, GRAN3 = 0x827d74, LAMP = 0xffe2b0;
 
 export function build(k, detail) {
-  const { THREE, box, plate, paint, shade, prism, quads, oct, bar, ring } = k, far = detail > 0, S = {}, extra = [], put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o);
-  const add = (s, ...g) => { (S[s] ??= []).push(...g.flat(5).filter(Boolean)); };
+  const { THREE, box, prism, quads, oct, bar, ring } = k, far = detail > 0, extra = [];
+  const { S, put, add, ext, face, strip, at, tide } = bridge(k);
 
-  const ext = (prof, L, hex) => put(plate(prof.map(([w, y]) => [-w, y]), L, hex), { rot: [0, Math.PI / 2, 0] }); // section [outward, up] run along x
-  const face = (pts, hex, x = 0, y = 0, z = 0) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p)))); return paint(g, hex, x, y, z); };
-  const strip = (w, h, d, hex, x, y, z, s = 1) => { const a = w / 2, b = h / 2, g = quads([[[-a, -b, d], [a, -b, d], [a, b, d], [-a, b, d]], [[a, -b, d], [a, -b, 0], [a, b, 0], [a, b, d]], [[-a, -b, 0], [-a, -b, d], [-a, b, d], [-a, b, 0]]], hex); if (s < 0) g.rotateY(Math.PI); return g.translate(x, y, z); }; // a raised strip: front and two sides only
+ // section [outward, up] run along x
 
-  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), at = (g, x, y, z, ry = 0) => put(g, { at: [x, y, z], rot: [0, ry, 0] }), css = x => '#' + x.toString(16).padStart(6, '0');
-  const tide = g => shade(g, (x, y, z, c) => { if (y < -4.3) c.multiply(new THREE.Color(.5, .55, .42)); else if (y < -3.6) c.multiplyScalar(.82); });
+ // a raised strip: front and two sides only
+
+  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), css = x => '#' + x.toString(16).padStart(6, '0');
+
   const cards = [], Y0 = .14, Y1 = 1.02;
   const drawLattice = (c, w, h) => { // paired little columns, stilted Moorish arches, and interlacing above
     c.fillStyle = css(DARK); c.fillRect(0, 0, w, h); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(120,150,150,.28)'); g.addColorStop(1, 'rgba(120,150,150,.08)'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.lineCap = 'round';

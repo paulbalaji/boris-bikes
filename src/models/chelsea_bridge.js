@@ -5,6 +5,7 @@ const DX = .11338, DZ = .99355, TURN = -Math.atan2(DZ, DX), map = (u, v) => [u *
 const WEST = [[-82.77, 2.88], [-34.54, 2.6], [-32.14, 4.55], [-30.2, 2.55], [73.3, 2.27], [75.38, 4.67], [77.8, 2.21], [122.34, 1.18]];
 const EAST = [[121.76, -24.79], [78.36, -24.22], [75.72, -27.04], [72.45, -24.2], [-29.15, -23.9], [-32.15, -26.88], [-34.95, -23.88], [-69.34, -23.69], [-82.35, -26.36]];
 const TU = [-32.2, 75.55], CV = { 1: -1.15, '-1': -20.45 }; // towers and cables stand between the road and the footways
+import { bridge } from './_bridge.js';
 export const meta = {
   id: 'chelsea_bridge', name: 'Chelsea Bridge',
   about: 'Built with materials from across the Empire, down to timbers from British Columbia. Gilded galleons sail on its corner lamp posts.',
@@ -15,15 +16,15 @@ export const meta = {
 const WHITE = 0xe6e6e0, WHITE2 = 0xd3d5d1, RED = 0xa82a28, RED2 = 0x8c2322, BAL = 0x8499aa, BAL2 = 0x6c8294, GRAN = 0x9d978d, GRAN2 = 0xaea89d, AU = 0xd6a53f, LAMP = 0xfff0d2, LED = 0xcfd8ee;
 
 export function build(k, detail) {
-  const { THREE, box, plate, paint, shade, prism, quads, oct, bar } = k, far = detail > 0, S = {}, extra = [], V = p => new THREE.Vector3(...p), put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o);
-  const add = (s, ...g) => { (S[s] ??= []).push(...g.flat(5).filter(Boolean)); };
+  const { THREE, box, plate, prism, quads, oct, bar } = k, far = detail > 0, extra = [], V = p => new THREE.Vector3(...p);
+  const { S, put, add, ext, face, strip, at, tide } = bridge(k);
 
-  const ext = (prof, L, hex) => put(plate(prof.map(([w, y]) => [-w, y]), L, hex), { rot: [0, Math.PI / 2, 0] }); // section [outward, up] run along x
-  const face = (pts, hex, x = 0, y = 0, z = 0) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p)))); return paint(g, hex, x, y, z); };
-  const strip = (w, h, d, hex, x, y, z, s = 1) => { const a = w / 2, b = h / 2, g = quads([[[-a, -b, d], [a, -b, d], [a, b, d], [-a, b, d]], [[a, -b, d], [a, -b, 0], [a, b, 0], [a, b, d]], [[-a, -b, 0], [-a, -b, d], [-a, b, d], [-a, b, 0]]], hex); if (s < 0) g.rotateY(Math.PI); return g.translate(x, y, z); }; // a raised strip: front and two sides only
+ // section [outward, up] run along x
 
-  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), at = (g, x, y, z, ry = 0) => put(g, { at: [x, y, z], rot: [0, ry, 0] }), css = x => '#' + x.toString(16).padStart(6, '0');
-  const tide = g => shade(g, (x, y, z, c) => { if (y < -4.3) c.multiply(new THREE.Color(.5, .55, .42)); else if (y < -3.6) c.multiplyScalar(.82); });
+ // a raised strip: front and two sides only
+
+  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), css = x => '#' + x.toString(16).padStart(6, '0');
+
   // ---------- balustrade on both faces, and the white edge of the deck
   const cards = [];
   const drawBars = (c, w, h) => { c.fillStyle = '#56636d'; c.fillRect(0, 0, w, h); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(20,28,34,.55)'); g.addColorStop(.35, 'rgba(20,28,34,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); const n = 14; for (let i = 0; i < n; i++) { const x = (i + .5) * w / n; c.fillStyle = '#3f4b55'; c.fillRect(x + 3, 0, 8, h); c.fillStyle = css(BAL2); c.fillRect(x - 6, 0, 13, h); c.fillStyle = css(BAL); c.fillRect(x - 6, 0, 8, h); } c.fillStyle = css(BAL2); c.fillRect(0, h * .17, w, 11); c.fillStyle = css(BAL); c.fillRect(0, h * .17 - 3, w, 9); };

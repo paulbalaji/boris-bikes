@@ -7,6 +7,7 @@ const WEST = [[-145.54, 7.96, -109.07, 7.78], [-104.69, 7.76, -60.61, 7.54], [-5
 const EAST = [[-109.22, -17.88, -145.72, -18], [-60.76, -17.71, -104.75, -17.86], [-10.76, -17.53, -56.2, -17.69], [38.41, -17.68, -6.22, -17.52], [76.73, -17.87, 42.87, -17.7]];
 const LOOSE = [[-147.54, 8.6, -145.54, 8.4], [-145.72, -18, -147.06, -19.09], [-147.06, -19.09, -153.54, -18.94], [-153.52, -15.8, -159.85, -15.92]]; // short ends of the map's wall, without an arch
 const PIER = [-106.9, -58.45, -8.4, 40.65], NOSE = { 1: [6.4, 5.95, 6.45, 5.7], '-1': [5.3, 6.4, 6.25, 6.95] }; // how far the map's pier heads stand out
+import { bridge } from './_bridge.js';
 export const meta = {
   id: 'vauxhall_bridge', name: 'Vauxhall Bridge',
   about: "Lean over: eight bronze women stand on the piers, unseen from the road. One of them holds a small St Paul's Cathedral.",
@@ -16,15 +17,15 @@ export const meta = {
 const RED = 0x8f2822, RED2 = 0xa23128, RED3 = 0x6f211d, OR = 0xe09a35, OR2 = 0xc98228, BLUE = 0x3f6ea3, WHITE = 0xe4e2d8, DARK = 0x231615, GRAN = 0x9b968c, GRAN2 = 0xafaa9e, GRAN3 = 0x858076, BRONZE = 0x6e6448, LAMP = 0xffe9c4;
 
 export function build(k, detail) {
-  const { THREE, box, plate, paint, shade, prism, quads, oct, bar } = k, far = detail > 0, S = {}, extra = [], put = (g, o) => k.put(Array.isArray(g) ? g.flat(5).filter(Boolean) : g, o);
-  const add = (s, ...g) => { (S[s] ??= []).push(...g.flat(5).filter(Boolean)); };
+  const { THREE, box, plate, paint, shade, prism, quads, oct, bar } = k, far = detail > 0, extra = [];
+  const { S, put, add, ext, strip, at, tide } = bridge(k);
 
-  const ext = (prof, L, hex) => put(plate(prof.map(([w, y]) => [-w, y]), L, hex), { rot: [0, Math.PI / 2, 0] }); // section [outward, up] run along x
-  const face = (pts, hex, x = 0, y = 0, z = 0) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p)))); return paint(g, hex, x, y, z); };
-  const strip = (w, h, d, hex, x, y, z, s = 1) => { const a = w / 2, b = h / 2, g = quads([[[-a, -b, d], [a, -b, d], [a, b, d], [-a, b, d]], [[a, -b, d], [a, -b, 0], [a, b, 0], [a, b, d]], [[-a, -b, 0], [-a, -b, d], [-a, b, d], [-a, b, 0]]], hex); if (s < 0) g.rotateY(Math.PI); return g.translate(x, y, z); }; // a raised strip: front and two sides only
+ // section [outward, up] run along x
 
-  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), at = (g, x, y, z, ry = 0) => put(g, { at: [x, y, z], rot: [0, ry, 0] }), css = x => '#' + x.toString(16).padStart(6, '0');
-  const tide = g => shade(g, (x, y, z, c) => { if (y < -4.3) c.multiply(new THREE.Color(.5, .55, .42)); else if (y < -3.6) c.multiplyScalar(.82); });
+ // a raised strip: front and two sides only
+
+  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), css = x => '#' + x.toString(16).padStart(6, '0');
+
   // ---------- low steel parapet, a boxed beam below it, and the arch
   function parapet(L) {
     const P = [], n = Math.max(1, Math.round(L / 2.4)), p = L / n, E = L + .1;
