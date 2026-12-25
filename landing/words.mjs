@@ -1,7 +1,7 @@
 // The words of the landing page that are also given to search engines and AI assistants, so that all three always say the same. Used by tools/landing.mjs.
-/** One London day: the films behind the first screen. light and rain: what the ride starts with; at: where it starts (metres, as in the game) and which way it faces (degrees from north). */
+/** One London day: the films behind the first screen. fine: there is an AV1 copy too; light and rain: what the ride starts with; at: where it starts (metres, as in the game) and which way it faces (degrees from north). */
 export const DAY = [
-  { id: 'westminster', hour: '8:10', place: 'Westminster Bridge', when: 'in the morning', light: 'morning', at: [480, 782, 270] },
+  { id: 'westminster', fine: 1, hour: '8:10', place: 'Westminster Bridge', when: 'in the morning', light: 'morning', at: [480, 782, 270] },
   { id: 'mall', hour: '13:00', place: 'The Mall', when: 'after lunch', light: 'noon', at: [-600, 510, 236] },
   { id: 'stpauls', hour: '18:40', place: 'St Paul’s', when: 'in the golden hour', light: 'golden', at: [1840, -652, 80] },
   { id: 'tower', hour: '19:50', place: 'Tower Bridge', when: 'at sunset', light: 'golden', at: [3660, 262] },

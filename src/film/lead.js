@@ -5,7 +5,7 @@ import { model } from '../world.js';
 import { single } from '../kit.js';
 import { Ride, track, smooth, ramp } from './track.js';
 
-/** Where the lead is at any time of the shot, from the shot's `lead`: { ride: { pts, speed, start, side }, from, walk: { pts, speed }, bike: [[t, [x, z, yaw degrees]], ...], acts: [[t, 'action'], ...], wheelie: [[t, degrees], ...], look } */
+/** Where the lead is at any time of the shot, from the shot's `lead`: { ride: { pts, speed, start, side }, gear: how far the cranks turn in a metre (radians), from, walk: { pts, speed }, bike: [[t, [x, z, yaw degrees]], ...], acts: [[t, 'action'], ...], wheelie: [[t, degrees], ...], look } */
 export class Part {
   constructor(o, height, star) { this.o = o; this.star = star && o.hero ? star : null; this.height = height; const R = r => new Ride(r.pts, r.speed, height, r); if (o.ride) this.ride = R(o.ride); if (o.walk) this.walk = R(o.walk); this.tip = track(o.wheelie ?? 0); this.from = o.from ?? 0; this.acts = o.acts || [[0, 'ride']]; this.bikeAt = o.bike ? track(o.bike.map(([t, p]) => [t, p])) : null; }
   act(t) { let i = 0; while (i + 1 < this.acts.length && this.acts[i + 1][0] <= t) i++; const [a, name, more] = this.acts[i]; return { name, k: t - a, len: (this.acts[i + 1]?.[0] ?? 99) - a, prev: this.acts[i - 1]?.[1], ...(more || {}) }; }
@@ -13,7 +13,7 @@ export class Part {
   play(t) { const L = this.o.hero; let i = 0; while (i + 1 < L.length && L[i + 1][0] <= t) i++; const [a, name, m = {}] = L[i], d = m.dock || this.o.dock, o = { ...this.o.how, ...m, frame: { x: d[0], z: d[1], yaw: d[2] * Math.PI / 180 } }, k = (t - a) * (m.rate ?? 1) + (m.k0 ?? 0), w = this.star.where(name, k, o), foot = name === 'hire', q = { ...w, bump: 0, pedal: 1, act: { name }, riding: !foot, t, s: w.roll * .31, star: { name, k, o } }; if (foot) { q.x = w.hx; q.z = w.hz; } q.y = this.height(q.x, q.z); return outOf(q); }
   at(t) {
     if (this.star) return this.play(t);
-    const A = this.act(t), riding = !this.walk || t >= this.from, q = riding ? this.ride.at(t - (this.walk ? this.from : 0), this.o.ride.side || 0) : this.walk.at(t), p = this.tip(t) * Math.PI / 180; q.pitch = p; q.act = A; q.riding = riding; q.t = t; q.roll = q.s / .31; q.pedal = this.o.coast ? track(this.o.coast)(t) : 1; q.crank = q.s * .62 * 1.05;
+    const A = this.act(t), riding = !this.walk || t >= this.from, q = riding ? this.ride.at(t - (this.walk ? this.from : 0), this.o.ride.side || 0) : this.walk.at(t), p = this.tip(t) * Math.PI / 180; q.pitch = p; q.act = A; q.riding = riding; q.t = t; q.roll = q.s / .31; q.pedal = this.o.coast ? track(this.o.coast)(t) : 1; q.crank = q.s * (this.o.gear ?? .651);
     if (!riding) { q.lean = 0; if (this.bikeAt) { const [x, z, a] = this.bikeAt(t); q.bike = { x, z, yaw: a * Math.PI / 180, y: q.y }; } }
     return outOf(q);
   }

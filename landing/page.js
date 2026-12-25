@@ -12,8 +12,9 @@ self.RIDE = new Promise(ride => {
   let [front, back] = $$('.film video'), now = 0, busy = false, want = null, held = false, seen = true, touched = false, chosen = null;
   const tell = () => { const d = DAY[now]; from.innerHTML = 'You set off from <b></b>, <span></span>.'; const [b, s] = from.children; b.textContent = chosen ? chosen[0].split(',')[0] : d.place; s.textContent = d.when; };
   const mark = i => { now = i; faces.forEach((b, k) => { b.setAttribute('aria-pressed', k === i); b.classList.remove('wait'); b.style.setProperty('--ran', k < i ? 1 : 0); }); tell(); };
+  const av1 = !!document.createElement('video').canPlayType('video/mp4; codecs="av01.0.09M.10"'), film1 = i => src(i) + (DAY[i].fine && av1 && !slim.matches ? '-av1' : '') + '.mp4';
   /** Gets a film ready behind the one that is playing. Resolves to false if it cannot be had. */
-  const load = i => { const v = back; if (v.dataset.i === String(i) && v.ready) return v.ready; v.dataset.i = i; v.preload = 'auto'; return v.ready = new Promise(ok => { const end = r => { clearTimeout(late); v.oncanplaythrough = v.onerror = null; ok(r); }, late = setTimeout(() => end(v.readyState > 2), 12000); v.oncanplaythrough = () => end(true); v.onerror = () => end(false); v.src = src(i) + '.mp4'; v.load(); }); };
+  const load = i => { const v = back; if (v.dataset.i === String(i) && v.ready) return v.ready; v.dataset.i = i; v.preload = 'auto'; return v.ready = new Promise(ok => { const end = r => { clearTimeout(late); v.oncanplaythrough = v.onerror = null; ok(r); }, late = setTimeout(() => end(v.readyState > 2), 12000); v.oncanplaythrough = () => end(true); v.onerror = () => { if (!v.src.endsWith('-av1.mp4')) return end(false); v.src = src(i) + '.mp4'; v.load(); }; v.src = film1(i); v.load(); }); };
   const go = v => { if (!held && seen && !document.hidden) v.play().catch(() => {}); };
   /** The bus goes by, and behind it somebody else is riding. */
   async function change(i) {
