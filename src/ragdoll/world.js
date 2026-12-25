@@ -1,10 +1,6 @@
-import { QI, add, cross, dot, len, mad, mul, norm, qfromto, qrot, sat, sub, vlerp } from './math.js';
+import { QI, add, cross, dot, len, mad, mul, qfromto, sub, vlerp } from './math.js';
 const RAY = 5; // the layer of the rays that look for ground and things: no body is in it
-export const World = class i {
-  static async create(t, n = {}) {
-    let s = await t(n.wasm || {});
-    return new i(s, n);
-  }
+export const World = class {
   constructor(t, { gravity: n = -9.81, dt: s = 1 / 240 } = {}) {
     this.J = t;
     this.dt = s;
@@ -45,15 +41,10 @@ export const World = class i {
     this.bodies = new Map(); // by index
     this.at = new Map(); // the same by address, as the engine's callbacks name them
     this.loose = [];
-    this.hazards = new Set();
-    this.grabs = [];
     this.groups = 0;
-    this.time = 0;
-    this.contactSink = null;
     this._setupContacts();
     this._setupRays(a);
     this._v = new t.Vec3();
-    this._v2 = new t.Vec3();
     this._r = new t.RVec3();
     this._q = new t.Quat(0, 0, 0, 1);
   }
@@ -107,10 +98,9 @@ export const World = class i {
           return;
         }
         let g = this.xyz(j.GetWorldSpaceContactPointOn1(0)),
-          x = sub(d.velAt(g), f.velAt(g)),
-          S = dot(x, E);
-        d.sink && d.sink.onContact(d, f, mul(E, -1), y, { p: g, v: S, rel: x });
-        f.sink && f.sink.onContact(f, d, E, y, { p: g, v: S, rel: mul(x, -1) });
+          S = dot(sub(d.velAt(g), f.velAt(g)), E);
+        d.sink && d.sink.onContact(d, f, mul(E, -1), y, { p: g, v: S });
+        f.sink && f.sink.onContact(f, d, E, y, { p: g, v: S });
         d.onHit && d.onHit(f, g, S);
         f.onHit && f.onHit(d, g, S);
       };
@@ -129,23 +119,17 @@ export const World = class i {
       bpf: new t.BroadPhaseLayerFilter(),
       sf: new t.ShapeFilter(),
       any: new t.BodyFilter(),
-      but: new t.BodyFilterJS(),
-      // what a ray may meet, a bit for each layer: things that stand or are moved, only what is moved, or people
-      lay: { 3: new t.DefaultObjectLayerFilter(pairs, RAY), 2: new t.SpecifiedObjectLayerFilter(1), 4: new t.SpecifiedObjectLayerFilter(2) },
+      lay: new t.DefaultObjectLayerFilter(pairs, RAY),
     };
-    this._skip = null;
-    this._ray.but.ShouldCollide = () => true;
-    this._ray.but.ShouldCollideLocked = (n) => !this._skip.has(this.at.get(n)?.idx);
     this._rayObj = new t.RRayCast(new t.RVec3(0, 0, 0), new t.Vec3(0, -1, 0));
   }
-  ray(t, n, s = 10, A = 3, a = null) {
+  ray(t, n, s) {
     let c = this._ray;
     if (
-      ((this._skip = a),
-      c.col.Reset(),
+      (c.col.Reset(),
       (this._rayObj.mOrigin = this.tr(t)),
       (this._rayObj.mDirection = this.tv(mul(n, s))),
-      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, c.lay[A], a ? c.but : c.any, c.sf),
+      this.sys.GetNarrowPhaseQuery().CastRay(this._rayObj, c.set, c.col, c.bpf, c.lay, c.any, c.sf),
       !c.col.HadHit())
     )
       return null;
@@ -191,16 +175,13 @@ export const World = class i {
       }
       case 'compound': {
         s = new n.StaticCompoundShapeSettings();
-        for (let A of t.parts) s.AddShape(this.V(A.pos || [0, 0, 0]), this.Q(A.q || QI), this.shapeSettings(A), 0);
+        for (let A of t.parts) s.AddShape(this.V(A.pos || [0, 0, 0]), this.Q(A.q || QI), this.shape(A), 0);
         break;
       }
       default:
         throw new Error('shape ' + t.type);
     }
     return s;
-  }
-  shapeSettings(t) {
-    return this.shape(t);
   }
   add(t) {
     let n = this.J,
@@ -221,9 +202,7 @@ export const World = class i {
     c.mMaxAngularVelocity = t.maxW ?? 40;
     c.mMaxLinearVelocity = 90;
     c.mAllowSleeping = t.sleep ?? true;
-    t.sensor && (c.mIsSensor = true);
     t.ccd && (c.mMotionQuality = n.EMotionQuality_LinearCast);
-    t.kinVsStatic && (c.mCollideKinematicVsNonDynamic = true);
     t.mass &&
       ((c.mOverrideMassProperties = n.EOverrideMassProperties_CalculateInertia), (c.mMassPropertiesOverride.mMass = t.mass), t.inertia && (c.mInertiaMultiplier = t.inertia));
     t.group && (c.mCollisionGroup = this.keep(new n.CollisionGroup(t.group.filter, t.group.id, t.group.sub)));
@@ -236,8 +215,6 @@ export const World = class i {
     return (this.bodies.set(_.idx, _), this.at.set(_.ptr, _), _);
   }
   remove(t) {
-    this.hazards.delete(t);
-    this.grabs = this.grabs.filter((n) => n.body !== t);
     this.bi.RemoveBody(t.id);
     this.bi.DestroyBody(t.id);
     this.bodies.delete(t.idx);
@@ -269,57 +246,8 @@ export const World = class i {
     let c = a.castObject(p.Create(t.b, n.b), a.SwingTwistConstraint);
     return (this.sys.AddConstraint(c), a.destroy(p), this.tidy(), new Joint(this, c));
   }
-  nearestGrab(t, n) {
-    let s = null;
-    for (let A of this.grabs) {
-      let a = A.body,
-        p = add(a.p, qrot(a.q, A.a)),
-        c = add(a.p, qrot(a.q, A.b)),
-        l = sub(c, p),
-        _ = sat(dot(sub(t, p), l) / dot(l, l)),
-        u = mad(p, l, _),
-        d = len(sub(u, t));
-      d < n &&
-        (!s || d < s.d) &&
-        (s = {
-          p: u,
-          d,
-          g: A,
-          axis: norm(l),
-        });
-    }
-    return s;
-  }
-  point(t, n, s, A, { freq: a = 0, damp: p = 1, stiff: c = 0 } = {}) {
-    let l = this.J,
-      _ = new l.DistanceConstraintSettings();
-    if (
-      ((_.mSpace = l.EConstraintSpace_WorldSpace),
-      (_.mPoint1 = this.RV(s)),
-      (_.mPoint2 = this.RV(A)),
-      (_.mMinDistance = 0),
-      (_.mMaxDistance = 0),
-      a && ((_.mLimitsSpringSettings.mFrequency = a), (_.mLimitsSpringSettings.mDamping = p)),
-      c)
-    ) {
-      let d = _.mLimitsSpringSettings;
-      d.mMode = l.ESpringMode_StiffnessAndDamping;
-      d.mStiffness = c;
-      d.mDamping = p;
-    }
-    let u = _.Create(t.b, n.b);
-    return (
-      this.sys.AddConstraint(u),
-      l.destroy(_),
-      this.tidy(),
-      {
-        remove: () => this.sys.RemoveConstraint(u),
-      }
-    );
-  }
   step() {
     this.jolt.Step(this.dt, 1);
-    this.time += this.dt;
   }
 };
 const Body = class {
@@ -332,7 +260,6 @@ const Body = class {
     this.def = s;
     this.sink = null;
     this.onHit = null;
-    this.tag = s.tag || null;
     this.mass = s.mass || 0;
     this.p = (s.pos || [0, 0, 0]).slice();
     this.q = (s.q || QI).slice();
@@ -364,8 +291,8 @@ const Body = class {
   normalAt(t, n) {
     return this.w.xyz(this.b.GetWorldSpaceSurfaceNormal(t, this.w.tr(n)));
   }
-  force(t, n) {
-    n ? this.b.AddForce(this.w.tv(t), this.w.tr(n)) : this.b.AddForce(this.w.tv(t));
+  force(t) {
+    this.b.AddForce(this.w.tv(t));
   }
   torque(t) {
     this.b.AddTorque(this.w.tv(t));
@@ -387,9 +314,6 @@ const Body = class {
   motion(t) {
     let n = this.w.J;
     this.w.bi.SetMotionType(this.id, t === 'kinematic' ? n.EMotionType_Kinematic : n.EMotionType_Dynamic, n.EActivation_Activate);
-  }
-  friction(t) {
-    this.b.SetFriction(t);
   }
   layer(t) {
     this.w.bi.SetObjectLayer(this.id, t);

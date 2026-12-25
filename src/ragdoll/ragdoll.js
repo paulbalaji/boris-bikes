@@ -33,7 +33,7 @@ import {
   yawOf,
 } from './math.js';
 import { BONES, I, NAMES, PARENT, SIDE, limbOf, solveLimb } from './rig.js';
-import { applyHits, react, siteAt } from './react.js';
+import { ebb, react, siteAt } from './react.js';
 import { toWorld } from './clips.js';
 import { plantFeet } from './feet.js';
 import { balance, startBalance } from './balance.js';
@@ -47,7 +47,6 @@ const DEFAULTS = {
   cheat: 0.28,
   skill: 1,
   tone: 1,
-  getup: true,
 };
 export const Ragdoll = class {
   constructor(t, n, s, A = {}) {
@@ -59,7 +58,6 @@ export const Ragdoll = class {
       ...A,
     };
     this.rng = new Rng(A.seed ?? 7);
-    this.seed = A.seed ?? 7;
     let a = [],
       p = (_, u) => {
         let d = (y) => {
@@ -104,7 +102,6 @@ export const Ragdoll = class {
       return ((d.sink = this), (d.part = u), (d.owner = this), d);
     });
     this.b.forEach((_) => _.read());
-    this.comL = this.b.map((_) => sub(_.c, _.p));
     this.j = n.parts.map((_, u) => (u ? t.joint(this.b[_.parent], this.b[u], n.joint[u], _.joint) : null));
     this.armB = SIDE.map((_) => limbOf(n, _.arm, _.fore, _.hand, null));
     this.legB = SIDE.map((_) => limbOf(n, _.thigh, _.calf, _.foot, [1, 0, 0]));
@@ -126,36 +123,27 @@ export const Ragdoll = class {
     this.D = new Float32Array(BONES).fill(1);
     this.F = new Float32Array(BONES).fill(1);
     this.shock = new Float32Array(BONES);
-    this.weak = new Float32Array(BONES);
     this.touch = NAMES.map(() => ({
       t: -9,
       n: [0, 1, 0],
     }));
-    this.grip = [null, null];
     this.tone = 1;
-    this.stam = 1;
     this.rattle = 0;
-    this.jolt_ = null;
     this.dead = false;
     this.mode = 'anim';
     this.t = 0;
     this.modeT = 0;
     this.pain = 0;
-    this.wounds = [];
     this.flinch = {
       t: 9,
       t0: -9,
       dir: [0, 0, 1],
       amt: 0,
-      part: 0,
     };
     this.impact = 0;
     this.wind = 0;
     this.events = [];
-    this.pulses = [];
-    this.presses = [];
     this.rx = [];
-    this.rxN = 0;
     this.tender = {};
     this.numb = [0, 0];
     this.slip = [0, 0];
@@ -192,23 +180,14 @@ export const Ragdoll = class {
       },
     ];
     this.foe = null;
-    this.ext = [0, 0, 0];
-    this.extS = [0, 0, 0];
-    this.extY = 1.2;
     this.out = 0;
     this.yaw = A.yaw || 0;
-    this.look = null;
-    this.face = {
-      pain: 0,
-      eyes: 1,
-      mouth: 0,
-    };
     this.animRoot = {
       p: [...(A.pos || [0, 0, 0])],
       yaw: this.yaw,
     };
     this.anim = {
-      clip: s[A.clip || 'idle_neutral_01'],
+      clip: s.idle_neutral_01,
       t: this.rng.next() * 3,
       speed: 1,
       blend: null,
@@ -253,7 +232,7 @@ export const Ragdoll = class {
     return qrot(this.b[t].q, [1, 0, 0]);
   }
   groundAt(t, n = 0.9, s = 2.5) {
-    let A = this.w.ray([t[0], t[1] + n, t[2]], [0, -1, 0], n + s, 3);
+    let A = this.w.ray([t[0], t[1] + n, t[2]], [0, -1, 0], n + s);
     return A
       ? {
           y: A.p[1],
@@ -262,17 +241,16 @@ export const Ragdoll = class {
         }
       : null;
   }
-  /** A part t of this person touches n, which pushes it along A. hit: only where they first meet, the place p, how fast they close in and how they move past one another. */
+  /** A part t of this person touches n, which pushes it along A. hit: only where they first meet, the place p and how fast they close in. */
   onContact(t, n, A, c, hit) {
     let u = t.part,
       d = this.touch[u];
-    if (n.def.sensor) return;
     d.t = this.t;
     d.n = A;
-    hit && hit.v > 0.6 && this.onImpact(u, n, hit.p, A, hit.v, hit.rel);
+    hit && hit.v > 0.6 && this.onImpact(u, n, hit.p, A, hit.v);
     this.fric && (c.mCombinedFriction = Math.min(1.4, (this.b[u].def.friction * this.fric(u) * 1.15 * (n.def.friction ?? 0.7)) / 0.7));
   }
-  onImpact(t, n, s, A, a, p) {
+  onImpact(t, n, s, A, a) {
     let c = a * Math.sqrt(this.rig.parts[t].mass);
     this.impact = Math.max(this.impact, c);
     c > (this.soreE || 6) && ((this.soreE = c), (this.sore = t));
@@ -317,8 +295,6 @@ export const Ragdoll = class {
         t0: this.t,
         dir: A,
         amt: clamp(u / 4, 0.3, 1.1),
-        part: t,
-        kind: 'bump',
       };
       for (let d = 0; d < BONES; d++) this.shock[d] = Math.max(this.shock[d], sat(u / 7) * (d === t ? 1 : 0.6));
     }
@@ -346,11 +322,9 @@ export const Ragdoll = class {
       t0: this.t,
       dir: norm(n),
       amt: clamp(s / 50, 0.25, 1.2),
-      part: t,
-      kind: 'melee',
     };
     this.pain = Math.min(1, this.pain + s / 160);
-    A && ((n = norm(n)), react(this, siteAt(this, t, A, n), t, A, n, Math.min(s / 60, 1.6), 'bump'));
+    A && ((n = norm(n)), react(this, siteAt(this, t, A, n), t, A, n, Math.min(s / 60, 1.6)));
   }
   touching(t, n = 0.05) {
     return this.t - this.touch[t].t < n;
@@ -368,12 +342,11 @@ export const Ragdoll = class {
       if (u > 0.3) {
         let d = (((n.t % n.clip.dur) + n.clip.dur) % n.clip.dur) / n.clip.dur;
         p = [p[0] - _[0] * d, p[1], p[2] - _[2] * d];
-        let f = (n.pace = (u / n.clip.dur) * n.speed),
+        let f = (u / n.clip.dur) * n.speed,
           j = qrot(A, [0, 0, 1]);
         this.animRoot.p = mad(this.animRoot.p, j, f * t);
       } else {
         p = [0, p[1], 0];
-        n.pace = 0;
       }
     }
     a[0] = qmul(A, a[0]);
@@ -459,76 +432,19 @@ export const Ragdoll = class {
     this.setMode('anim');
     this._setKin(true);
   }
-  release() {
-    let t = this.held;
-    t && (t.con.remove(), this.w.remove(t.a), (this.held = null));
-  }
-  _hold(t) {
-    let n = this.held,
-      s = this.b[n.i],
-      A = add(s.p, qrot(s.q, n.off));
-    n.p = vdamp(n.p, n.to, 28, t);
-    let a = sub(n.p, A),
-      p = len(a);
-    n.a.moveTo(p > n.lag ? mad(A, a, n.lag / p) : n.p, QI);
-    n.now = A;
-    n.f = vdamp(n.f || [0, 0, 0], p > 1e-4 ? mul(a, (n.stiff * Math.min(p, n.lag)) / p) : [0, 0, 0], 40, t);
-  }
   dispose() {
-    this.release();
-    for (let t of this.grip) t && t.con && t.con.remove();
     for (let t of this.j) t && t.remove();
     for (let t of this.b) this.w.remove(t);
   }
   setMode(t) {
-    this.prev = this.mode;
     this.mode = t;
     this.modeT = 0;
   }
-  activate(t = 'hit') {
-    this.mode === 'anim' && ((this.lastPose = this.localPose()), this._setKin(false), this.read(), startBalance(this), (this.reason = t));
+  activate() {
+    this.mode === 'anim' && ((this.lastPose = this.localPose()), this._setKin(false), this.read(), startBalance(this));
   }
   localPose() {
     return this.b.map((t, n) => (PARENT[n] < 0 ? t.q.slice() : qmul(qconj(this.b[PARENT[n]].q), t.q)));
-  }
-  threats() {
-    let t = null;
-    for (let n of this.w.hazards) {
-      let s = sub(n.v, this.vel),
-        A = Math.hypot(s[0], s[2]);
-      if (A < 2.5) continue;
-      let a = [-s[0] / A, 0, -s[2] / A],
-        p = [a[2], 0, -a[0]],
-        c = sub(n.p, this.com);
-      if (!(dot(c, a) < 0 || len(c) > A * 0.7 + 5))
-        for (let l of [0, 0.3, -0.3]) {
-          let _ = mad(
-              [this.com[0], clamp(n.def.shape.type === 'compound' ? this.b[I.calfL].p[1] + 0.12 : n.p[1], this.b[I.footL].p[1] + 0.1, this.b[I.head].p[1] + 0.1), this.com[2]],
-              p,
-              l,
-            ),
-            u = this.w.ray(_, a, A * 0.65, 2);
-          if (u && u.body === n) {
-            let d = u.t / A;
-            (!t || d < t.eta) &&
-              (t = {
-                h: n,
-                eta: d,
-                dir: mul(a, -1),
-                at: u.p,
-                big: n.def.shape.type === 'compound',
-              });
-            break;
-          }
-        }
-    }
-    if (!t) {
-      this.threat && this.t - this.threat.t > 0.5 && (this.threat = null);
-      return;
-    }
-    this.react ??= this.rng.range(0.22, 0.5) * (this.opt.wary ?? 1);
-    t.t = this.t;
-    t.eta < Math.max(this.react, 0.05) && (this.threat || (this.threat0 = this.t), (this.threat = t), this.mode === 'anim' && this.activate('threat'));
   }
   base(t, n = 1, s = 1, A = 1) {
     for (let a = 1; a < BONES; a++) {
@@ -555,14 +471,14 @@ export const Ragdoll = class {
     for (let n = 1; n < BONES; n++) {
       let s = this.rig.parts[n].muscle,
         A = n === I.thighL || n === I.calfL ? this.numb[0] : n === I.thighR || n === I.calfR ? this.numb[1] : 0,
-        a = (1 - 0.85 * this.shock[n]) * (1 - this.weak[n] * 0.8) * (1 - 0.85 * Math.min(1, A)) * t,
+        a = (1 - 0.85 * this.shock[n]) * (1 - 0.85 * Math.min(1, A)) * t,
         p = s[1] * this.K[n] * a,
         c = s[0] * this.F[n] * (0.05 + 0.95 * a),
         l = s[2] * (this.D[n] * (0.12 + 0.88 * Math.sqrt(Math.max(a, 0))));
       this.j[n].drive(this.T[n], p, l, c);
     }
   }
-  reach(t, n, { w: s = 1, pole: A = null, ext: a = 0.97, K: p = 0.7, D: c = 1, F: l = 0.8, rel: _ = 'actual', palm: u = null, fingers: d = null } = {}) {
+  reach(t, n, { w: s = 1, pole: A = null, ext: a = 0.97, K: p = 0.7, D: c = 1, F: l = 0.8, palm: u = null, fingers: d = null } = {}) {
     let f = SIDE[t],
       j = this.armB[t],
       y = this.b[f.arm].p,
@@ -611,7 +527,7 @@ export const Ragdoll = class {
     let w = qrot(qconj(b), norm(sub(n, y)));
     return (this.mix(f.clav, qvec([0, -0.16 * f.s * Math.max(0, w[2]), 0.2 * f.s * Math.max(0, w[1] + 0.1)]), s), v);
   }
-  legTo(t, n, s, A, { pole: a = null, K: p = 1, D: c = 1, F: l = 1, ext: _ = 0.995, calfWorld: u = true } = {}) {
+  legTo(t, n, s, A, { pole: a = null, K: p = 1, D: c = 1, F: l = 1, ext: _ = 0.995 } = {}) {
     let d = SIDE[t],
       f = a || qrot(A, [0.1 * d.s, 0, 1]),
       j = solveLimb(this.legB[t], n, s, f, _);
@@ -688,70 +604,15 @@ export const Ragdoll = class {
     }
     this.addRot(I.neck, [0.22 * s * (A[2] < 0 ? 1 : -0.4), 0, 0]);
   }
-  nurse(t = 1, n = {}) {
-    let s = this.wounds[this.wounds.length - 1];
-    if (!s || this.dead) return false;
-    let A = this.t - s.t,
-      a = 1 - smooth(0.5, 1.4, A),
-      p = Math.max(t, a * 0.95) * smooth(0.07, 0.24, A);
-    if (p < 0.02) return false;
-    let c = this.b[s.part],
-      l = add(c.p, qrot(c.q, s.off)),
-      _ = NAMES[s.part],
-      u = 0;
-    if (_ === 'chest') {
-      let b = qrot(qconj(this.cq), sub(l, this.b[I.chest].p))[0];
-      if (Math.abs(b) > 0.09) {
-        let E = add(this.b[SIDE[b > 0 ? 0 : 1].arm].p, qrot(this.cq, [-Math.sign(b) * 0.035, -0.01, 0.075]));
-        len(sub(E, l)) < 0.24 && ((l = E), (u = Math.sign(b)));
-      }
-    }
-    let d = _.endsWith('L'),
-      f = _.endsWith('R'),
-      j = /arm|fore|hand/.test(_),
-      y = false;
-    return (
-      SIDE.forEach((b, E) => {
-        if (this.weak[b.arm] > 0.5 || (n.only !== undefined && n.only !== E) || (j && ((E === 0 && d) || (E === 1 && f)))) return;
-        let C = /spine|pelvis|thigh|calf/.test(_),
-          g = u ? (u > 0 ? 1 : 0) : d ? 0 : f || qrot(qconj(this.cq), sub(l, this.b[I.chest].p))[0] > 0 ? 1 : 0;
-        if (!C && E !== g && !j && n.only === undefined) return;
-        let v = add(this.b[s.part].c, [0, 0, 0]),
-          k = u ? norm(qrot(this.cq, [u * 0.35, 0.3, 0.9])) : norm(sub(l, v), this.fwd(I.chest)),
-          $ = norm(reject(sub(l, this.b[b.fore].p), k), this.left(I.chest)),
-          x = mad(mad(l, k, 0.035), $, -0.075),
-          S = E === g ? 0 : 0.05;
-        this.reach(E, mad(x, this.left(I.chest), S * b.s), {
-          w: p * (E === g ? 1 : 0.8),
-          ext: 0.98,
-          K: (n.K || 0.65) * (1 + 0.9 * a),
-          D: 1,
-          F: 0.6 + 0.6 * a,
-          palm: k,
-          fingers: $,
-          pole: qrot(this.cq, dot(sub(l, this.b[I.chest].p), this.left(I.chest)) * b.s < -0.03 ? [0.45 * b.s, -0.65, 0.6] : [0.75 * b.s, -0.55, -0.25]),
-        });
-        y = true;
-      }),
-      y
-    );
-  }
   update() {
     let t = this.w.dt;
-    if (
-      ((this.t += t),
-      (this.modeT += t),
-      (this.idleT += t),
-      (this._tick = (this._tick || 0) + 1),
-      !this.dead && this.w.hazards.size && this._tick % 4 === 0 && (this.mode === 'anim' || this.mode === 'balance' || this.mode === 'getup') && this.threats(),
-      this.mode === 'anim')
-    ) {
+    if (((this.t += t), (this.modeT += t), (this.idleT += t), (this._tick = (this._tick || 0) + 1), this.mode === 'anim')) {
       let n = this.animPose(t),
         s = this.fk(n.root, n.g);
       for (let A = 0; A < BONES; A++) this.b[A].moveTo(s[A], n.g[A]);
       if (this._wake) {
         let A = this._wake;
-        if (((this._wake = null), this.activate('bump'), (this.alarm = 1), !A.kin)) {
+        if (((this._wake = null), this.activate(), (this.alarm = 1), !A.kin)) {
           this.b[A.i].impulse(mul(A.J, 0.7), A.p);
           let a = PARENT[A.i];
           a >= 0 && this.b[a].impulse(mul(A.J, 0.3));
@@ -766,8 +627,7 @@ export const Ragdoll = class {
     this.read();
     this.decay(t);
     this.fric = null;
-    this.held && this._hold(t);
-    applyHits(this, t);
+    ebb(this, t);
     this.mode === 'balance' && balance(this, t);
     this.mode === 'fall' && fall(this, t);
     (this.mode === 'fall' || this.mode === 'ground') && this._tick % 4 === 0 && readyGetup(this);
@@ -802,10 +662,7 @@ export const Ragdoll = class {
       (this.alarm = Math.max(0, (this.alarm || 0) - t * 0.35)),
       this.dead)
     ) {
-      let s = this.t - this.deadT,
-        A = this.how === 'instant' ? 0.1 : this.how === 'slump' ? 1.6 : this.how === 'ko' ? 0.22 : 0.6,
-        a = this.how === 'instant' ? 0.015 : this.how === 'ko' ? 0.05 : 0.03;
-      this.tone = lerp(1, a, smooth(this.how === 'slump' ? 0.25 : 0, A, s));
+      this.tone = lerp(1, 0.05, smooth(0, 0.22, this.t - this.deadT));
     } else this.tone = damp(this.tone, this.opt.tone, 3, t);
   }
 };

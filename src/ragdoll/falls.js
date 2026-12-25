@@ -1,6 +1,6 @@
 // The small physics world round the people who are down: the ground, walls, posts, cars and the bike near them, and the way from the game's bones to the ragdoll's and back.
 // Its axes are the game's; only the origin moves, so that numbers stay small. Game people face -z when their yaw is 0 and yaw grows to the right; ragdolls face +z and theirs grows to the left.
-import { add, clamp, cross, len, mul, norm, qconj, qmul, qrot, qyaw, sub, toQ, toM } from './math.js';
+import { add, clamp, cross, len, mul, qconj, qmul, qyaw, sub, toQ, toM } from './math.js';
 import { World } from './world.js';
 import { I, makeRig, skinOf } from './rig.js';
 import { HIP, fitClips, readClips } from './clips.js';
@@ -104,7 +104,6 @@ export class Falls {
       d.read();
       startFall(d, 'air');
     } else startBalance(d);
-    d.reason = 'bike';
     d.alarm = 1;
     const F = { p, d, rig, how, t: 0, still: 0, held: [], m: Array.from({ length: 22 }, () => new Float64Array(12)) };
     this.bones(F);
