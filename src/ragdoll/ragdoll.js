@@ -307,7 +307,8 @@ export const Ragdoll = class {
           kin: _ > 1e3,
         });
     else if (_ && !n.owner && !this.dead) {
-      let u = Math.min(_, 60) * a;
+      // whoever gets up against a bike that stands still is not knocked over by it
+      let u = Math.min(_, 60) * (this.mode === 'getup' ? Math.min(a, dot(n.velAt(s), A)) : a);
       u > 6 && this.t - this.flinch.t0 > 0.12 && this.feel(t, mul(A, 1), u, s);
     }
   }
