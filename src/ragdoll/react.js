@@ -87,24 +87,6 @@ sitePair('shin', 'shin', 'calf', [0, -0.2, 0], [0, 0, 1], 'shin');
 sitePair('calf', 'calf', 'calf', [0, -0.15, -0.01], [0, 0, -1], 'calf');
 sitePair('foot', 'foot', 'foot', [0.02, -0.05, 0.07], [0, 1, 0.2], 'foot');
 sitePair('ankle', 'ankle', 'foot', [0, -0.02, 0], [1, 0, 0], 'ankle');
-export function siteOn(i, t) {
-  let n = SITES[t],
-    s = i.b[n.part].read(),
-    A = qrot(s.q, n.n),
-    a = add(s.p, qrot(s.q, n.o)),
-    p = (i._own ??= new Set(i.b.map((l) => l.idx)));
-  p.delete(s.idx);
-  let c = i.w.ray(mad(a, A, 0.4), mul(A, -1), 0.6, 4, p);
-  return (
-    p.add(s.idx),
-    {
-      part: n.part,
-      p: c && c.body === s ? c.p : mad(a, A, 0.05),
-      n: A,
-      site: n,
-    }
-  );
-}
 export function siteAt(i, t, n, s) {
   let A = i.b[t],
     a = qconj(A.q),
@@ -494,62 +476,6 @@ const sideOf = (i) => {
   let t = NAMES[i];
   return t.endsWith('L') ? 0 : t.endsWith('R') ? 1 : -1;
 };
-export function strike(i, t, n, s, { kind: A = 'punch', J: a, power: p = 1, from: c } = {}) {
-  let l = KIND[A] || KIND.punch;
-  a = (a ?? l.J) * (a === undefined ? p : 1);
-  s = norm(s);
-  i.activate(A);
-  let _ = siteAt(i, t, n, s),
-    u = sat(a / l.ref),
-    d = t === I.clavL || t === I.clavR ? I.chest : t === I.toeL ? I.footL : t === I.toeR ? I.footR : t,
-    f = i.b[d];
-  i.pulses.push({
-    i: d,
-    off: qrot(qconj(f.q), sub(n, f.p)),
-    dir: s,
-    J: a,
-    v: l.v * (0.75 + 0.25 * Math.min(1.6, a / l.ref)),
-    dur: l.dur * i.rng.range(0.9, 1.15),
-    t: 0,
-  });
-  let j = A === 'push';
-  if ((shockAt(i, t, (j ? 0.25 : 0.35) + (j ? 0.4 : 0.65) * u), !j && A !== 'shot' && A !== 'slap')) {
-    let y = cross(sub(n, i.com), s)[1],
-      b = LEG.test(NAMES[t]);
-    i.recoil = {
-      dir: norm([s[0], 0, s[2]], s),
-      J: a * (b ? 0.12 : A === 'punch' ? 1.05 : 0.6),
-      t: 0,
-      dur: 0.13,
-      tw: b ? 0 : clamp(y * 6, -1.6, 1.6) * Math.min(1.5, a / l.ref),
-    };
-    i.rattle = Math.min(1, i.rattle + (b ? 0.2 : 0.35) * u);
-  }
-  if (_.zone === 'crown' && !j)
-    for (let y of [1, -1])
-      i.pulses.push({
-        i: I.head,
-        off: [0, 0.08, 0.1 * y],
-        dir: [0, -y, 0],
-        J: 2.4 * u,
-        v: 9,
-        dur: 0.05,
-        t: 0,
-      });
-  if (i.mode === 'balance' && i.modeT < 0.02 && Math.hypot(i.vel[0], i.vel[2]) > 0.9) {
-    let y = LEG.test(NAMES[t]),
-      b = (a / l.ref) * (j ? 1 : l.pain);
-    i.rng.next() < (y ? 0.75 : 1.35) - 0.55 * b && (i.bal.grace = 0.85);
-  }
-  return (react(i, _, t, n, s, (a / l.ref) * ((j && REACT[_.zone].easy) || 1), A, c), _);
-}
-function shockAt(i, t, n) {
-  let s = i.shock;
-  s[t] = Math.max(s[t], n);
-  let A = PARENT[t];
-  A >= 0 && (s[A] = Math.max(s[A], 0.65 * n));
-  for (let a = 0; a < COUNT; a++) PARENT[a] === t && (s[a] = Math.max(s[a], 0.6 * n));
-}
 export function react(i, t, n, s, A, a, p = 'bump', c) {
   let l = KIND[p] || KIND.bump,
     _ = REACT[t.zone],
@@ -660,23 +586,6 @@ export function react(i, t, n, s, A, a, p = 'bump', c) {
 }
 export function knockOut(i, t = 2.5) {
   i.dead || ((i.dead = true), (i.out = t), (i.deadT = i.t), (i.how = 'ko'), (i.daze = 0));
-}
-export function press(i, t, n, s, { sec: A = 1e9 } = {}) {
-  i.activate('press');
-  let a = i.b[t],
-    p = {
-      i: t,
-      off: qrot(qconj(a.q), sub(n, a.p)),
-      F: s.slice(),
-      left: A,
-      set(c) {
-        this.F = c.slice();
-      },
-      stop() {
-        this.left = 0;
-      },
-    };
-  return ((p.site = siteAt(i, t, n, norm(s))), i.presses.push(p), (i.alarm = 1), p);
 }
 export function applyHits(i, t) {
   let n = [0, 0, 0],

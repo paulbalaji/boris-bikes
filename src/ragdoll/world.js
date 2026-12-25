@@ -78,9 +78,6 @@ export const World = class i {
   tv(t) {
     return (this._v.Set(t[0], t[1], t[2]), this._v);
   }
-  tv2(t) {
-    return (this._v2.Set(t[0], t[1], t[2]), this._v2);
-  }
   tr(t) {
     return (this._r.Set(t[0], t[1], t[2]), this._r);
   }
@@ -272,17 +269,6 @@ export const World = class i {
     let c = a.castObject(p.Create(t.b, n.b), a.SwingTwistConstraint);
     return (this.sys.AddConstraint(c), a.destroy(p), this.tidy(), new Joint(this, c));
   }
-  hazard(t, n = true) {
-    return (n ? this.hazards.add(t) : this.hazards.delete(t), t);
-  }
-  grab(t, n, s, A = 0.025) {
-    this.grabs.push({
-      body: t,
-      a: n,
-      b: s,
-      r: A,
-    });
-  }
   nearestGrab(t, n) {
     let s = null;
     for (let A of this.grabs) {
@@ -392,10 +378,6 @@ const Body = class {
     this.b.SetLinearVelocity(this.w.tv(t));
     n && this.b.SetAngularVelocity(this.w.tv(n));
   }
-  setOriginVel(t, n) {
-    let s = sub(this.c, this.p);
-    this.setVel(add(t, cross(n, s)), n);
-  }
   place(t, n) {
     this.w.bi.SetPositionAndRotation(this.id, this.w.tr(t), this.w.tq(n), this.w.J.EActivation_Activate);
   }
@@ -409,17 +391,8 @@ const Body = class {
   friction(t) {
     this.b.SetFriction(t);
   }
-  wake() {
-    this.w.bi.ActivateBody(this.id);
-  }
-  active() {
-    return this.b.IsActive();
-  }
   layer(t) {
     this.w.bi.SetObjectLayer(this.id, t);
-  }
-  sleepable(t) {
-    this.b.SetAllowSleeping(t);
   }
 };
 const Joint = class {
