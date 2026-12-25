@@ -29,7 +29,7 @@ export function build(k, detail) {       // k = everything exported by src/kit.j
 ## Rules
 - Metres, y up, ground at y=0. **Real dimensions**: look them up if unsure. A person is 1.75 m.
 - Street things, vehicles, animals and people: centred on the origin, **front faces -z** (away from +z). `wallWith`, `plate`, `card` and `pediment` face +z, so turn them with `rot: [0, Math.PI, 0]` where needed.
-- Landmarks: modelled in true map orientation, **x = east, z = south** (north is -z), origin at `meta.at`. Get footprints, heights, neighbours and roads from `node tools/find.mjs --site LAT,LON RADIUS`, positions of named things from `node tools/find.mjs "regex"`. Match the footprint; do not block roads. Only list in `replaces` buildings your model really covers.
+- Landmarks: modelled in true map orientation, **x = east, z = south** (north is -z), origin at `meta.at`. Get footprints, heights, neighbours and roads from `node tools/find.mjs --site LAT,LON RADIUS`, positions of named things from `node tools/find.mjs "regex"` (needs `work/features.json`, which `tools/features.py` makes from an OpenStreetMap extract). Match the footprint; do not block roads. Only list in `replaces` buildings your model really covers.
 - Colours are sRGB hex. Real materials are duller than you think: Portland stone 0xcfcabd, sooty stone 0x9a958a, London stock brick 0xa58d62, red brick 0x8f4a38, slate 0x565c62, lead 0x8a9094, verdigris 0x7fa08f, black paint 0x141618, GPO red 0xb0121b, bronze 0x5a4a36.
 - Pick slots by what the thing is made of. `glow` for lamps, `window` for windows that light up at night, `tint` only for paint that varies per copy.
 - Vary colour a little between neighbouring parts; use `shade()` for dirt near the ground and under ledges. Bevel things people see close up (`rbox`, `plate` with bevel). Real depth beats painted lines: windows sit back in the wall, sills and cornices stick out.
@@ -42,7 +42,7 @@ export function build(k, detail) {       // k = everything exported by src/kit.j
 A run takes about 5 seconds. Done means: no warnings (or you can say why one is fine), within budget, `--far` still reads from a distance, and you are proud of the picture.
 
 ## Scans of real things
-`work/open-models.json` lists models under CC BY 4.0 or CC0. `node tools/scan.mjs <uid prefix> --info` then `node tools/scan.mjs <uid prefix> <id> ...options` (options are explained at the top of the file) writes the packed model and its credit. In the model file:
+Pick models under CC BY 4.0 or CC0 from the Objaverse index and list them in `work/open-models.json`, which is not in the repository: `[{ uid, name, by, lic, url, path }]`, with `lic` `by` or `cc0`. `node tools/scan.mjs <uid prefix> --info` then `node tools/scan.mjs <uid prefix> <id> ...options` (options are explained at the top of the file) writes the packed model and its credit. In the model file:
 ```js
 export async function build(k, detail) { return { extra: await k.scan('<id>') }; }     // add your own parts, lamps, plinths beside it
 ```
@@ -50,6 +50,6 @@ Crop away pavement, passers-by and scanner debris; stand it upright, true size, 
 
 ## Everyday cars
 
-The eight ordinary vehicles (`car_small`, `car_hatch`, `car_saloon`, `car_suv`, `car_electric`, `car_grand`, `taxi_electric`, `white_van`) are made by formula, not scanned. `tools/cars/cars.mjs` holds the measures and lines of each, `node tools/cars/bake.mjs [id]` writes `public/data/m/<id>.car` and `<id>_far.car` (about 75 s for all; `--quick` for a rough look), and `src/models/_car.js` unpacks them. The bake trims each near model to 18,900 triangles so that with driver, shadow and extras it stays under the 20,000 limit; a model with many extras sets `most` lower. `plate()` in `_car.js` draws a number plate in the right letters; use it for any British vehicle of today.
+The eight ordinary vehicles (`car_small`, `car_hatch`, `car_saloon`, `car_suv`, `car_electric`, `car_grand`, `taxi_electric`, `white_van`) are made by formula, not scanned. `tools/cars/cars.mjs` holds the measures and lines of each, `node tools/cars/bake.mjs [id]` writes `public/data/m/<id>.car.json` and `<id>_far.car.json` (about 75 s for all; `--quick` for a rough look), and `src/models/_car.js` unpacks them. The bake trims each near model to 18,900 triangles so that with driver, shadow and extras it stays under the 20,000 limit; a model with many extras sets `most` lower. `plate()` in `_car.js` draws a number plate in the right letters; use it for any British vehicle of today.
 
 The people in buses (`src/cabin.js`) are the game's own crowd, seated: `node tools/cars/riders.mjs` makes `public/data/riders.webp` (run it again after changing the crowd). The route and the advertising panel of a bus differ from bus to bus through `picks()` in `src/models/modern_bus.js`: add rows to `ROUTES` or `paintAds`.
