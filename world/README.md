@@ -18,7 +18,9 @@ Nothing is stored: no accounts, no addresses, no log of who rode where. When a r
 
 `npm install && npm run together` in the main folder builds the game and serves it with the shared London on http://localhost:8080. Other computers on the same network can open it at that computer's address.
 
-The `Dockerfile` in the main folder makes one image of both. It listens on `PORT` (8080), and its health path is `/healthz`.
+The `Dockerfile` in the main folder makes one image of both. It listens on `PORT` (8080). Its health path is `/healthz`.
+
+On `SIGTERM` it takes no new lines and sends the riders away at once. Whoever is still fetching the game gets the rest, for 8 seconds at most, so give it the usual 10 before it is killed.
 
 **Run exactly one copy of it.** Two copies are two separate Londons, whose riders cannot see each other. The host must pass WebSockets through, on `/world`. If the line drops, as it does when a new version goes out, games connect again by themselves. Many hosts also cut every line after five minutes, so each game moves to a new one after about four, and the other riders notice nothing.
 

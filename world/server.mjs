@@ -2,7 +2,7 @@
 //   GET /world    the WebSocket (see README.md for the messages)
 //   GET /healthz  answers "ok"
 //   GET /...      the built game, if SITE names its folder
-import http from 'node:http'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { createReadStream } from 'node:fs'; import { stat } from 'node:fs/promises'; import { pipeline } from 'node:stream';
+import http from 'node:http'; import net from 'node:net'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { createReadStream } from 'node:fs'; import { stat } from 'node:fs/promises'; import { pipeline } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { SIZE, HEAD, EACH, head, read, tidy, VOICE, PEOPLE, isPeople, MOST_PEOPLE, TOP, LINE, LOOK, FALL, goodFall, SAFE, IT, PLAYS } from './wire.mjs';
 import { knock, spare, Tag, ARRIVE } from './tag.mjs';
@@ -128,17 +128,20 @@ async function file(q, r, url) {
   const tag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, h = { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: tag, vary: 'Accept-Encoding', ...zip && { 'content-encoding': 'gzip' }, 'cache-control': /^\/(assets|data-\w+)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // those two folders carry a fingerprint in their names
   if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); } r.writeHead(200, { ...h, 'content-length': s.size }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(zip ? f + '.gz' : f), r, () => {}); // unlike pipe(), this also closes the file when somebody leaves halfway
 }
+const idle = new Set(); // connections that wait for a question
 const server = http.createServer((q, r) => {
+  idle.delete(q.socket); r.on('finish', () => { if (!server.listening) q.socket.end(); else if (!q.socket.destroyed) idle.add(q.socket); });
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
   if (url === '/healthz') { r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end('ok'); }
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
+server.on('connection', s => { idle.add(s); s.on('close', () => idle.delete(s)); });
 
 // ---- the line
 const wss = new WebSocketServer({ noServer: true, maxPayload: BIG, perMessageDeflate: false, closeTimeout: 5000 /* not 30 s: whoever is sent away and does not answer keeps their place until then */ });
 const ours = q => { const o = q.headers.origin; if (FROM.length) return FROM.includes(o); try { return new URL(o).host === (q.headers['x-forwarded-host'] || q.headers.host); } catch { return false; } };
 server.on('upgrade', (q, s, h) => {
-  s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => s.destroy()); // or it stays open for as long as the other side likes
+  idle.delete(s); s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => s.destroy()); // or it stays open for as long as the other side likes
   wss.handleUpgrade(q, s, h, ws => {
     ws.on('error', () => {}); // first of all: even a line that is being turned away can still send nonsense, and nobody listening would end the server for everybody
     if (riders.size >= MOST + 5) return ws.close(4002, 'London is full');
@@ -148,4 +151,7 @@ server.on('upgrade', (q, s, h) => {
 });
 setInterval(tick, TICK); setInterval(() => tag.tick(active, Date.now()), 500); setInterval(() => { const now = Date.now(); for (const r of riders) if (r.code && now - (r.seen || r.since) > IDLE) r.ws.close(4003, 'nobody riding'); }, 1000); setInterval(() => { for (const r of riders) { if (!r.alive) { r.ws.terminate(); continue; } r.alive = false; r.ws.ping(); } }, 25000); // also keeps the line open through whatever stands in between
 server.listen(+PORT, () => console.log(`London is open on ${PORT}, for ${MOST} riders${SITE ? ', with the game from ' + SITE : ''}`));
-process.on('SIGTERM', () => { for (const r of riders) r.ws.close(1001, 'back in a moment'); setTimeout(() => process.exit(0), 500); });
+// Hosts allow about 10 s between SIGTERM and pulling the plug. Riders go at once, and their games look for the next server; whoever is still fetching the game has 8 s to get the rest.
+// Every connection is ended rather than cut, and this waits until the other side has hung up as well (http's own close() cuts; net's only stops listening). Then one second more:
+// whoever asked for the connection to be closed after the answer is not waited for, and what the system has not sent yet when the process ends is lost with the container.
+process.on('SIGTERM', () => { const bye = ms => setTimeout(() => process.exit(0), ms); net.Server.prototype.close.call(server, () => bye(1000)); for (const s of idle) s.end(); for (const r of riders) r.ws.close(1001, 'back in a moment'); bye(8000); });

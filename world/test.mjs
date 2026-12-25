@@ -117,6 +117,16 @@ const tests = {
     await another(1, { MAX_RIDERS: '1' }, async ({ port }) => { const a = await rider({ port }); a.w.send('{'); a.w._socket.pause(); await wait(200); assert.equal((await rider({ port })).closed, 4002); let b; await till(() => { if (!b || b.closed) { b = {}; rider({ port }).then(r => { b = r; }); } return b.hi; }, 'their place', 8000); a.w.terminate(); });
   },
   async 'a line that is refused is cut, whatever the other side does'() { const c = await line(PORT); c.write('GET /elsewhere HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'); await till(() => c.got.includes('403'), 'the refusal'); for (let i = 0; i < 10 && !c.shut; i++) { c.write('x'); await wait(50); } assert(c.shut); },
+  async 'when it closes, riders go at once and downloads are finished, but not for ever'() {
+    const sizes = [6e7, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 2e5 + 3e4)]; for (const n of sizes) { writeFileSync(path.join(site, n + '.bin'), ''); truncateSync(path.join(site, n + '.bin'), n); } // so many that some are written to the end, but not sent, when it closes
+    const fetching = (port, n) => new Promise(k => http.get({ port, path: `/${n}.bin`, agent: false }, r => { r.pause(); r.on('error', () => {}); r.n = 0; k(r); }));
+    const finished = another(2, { SITE: site }, async s => {
+      const { port } = s, a = await rider({ port }), c = await line(port), L = await Promise.all(sizes.map(n => fetching(port, n))); c.write('GET /healthz HTTP/1.1\r\nHost: a\r\n\r\n'); await till(() => /200[^]*\bok\b/.test(c.got), 'health'); c.on('end', () => c.end());
+      s.kill('SIGTERM'); await till(() => a.closed === 1001 && c.shut, 'the rider going, and the idle line', 400); assert((await rider({ port })).closed, 'no more riders'); await wait(1000);
+      for (const d of L) d.on('data', b => { d.n += b.length; }).resume(); await till(() => L.every(d => d.closed), 'the rest', 5000); assert.deepEqual(L.map(d => d.n), sizes); await till(() => s.left !== undefined, 'the end', 2000); assert.equal(s.left, 0);
+    });
+    await Promise.all([finished, another(3, { SITE: site }, async s => { await fetching(s.port, 6e7); s.kill('SIGTERM'); await till(() => s.left !== undefined, 'the end', 9500); assert.equal(s.left, 0); })]);
+  },
   async 'a download that is cut off leaves no file open'() {
     const f = path.join(site, 'map.bin'); writeFileSync(f, ''); truncateSync(f, 6e7); const open = () => process.platform === 'linux' ? readdirSync(`/proc/${p.pid}/fd`).length : spawnSync('lsof', ['-p', String(p.pid)]).stdout?.toString().split('\n').length || 0, n = open(); if (!n) return; // no way to count them here
     for (let i = 0; i < 20; i++) await new Promise(k => { const q = http.get({ port: PORT, path: '/map.bin', agent: false }, r => r.once('data', () => { q.destroy(); k(); })); q.on('error', () => {}); }); await wait(400); assert(open() < n + 8, `${open() - n} more than before`);
