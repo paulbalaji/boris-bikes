@@ -2,11 +2,11 @@
 /** One London day: the films behind the first screen. fine: there is an AV1 copy too; light and rain: what the ride starts with; at: where it starts (metres, as in the game) and which way it faces (degrees from north). */
 export const DAY = [
   { id: 'westminster', fine: 1, hour: '8:10', place: 'Westminster Bridge', when: 'in the morning', light: 'morning', at: [480, 782, 270] },
-  { id: 'mall', hour: '13:00', place: 'The Mall', when: 'after lunch', light: 'noon', at: [-600, 510, 236] },
-  { id: 'stpauls', hour: '18:40', place: 'St Paul’s', when: 'in the golden hour', light: 'golden', at: [1840, -652, 80] },
-  { id: 'tower', hour: '19:50', place: 'Tower Bridge', when: 'at sunset', light: 'golden', at: [3660, 262] },
-  { id: 'albert', hour: '20:30', place: 'Albert Bridge', when: 'at dusk', light: 'golden', at: [-2660, 2910] },
-  { id: 'soho', hour: '22:15', place: 'Shaftesbury Avenue', when: 'at night, in the rain', light: 'night', rain: 1, at: [-370, -355] },
+  { id: 'mall', fine: 1, hour: '13:00', place: 'The Mall', when: 'after lunch', light: 'noon', at: [-600, 510, 236] },
+  { id: 'stpauls', fine: 1, hour: '18:40', place: 'St Paul’s', when: 'in the golden hour', light: 'golden', at: [1840, -652, 80] },
+  { id: 'tower', fine: 1, hour: '19:50', place: 'Tower Bridge', when: 'at sunset', light: 'golden', at: [3660, 262] },
+  { id: 'albert', fine: 1, hour: '20:30', place: 'Albert Bridge', when: 'at dusk', light: 'golden', at: [-2660, 2910] },
+  { id: 'soho', fine: 1, hour: '22:15', place: 'Shaftesbury Avenue', when: 'at night, in the rain', light: 'night', rain: 1, at: [-370, -355] },
 ];
 /** Where the ride across the map stops. at: its share of the way is in route.json. */
 export const STOPS = [
