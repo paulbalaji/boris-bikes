@@ -16,7 +16,7 @@ const STREET = 5.5 /* messages a second about pedestrians: the game sends 5, and
 const NAMES = 1e6, COATS = 12;
 
 // ---- the riders
-const riders = new Set(), byCode = new Map(); let next = 1, active = [];
+const riders = new Set(), byCode = new Map(); let next = 1, active = []; // of a rider r: r.met is whom they are told about, r.eyes who is told about them. With more than CROWD around, the two differ
 /** The word in an invitation link. It comes from a secret that only the rider's own page knows, so it stays the same if the line drops, and nobody else can take it over. */
 const codeOf = key => createHash('sha256').update('rider ' + key).digest('base64url').replace(/[-_]/g, '').slice(0, 10);
 /** Lets go of what crowd() holds back for a rider. Everything but the pedestrians goes out at once, and takes them along. */
@@ -45,15 +45,15 @@ function hello(r, m) {
   if (r.code || typeof m.key !== 'string' || !/^[\w-]{16,64}$/.test(m.key)) return r.ws.close(1008, 'bad hello');
   const code = codeOf(m.key), old = byCode.get(code); if (!old && byCode.size >= MOST) return r.ws.close(4002, 'London is full'); r.code = code; r.people = !!m.people; r.name = nameIn(m.name); r.coat = Number.isInteger(m.coat) && m.coat >= 0 && m.coat < COATS ? m.coat : 0;
   r.safe = Date.now() + ARRIVE;
-  if (old) { for (const k of ['id', 'at', 'raw', 'seen', 'rang', 'ears', 'calm', 'safe', 'rest', 'struck', 'hitBy', 'hitAt', 'since']) r[k] = old[k]; for (const o of riders) if (o.met.delete(old)) { o.met.add(r); if (old.name !== r.name) say(o, { t: 'name', id: r.id, name: r.name }); } leave(old); old.ws.close(4001, 'riding elsewhere'); } byCode.set(code, r); // the same rider on a new line: the others notice nothing
+  if (old) { for (const k of ['id', 'at', 'raw', 'seen', 'rang', 'ears', 'calm', 'safe', 'rest', 'struck', 'hitBy', 'hitAt', 'since']) r[k] = old[k]; r.eyes = old.eyes; for (const o of r.eyes) { o.met.delete(old); o.met.add(r); if (old.name !== r.name) say(o, { t: 'name', id: r.id, name: r.name }); } leave(old); old.ws.close(4001, 'riding elsewhere'); } byCode.set(code, r); // the same rider on a new line: the others notice nothing
   const friend = typeof m.with === 'string' && m.with ? byCode.get(m.with) : undefined, there = friend && friend !== r && friend.at;
   say(r, { t: 'welcome', id: r.id, code: r.code, online: active.length, at: there ? place(there) : company(), friend: m.with ? !!there : undefined }); if (old) tag.swap(old, r);
 }
 
 /** Passes a voice on to those close by who want to hear any. Nothing of it is kept. Whoever is off the street (at a dock, say) is not drawn for the others, who could neither see nor mute them: they do not talk or listen either. */
 function speak(r, data, now) {
-  if (!r.at || r.at.off || !r.ears || now - r.seen > QUIET || data.length < 4) return; let b; for (const o of active) {
-    if (o === r || o.at.off || !o.ears || !o.met.has(r) || apart(o.at, r.at) > HEARD || o.ws.bufferedAmount - o.kept > 16384) continue; if (!o.voices.has(r) && o.voices.size >= VOICES) { for (const [q, t] of o.voices) if (now - t > 1000) o.voices.delete(q); if (o.voices.size >= VOICES) continue; } o.voices.set(r, now);
+  if (!r.at || r.at.off || !r.ears || now - r.seen > QUIET || data.length < 4) return; let b; for (const o of r.eyes) {
+    if (o.at.off || !o.ears || apart(o.at, r.at) > HEARD || o.ws.bufferedAmount - o.kept > 16384) continue; if (!o.voices.has(r) && o.voices.size >= VOICES) { for (const [q, t] of o.voices) if (now - t > 1000) o.voices.delete(q); if (o.voices.size >= VOICES) continue; } o.voices.set(r, now);
     if (!b) { b = Buffer.alloc(data.length + 4); b[0] = VOICE; b.writeUInt32LE(r.id, 1); data.copy(b, 5, 1); } o.ws.send(b); loose(o);
   }
 }
@@ -63,15 +63,15 @@ function speak(r, data, now) {
 function crowd(r, data, now) {
   if (!isPeople(data)) return r.ws.close(1008, 'bad people'); if (!r.at || now - r.seen > QUIET) return; r.street = Math.min(4, (r.street ?? 4) + (now - (r.crowd || now)) / 1000 * STREET); r.crowd = now; if (r.street < 1) return; r.street--;
   const x = data.readFloatLE(12), z = data.readFloatLE(16); if (!(Math.hypot(x - r.at.x, z - r.at.z) < 60)) return; // only round themselves; NaN fails this too
-  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of active) if (o !== r && o.people && o.met.has(r) && o.ws.bufferedAmount - o.kept < 32768) { if (!o.kept) o.line.cork(); o.kept += b.length; o.ws.send(b); }
+  const b = Buffer.from(data); b.writeUInt32LE(r.id, 4); b.writeUInt32LE(now >>> 0, 8); for (const o of r.eyes) if (o.people && o.ws.bufferedAmount - o.kept < 32768) { if (!o.kept) o.line.cork(); o.kept += b.length; o.ws.send(b); }
 }
 /** One rider has knocked somebody over: the others see it too. */
 function fall(r, m, now) {
   if (!r.at || !goodFall(m) || !(Math.hypot(m.x - r.at.x, m.z - r.at.z) < 70)) return; r.fells = Math.min(6, (r.fells ?? 6) + (now - (r.felled || now)) / 200); r.felled = now; if (r.fells < 1) return; r.fells--; // a car can hit several at once
-  const q = { t: 'fall', by: r.id }; for (const k of FALL) q[k] = m[k]; for (const o of active) if (o !== r && o.people && o.met.has(r)) say(o, q);
+  const q = { t: 'fall', by: r.id }; for (const k of FALL) q[k] = m[k]; for (const o of r.eyes) if (o.people) say(o, q);
 }
 
-function leave(r) { if (r.gone) return; r.gone = true; loose(r); riders.delete(r); for (const o of riders) o.voices.delete(r); if (byCode.get(r.code) === r) byCode.delete(r.code); }
+function leave(r) { if (r.gone) return; r.gone = true; loose(r); riders.delete(r); for (const o of r.met) o.eyes.delete(r); for (const o of riders) o.voices.delete(r); if (byCode.get(r.code) === r) byCode.delete(r.code); }
 
 function heard(r, data, binary) {
   const now = Date.now(); r.room = Math.min(60, r.room + (now - r.last) * .045); r.last = now; if (r.room < 1) return r.ws.close(1008, 'too much'); r.room--; // 45 messages a second for long; the game sends 10, 5 about pedestrians, and 17 more while its rider talks
@@ -87,11 +87,11 @@ function heard(r, data, binary) {
   if (!r.code || !m) return;
   if (m.t === 'ears') r.ears = !!m.on;
   if (m.t === 'map' && now - (r.asked || 0) > 900 && r.ws.bufferedAmount - r.kept < 32768) { r.asked = now; r.ws.send(map(now)); loose(r); }
-  if (m.t === 'name' && now - (r.named || 0) > 250) { r.named = now; r.name = nameIn(m.name); for (const o of riders) if (o.met.has(r)) say(o, { t: 'name', id: r.id, name: r.name }); }
+  if (m.t === 'name' && now - (r.named || 0) > 250) { r.named = now; r.name = nameIn(m.name); for (const o of r.eyes) say(o, { t: 'name', id: r.id, name: r.name }); }
   if (m.t === 'fall') fall(r, m, now);
   if (m.t === 'calm') r.calm = !!m.on;
   if (m.t === 'knock' && r.at && knock(r, m, now, say)) for (const o of r.met) if (o.id === m.id) tag.knocked(r, o, now);
-  if (m.t === 'bell' && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of active) if (o !== r && o.met.has(r)) say(o, { t: 'bell', id: r.id }); }
+  if (m.t === 'bell' && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of r.eyes) say(o, { t: 'bell', id: r.id }); }
 }
 
 /** The riders nearest to the one that tick() is at, and how far each is. put() moves those further than k down from place i and sets o there, behind any that are just as far. */
@@ -106,7 +106,7 @@ function tick() {
       if (o === r) continue; const had = r.met.has(o), d = apart(o.at, r.at), k = had ? d - 20 : d; if (!(d < (had ? LOSE : NEAR))) continue;
       if (n < CROWD) { far[n] = k; who[n] = o; } else { if (n === CROWD) for (let a = 1; a < CROWD; a++) put(a, far[a], who[a]); if (k < far[CROWD - 1]) put(CROWD - 1, k, o); } n++; // up to CROWD as they come; with more, in order, and only the nearer get in
     }
-    const met = new Set(who.slice(0, Math.min(n, CROWD))); for (const o of met) if (!r.met.has(o)) say(r, { t: 'meet', id: o.id, name: o.name, coat: o.coat }); for (const o of r.met) if (!met.has(o)) say(r, { t: 'part', id: o.id }); r.met = met;
+    const met = new Set(who.slice(0, Math.min(n, CROWD))); for (const o of met) if (!r.met.has(o)) { o.eyes.add(r); say(r, { t: 'meet', id: o.id, name: o.name, coat: o.coat }); } for (const o of r.met) if (!met.has(o)) { o.eyes.delete(r); say(r, { t: 'part', id: o.id }); } r.met = met;
     if (!met.size && now - r.told < 2000) continue; r.told = now;
     const b = Buffer.alloc(HEAD + met.size * EACH), d = new DataView(b.buffer, b.byteOffset, b.length); head(d, met.size, active.length, now, marks(r, now)); let o = HEAD; for (const q of met) { d.setUint32(o, q.id, true); q.raw.copy(b, o + 4); b[o + 4] |= marks(q, now); o += EACH; } r.ws.send(b);
   } finally { loose(r); }
@@ -136,7 +136,7 @@ server.on('upgrade', (q, s, h) => {
   wss.handleUpgrade(q, s, h, ws => {
     ws.on('error', () => {}); // first of all: even a line that is being turned away can still send nonsense, and nobody listening would end the server for everybody
     if (riders.size >= MOST + 5) return ws.close(4002, 'London is full');
-    const r = { ws, line: s, kept: 0, id: next++, code: '', name: 0, coat: 0, at: null, raw: null, seen: 0, met: new Set(), told: 0, ears: false, voices: new Map(), calm: false, safe: 0, round: null, room: 60, last: Date.now(), since: Date.now(), alive: true }; riders.add(r);
+    const r = { ws, line: s, kept: 0, id: next++, code: '', name: 0, coat: 0, at: null, raw: null, seen: 0, met: new Set(), eyes: new Set(), told: 0, ears: false, voices: new Map(), calm: false, safe: 0, round: null, room: 60, last: Date.now(), since: Date.now(), alive: true }; riders.add(r);
     ws.on('message', (d, b) => { if (!r.gone) heard(r, d, b); }); ws.on('pong', () => { r.alive = true; }); ws.on('close', () => leave(r)); setTimeout(() => { if (!r.code) ws.close(1008, 'no hello'); }, 10000).unref();
   });
 });
