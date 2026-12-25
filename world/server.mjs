@@ -128,17 +128,17 @@ async function file(q, r, url) {
   const tag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, h = { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag: tag, vary: 'Accept-Encoding', ...zip && { 'content-encoding': 'gzip' }, 'cache-control': /^\/(assets|data-\w+)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // those two folders carry a fingerprint in their names
   if (q.headers['if-none-match'] === tag) { r.writeHead(304, h); return r.end(); } r.writeHead(200, { ...h, 'content-length': s.size }); if (q.method === 'HEAD') return r.end(); pipeline(createReadStream(zip ? f + '.gz' : f), r, () => {}); // unlike pipe(), this also closes the file when somebody leaves halfway
 }
-export const server = http.createServer((q, r) => {
+const server = http.createServer((q, r) => {
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
   if (url === '/healthz') { r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end('ok'); }
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
 
 // ---- the line
-const wss = new WebSocketServer({ noServer: true, maxPayload: BIG, perMessageDeflate: false });
+const wss = new WebSocketServer({ noServer: true, maxPayload: BIG, perMessageDeflate: false, closeTimeout: 5000 /* not 30 s: whoever is sent away and does not answer keeps their place until then */ });
 const ours = q => { const o = q.headers.origin; if (FROM.length) return FROM.includes(o); try { return new URL(o).host === (q.headers['x-forwarded-host'] || q.headers.host); } catch { return false; } };
 server.on('upgrade', (q, s, h) => {
-  s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+  s.on('error', () => {}); if (q.url.split('?')[0] !== '/world' || !ours(q)) return s.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => s.destroy()); // or it stays open for as long as the other side likes
   wss.handleUpgrade(q, s, h, ws => {
     ws.on('error', () => {}); // first of all: even a line that is being turned away can still send nonsense, and nobody listening would end the server for everybody
     if (riders.size >= MOST + 5) return ws.close(4002, 'London is full');
