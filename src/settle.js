@@ -1,7 +1,7 @@
 // Thousands of shapes never move, and are not worked out again in every frame. On low graphics the ground, which lies in squares of 512 m, also skips the squares far away as a whole.
 import * as THREE from 'three';
 const Q = 512, SEEN = 1500, still = () => {}; let cells = null, last = null;
-/** Once everything is loaded. ground: the group of all ground shapes; groups: others that stand still; see(view): told before each drawing what the camera sees. */
+/** Once everything is loaded. ground: the group of all ground shapes; groups: others that stand still; see(view, camera): told before each drawing what the camera sees. */
 export function settleDown(scene, ground, groups, see = still) {
   scene.updateMatrixWorld(true);
   // The scene stays at the origin. Rebuilding its matrix would force an update
@@ -43,7 +43,7 @@ export function settleDown(scene, ground, groups, see = still) {
   scene.onBeforeRender = (_renderer, _scene, camera) => {
     view.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const g of cells) g.visible = g.userData.near && (view.intersectsSphere(g.userData.bounds) || g.children.some(keep));
-    see(view);
+    see(view, camera);
   };
   for (const g of [ground, ...groups]) { g.matrixAutoUpdate = false; g.updateMatrixWorld = still; const add = g.add; g.add = function (...L) { add.apply(this, L); for (const o of L) o.updateMatrixWorld(true); return this; }; } // what is added later is placed once
 }

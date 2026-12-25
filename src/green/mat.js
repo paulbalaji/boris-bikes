@@ -67,9 +67,7 @@ export const LIGHT = `
     o += ir * alb * (.24 + .76 * sky) * (1. + thin * .7) + ir * gloss * .42 * sky; // the skin of a leaf mirrors a little sky, which takes the paint-box green out of it
     #if NUM_POINT_LIGHTS > 0
       if (uNight > .3) { PointLight pl; IncidentLight il;
-        #pragma unroll_loop_start
-        for (int i = 0; i < NUM_POINT_LIGHTS; i ++) { pl = pointLights[i]; getPointLightInfo(pl, P, il); o += il.color * alb * (max(dot(N, il.direction), 0.) * .7 + .3); }
-        #pragma unroll_loop_end
+        for (int i = 0; i < 6; i ++) { pl = lampAt(i); getPointLightInfo(pl, P, il); o += il.color * alb * (max(dot(N, il.direction), 0.) * .7 + .3); }
       }
     #endif
     #ifdef LIGHT_PARS

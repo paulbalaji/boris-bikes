@@ -10,6 +10,7 @@ import { Parking } from './parking.js';
 import { openLists } from './road/open.js';
 import { Clutter, KINDS, notices } from './clutter/index.js';
 import { weather } from './clutter/age.js';
+import { L as LIT } from './light/chunks.js';
 const Q = Math.PI / 2, face = o => o.yaw + Q; // the map's angles point at the road; models look along -z
 
 // id: [how near the full model shows, how far the light one does, how many; width of the obstacle]
@@ -44,6 +45,8 @@ const STREET = {
 const LEAN = { k2: [.004], k6: [.007], pillar_box: [.006], street_lamp: [.009, .04], dolphin_lamp: [.004], park_bench: [.008], bollard: [.03, .1], litter_bin: [.018, .06], belisha_beacon: [.012, .04], traffic_light: [.01, .05], bus_stop: [.005], news_stand: [.006], cafe_set: [.006] };
 const lean = (id, L) => { const [a, bad = 0] = LEAN[id] || []; if (a) L.forEach((o, i) => { const g = k => hash(i, k) + hash(i, k + 1) - 1, w = a * (hash(i, 77) < bad ? 3.2 : 1); o.pitch = g(70) * w * 1.6; o.roll = g(73) * w * 1.6; }); };
 
+const LAMP = new THREE.Color(0xffc67e), EYE = new THREE.Vector3();
+
 export class Props {
   constructor(pack, scene, T, streets, world, extras) {
     const P = pack.get('pts'), kinds = pack.head.kinds, names = pack.head.names; this.scene = scene; this.s = streets; this.w = world; this.last = null; this.docks = []; const by = kinds.map(() => []);
@@ -53,7 +56,7 @@ export class Props {
     this.X = extras; this.T = T; this.jobs = [];
     // lamps at the heads of traffic lights, one shared phase per compass direction
     const m = this.lights = new THREE.InstancedMesh(new THREE.SphereGeometry(.088, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), 1800); m.count = 0; m.frustumCulled = false; scene.add(m); for (const o of this.K.signal) o.yaw = o.raw - Q; this.sigGrid = gridOf(this.K.signal);
-    this.pools = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffc67e, 0, 17, 1.6); scene.add(l); return l; }); this.lampGrid = gridOf(this.K.lamp); this.phase = ''; m.onBeforeRender = (r, s, cam) => cam.getWorldDirection(VIEW.d);
+    this.pools = Array.from({ length: 6 }, () => new THREE.Vector3()); scene.add(new THREE.PointLight(0, 0)); /* see light/chunks.js */ this.lampGrid = gridOf(this.K.lamp); this.phase = ''; m.onBeforeRender = (r, s, cam) => cam.getWorldDirection(VIEW.d);
   }
   near(list, r = 14) { const L = list.map(q => project(q[0], q[1])); return o => L.some(([x, z]) => Math.abs(x - o.x) < r && Math.abs(z - o.z) < r); }
   /** The house front that a place looks out of: a point on the wall, facing the street. */
@@ -121,8 +124,10 @@ export class Props {
     const night = U.uNight.value, ph = lightState(0, t) + '' + lightState(1, t), moved = !this.last || Math.hypot(this.last[0] - x, this.last[1] - z) > 7 || this.all !== all; if (moved || ph !== this.phase) { this.phase = ph; this.signals(x, z, t, all); }
     { const d = VIEW.d, l = Math.hypot(d.x, d.z); if (l > .2 && (d.x * VIEW.x + d.z * VIEW.z) / l < .94) { VIEW.x = d.x / l; VIEW.z = d.z / l; for (const f of this.stills || []) f.dirty = true; if (this.clutter) this.clutter.dirty = true; } } // turned round: other things are in sight
     if (!moved) return; this.last = [x, z]; this.all = all;
-    const L = [...this.lampGrid.near(x, z, 40)].map(o => [o, (o.x - x) ** 2 + (o.z - z) ** 2]).sort((a, b) => a[1] - b[1]); this.pools.forEach((p, i) => { const o = L[i]?.[0]; p.intensity = o && night > .3 ? 26 * night : 0; if (o) p.position.set(o.x, 3.9, o.z); });
+    const L = [...this.lampGrid.near(x, z, 40)].map(o => [o, (o.x - x) ** 2 + (o.z - z) ** 2]).sort((a, b) => a[1] - b[1]); this.pools.forEach((p, i) => { const o = L[i]?.[0]; if (o) p.set(o.x, 3.9, o.z); LAMP.clone().multiplyScalar(o && night > .3 ? 26 * night : 0).toArray(LIT.lLampC.value, i * 4); });
   }
+  /** Before each drawing: where this camera sees the lamps. */
+  shine(camera) { this.pools.forEach((p, i) => EYE.copy(p).applyMatrix4(camera.matrixWorldInverse).toArray(LIT.lLampP.value, i * 4)); }
   signals(x, z, t, all) { const D = this.D ??= new THREE.Object3D(), C = this.C ??= new THREE.Color(), m = this.lights; let n = 0; D.rotation.set(0, 0, 0); D.scale.setScalar(1); if (!all) for (const o of this.sigGrid.near(x, z, 340)) { if (Math.hypot(o.x - x, o.z - z) > 340 || n > 1790) continue; const st = lightState(greenGroup(o.raw), t); for (let i = 0; i < 3; i++) { const on = i === 0 ? st === 0 || st === 3 : i === 1 ? st === 1 || st === 3 : st === 2, k = on ? 2.6 : .045, c = [[1, .05, .03], [1, .5, .03], [.05, 1, .35]][i]; const h = 3.14 - i * .28, R = o.roll || 0; D.position.set(o.x + Math.sin(o.yaw) * .25 - R * Math.cos(o.yaw) * h, KERB + h, o.z - Math.cos(o.yaw) * .25 + ((o.pitch || 0) - R * Math.sin(o.yaw)) * h); D.updateMatrix(); m.setMatrixAt(n, D.matrix); m.setColorAt(n++, C.setRGB(c[0] * k, c[1] * k, c[2] * k)); } } m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
 }
 // 7 bytes a thing: centimetres east and south in 20 bits each, and 65536 steps of turning; heights go in front when they are not the kerb's
