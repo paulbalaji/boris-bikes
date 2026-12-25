@@ -66,7 +66,10 @@ Map data, scans and textures come from many authors under open licences. Each is
 | Scanned 3D models in `public/data/m/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, as said in `src/credits/<id>.json` |
 | Photographs of skies, surfaces and shop windows | CC0, from Poly Haven and ambientCG |
 | Recordings of people getting up, in `public/data/getups.json` | From the [CMU motion capture database](http://mocap.cs.cmu.edu): free to use, also in products that are sold, but the data itself may not be resold |
+| Typefaces in `src/fonts/`: Cabin and Archivo Narrow | SIL Open Font License 1.1, in the files beside them |
 | Everything else, the game's own code included | [MIT](LICENSE) |
+
+The build carries three.js, Jolt Physics and meshoptimizer, all MIT. `npm run build` writes their notices, and those of the typefaces, to `dist/licences.txt`.
 
 Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 

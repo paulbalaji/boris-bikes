@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { zip } from './tools/zip.mjs';
 import { bits, KX, KZ, gridLimit } from './src/data.js';
@@ -37,14 +37,16 @@ function start(out, data) {
   for (const f of readdirSync(`${out}/assets`).filter(f => /\.(js|css)$/.test(f) && f !== app + '.js')) writeFileSync(`${out}/assets/${f}.gz`, gzipSync(readFileSync(`${out}/assets/${f}`), { level: 9 })); // the rest of the code: world/server.mjs sends these copies to browsers that take them
   writeFileSync(page, h.replace(tag, '').replace('</body>', () => `<script>${START(app, data)}</script>\n</body>`));
 }
+/** Vite lists the packages it finds in the code, with their licences. These come without a package.json of their own: a decoder that three.js brings along (people/crowd.js), and the typefaces. */
+const CARRIED = { 'meshoptimizer (meshopt_decoder.module.js in three)': 'node_modules/meshoptimizer/LICENSE.md', 'Cabin': 'src/fonts/cabin-licence.txt', 'Archivo Narrow': 'src/fonts/archivo-narrow-licence.txt' };
 function freshData() {
   let name, out; const swap = code => code.includes('./data/') ? { code: code.replaceAll('./data/', `./${name}/`), map: null } : null;
   return { name: 'fresh-data', apply: 'build', configResolved(c) { out = c.build.outDir; name = DATA(); }, renderChunk: swap,
-    async closeBundle() { renameSync(`${out}/data`, `${out}/${name}`); const [a, b] = await zip(`${out}/${name}`); console.log(`data: ${(a / 1e6).toFixed(1)} MB zipped to ${(b / 1e6).toFixed(1)} MB`); start(out, name); } };
+    async closeBundle() { renameSync(`${out}/data`, `${out}/${name}`); const [a, b] = await zip(`${out}/${name}`); for (const [k, f] of Object.entries(CARRIED)) appendFileSync(`${out}/licences.txt`, `\n## ${k}\n\n${readFileSync(f, 'utf8').trim()}\n`); console.log(`data: ${(a / 1e6).toFixed(1)} MB zipped to ${(b / 1e6).toFixed(1)} MB`); start(out, name); } };
 }
 // Relative paths, so the build can be hosted from any folder.
 export default defineConfig({
-  base: './', server: { port: 5199, strictPort: true }, build: { chunkSizeWarningLimit: 1200, reportCompressedSize: false, rolldownOptions: { output: { entryFileNames: 'assets/app-[hash].js', assetFileNames: 'assets/app-[hash][extname]' } } },
+  base: './', server: { port: 5199, strictPort: true }, build: { chunkSizeWarningLimit: 1200, reportCompressedSize: false, license: { fileName: 'licences.txt' }, rolldownOptions: { output: { entryFileNames: 'assets/app-[hash].js', assetFileNames: 'assets/app-[hash][extname]' } } },
   // Link previews need the full web address of the picture. Set SITE_URL (such as https://example.com) when building.
   plugins: [freshData(), { name: 'plain-tags', enforce: 'post', transformIndexHtml: h => { const site = (process.env.SITE_URL || '').trim().replace(/\/+$/, ''); h = h.replace(/ crossorigin(?=[ >])/g, ''); return site ? h.replace(/(<meta property="og:image" content=")[^"]*"/, `$1${site}/share.jpg"`).replace('</head>', `<meta property="og:url" content="${site}/">\n</head>`) : h; } }],
 });
