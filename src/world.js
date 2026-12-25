@@ -6,6 +6,7 @@ import { U, project } from './data.js';
 import { Grid } from './streets.js';
 import { HIDDEN } from './hidden.js';
 import { shedAll } from './lean.js';
+import { SUN } from './sky.js';
 
 // ---- smaller vertices, because hundreds of models stay in memory
 function slim(g) {
@@ -57,21 +58,31 @@ function landmark(c, x, z) {
 }
 
 export class World {
-  constructor(scene, streets) { this.scene = scene; this.s = streets; this.marks = []; this.fleets = []; this.last = null; this.busy = false; materials(); }
+  constructor(scene, streets) { this.scene = scene; this.s = streets; this.marks = []; this.first = null; this.fleets = []; this.last = null; this.busy = false; materials(); }
   /** The skyline: the far version of every landmark, one batch per material. Scanned buildings wait until you ride near. */
   async build(say) {
     const L = landmarks(), slots = new Map(); let i = 0; LAZY.on = true;
     for (const m of L) {
       const [x, z] = project(...m.meta.at), c = await model(m.meta.id, 1, false); i++; const q = { id: m.meta.id, meta: m.meta, x, z, near: null, far: null, ids: [], r: 12, h: 12 };
-      if (c && c !== 'later') { const M = new THREE.Matrix4().makeTranslation(x, 0, z), box = new THREE.Box3(), rest = { ...c, list: [] }; for (const p of c.list) { p.geo.boundingBox ?? p.geo.computeBoundingBox(); if (p.joint === 'root') box.union(p.geo.boundingBox); if (p.joint === 'root' && p.slot !== 'extra') { if (!slots.has(p.slot)) slots.set(p.slot, []); slots.get(p.slot).push([p, M, q]); } else rest.list.push(p); } if (rest.list.length) { q.far = landmark(rest, x, z); this.scene.add(q.far); } if (!box.isEmpty()) { const s = box.getSize(new THREE.Vector3()), e = box.getCenter(new THREE.Vector3()); q.cx = x + e.x; q.cz = z + e.z; q.r = Math.hypot(s.x, s.z) / 2; q.h = box.max.y; } }
+      if (c && c !== 'later') { const M = new THREE.Matrix4().makeTranslation(x, 0, z), box = new THREE.Box3(), rest = { ...c, list: [] }; for (const p of c.list) { p.geo.boundingBox ?? p.geo.computeBoundingBox(); if (p.joint === 'root') box.union(p.geo.boundingBox); if (p.joint === 'root' && p.slot !== 'extra') { if (!slots.has(p.slot)) slots.set(p.slot, []); slots.get(p.slot).push([p, M, q]); } else rest.list.push(p); } if (rest.list.length) { q.far = landmark(rest, x, z); this.scene.add(q.far); } if (!box.isEmpty()) { const s = box.getSize(new THREE.Vector3()), e = box.getCenter(new THREE.Vector3()); q.ball = new THREE.Sphere(new THREE.Vector3(x + e.x, e.y, z + e.z), s.length() / 2); q.cx = x + e.x; q.cz = z + e.z; q.r = Math.hypot(s.x, s.z) / 2; q.h = box.max.y; } }
       else q.lazy = true; q.cx ??= x; q.cz ??= z; q.reach = q.lazy ? 330 : Math.max(200, Math.min(620, q.r * 1.4 + q.h * 1.4)); q.sight = 420 + q.h * 28 + q.r * 5; this.marks.push(q);
       for (const ring of m.meta.solid || []) for (let j = 0; j < ring.length; j++) { const a = ring[j], b = ring[(j + 1) % ring.length]; this.s.wall(a[0] + x, a[1] + z, b[0] + x, b[1] + z); } if (i % 3 === 0) { say?.(i / L.length); await new Promise(r => setTimeout(r)); }
     } LAZY.on = false; const M = materials();
-    for (const [slot, list] of slots) { let n = 0; for (const [p] of list) n += p.geo.attributes.position.count; const b = new THREE.BatchedMesh(list.length, n, 0, M[slot]); b.castShadow = !M[slot].userData.noShadow; b.receiveShadow = true; b.sortObjects = slot === 'clear' || slot === 'water'; b.frustumCulled = false; b.name = 'far:' + slot; for (const [p, at, q] of list) { const id = b.addInstance(b.addGeometry(p.geo)); b.setMatrixAt(id, at); q.ids.push([b, id]); p.geo.dispose(); } this.scene.add(b); }
+    for (const [slot, list] of slots) { let n = 0; for (const [p] of list) n += p.geo.attributes.position.count; const b = new THREE.BatchedMesh(list.length, n, 0, M[slot]); b.castShadow = !M[slot].userData.noShadow; b.receiveShadow = true; b.sortObjects = b.perObjectFrustumCulled = slot === 'clear' || slot === 'water'; b.name = 'far:' + slot; b.intersectsFrustum = f => f !== SUN || this.shades(f, b); if (b.castShadow) this.first ??= b; for (const [p, at, q] of list) { const id = b.addInstance(b.addGeometry(p.geo)); b.setMatrixAt(id, at); q.ids.push([b, id]); p.geo.dispose(); } this.scene.add(b); }
     for (const q of this.marks) cache.delete(q.id + 1 + false); return this;
   }
   async add(id, list, o) { if (!CAT[id]) return null; const f = await new Fleet(this.scene, id, list, o).load(); if (f) this.fleets.push(f); return f; }
-  show(q, on) { if (q.on === on) return; q.on = on; for (const [b, id] of q.ids) b.setVisibleAt(id, on); if (q.far) q.far.visible = on; }
+  show(q, on) { if (q.on === on) return; q.on = on; if (q.far) q.far.visible = on; }
+  // A batch sends its whole list to the graphics card whenever the list changes. So a landmark joins or leaves all of its batches at once,
+  // when it comes into the picture or its shade does, and between those moments nothing is sent.
+  put(q, on) { if (q.drawn === on) return; q.drawn = on; for (const [b, id] of q.ids) b.setVisibleAt(id, on); }
+  /** Before each drawing. view: what the camera sees. */
+  cull(view) { for (const q of this.marks) if (q.ball) this.put(q, q.on && (q.shade || view.intersectsSphere(q.ball))); }
+  /** The sun asks each batch that throws shade; the first one looks for all of them. */
+  shades(f, b) {
+    if (b === this.first) { this.shade = false; for (const q of this.marks) if (q.shade = !!(q.on && q.ball) && f.intersectsSphere(q.ball)) { this.shade = true; this.put(q, true); } }
+    return this.shade;
+  }
   update(x, z, t, high, S = {}) {
     const moved = !this.last || Math.hypot(this.last[0] - x, this.last[1] - z) > 5 || high !== this.high; if (moved) { this.last = [x, z]; this.high = high; }
     for (const f of this.fleets) { if (f.o.live) continue; if (moved || f.dirty) { f.dirty = false; f.place(x, z, high); f.draw(t); } else f.tick(t); }
