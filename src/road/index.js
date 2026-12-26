@@ -6,7 +6,7 @@ import { Grid, join } from '../streets.js';
 import { R, RoadMap, styles, ends } from './map.js';
 import { bakeStone } from './stone.js';
 import { paintMat } from './shade.js';
-import { markings, markingSteps } from './paint.js';
+import { markings, markingSteps, corners } from './paint.js';
 import { Decals } from './decals.js';
 import { DROP } from './kerb.js';
 import { Banks } from './water.js';
@@ -33,8 +33,10 @@ export async function dressRoads(ground, { renderer, camera, finish, streets: S,
     const own = { gp, style: styles(SE), cross: new Grid(32), trees: new Grid(48), stops: new Grid(48), marks: new Map(), fields: P.open?.fields || [], K: P.K }, at = P.L.bus_stop.filter(q => !q.gone).map(q => ({ x: q.x, z: q.z })), lay = (k, x, z, yaw, o) => decals.add(k, x, z, yaw, o, decals.cell(own.marks, x, z)); for (const [g, L] of [[own.cross, G.cross], [own.trees, P.K.tree], [own.stops, at]]) for (const o of L) g.add(o, o.x, o.z, o.x, o.z); await pause();
     const M = await eased(markingSteps({ S: SE, gp, sp, setts: own.style.road, cross: G.cross, stops: at, say: lay }), pause); await pause(true); own.paint = M.paint.build(paintOn || paintMat(T), G.group); await pause(true); blister(G.cross, SE, lay); await pause(); own.stone = await eased(stoneSteps(G, P.open, G.stones, T), pause); own.stone(1e6, 0, 1e6); /* nobody is near yet: they leave the scene, and are not sent to the graphics card with the rest */ own.ends = ends(SE); own.edges = decals.streets(SE); own.edge = banks.edge(gp); return own;
   };
-  /** After streets.extend(): e0 is the number of the piece's first street. */
-  const widen = (own, e0) => { for (const k of ['pave', 'road', 'tone']) style[k] = join(style[k], own.style[k]); cross.join(own.cross); tg.join(own.trees); sg.join(own.stops); paint.push(...own.paint); masonry.push(own.stone); map.fields = [...(map.fields || []), ...own.fields]; map.widen(own.gp, own.ends); decals.widen(own.gp, own.K.tree, own.edges, e0, own.marks); banks.widen(own.edge); };
+  /** After streets.extend(): e0 is the number of the piece's first street, joins as it was given there. */
+  const widen = (own, e0, joins) => { for (const k of ['pave', 'road', 'tone']) style[k] = join(style[k], own.style[k]); cross.join(own.cross); tg.join(own.trees); sg.join(own.stops);
+    const fresh = joins.filter((v, i) => { if (!(i & 1)) return false; const A = S.adj[v], theirs = A.filter(e => e >= e0).length; return A.length > 2 && theirs < 3 && A.length - theirs < 3; }); /* corners that neither side could see alone */
+    paint.push(...own.paint, ...corners(S, fresh, cross, (k, x, z, yaw, o) => decals.add(k, x, z, yaw, o, decals.cell(own.marks, x, z))).build(paint[0].material, ground.group)); masonry.push(own.stone); map.fields = [...(map.fields || []), ...own.fields]; map.widen(own.gp, own.ends); decals.widen(own.gp, own.K.tree, own.edges, e0, own.marks); banks.widen(own.edge); };
   const road = ground.road = { more, widen, style, map, decals, banks, paint, bays: M.bays, crossings: M.rows, add: (...a) => decals.add(...a), update() { move(false); const on = finish.rt?.samples > 0; R.tPrev.value = on ? finish.rt.texture : null; R.tPrevD.value = on ? finish.rt.depthTexture : null; if (!on) R.uLens.value.x = 0; const c = camera.position, reach = c.y > 30 ? 1e9 : 420; for (const f of masonry) f(c.x, c.y, c.z, finish.level); R.uFine.value = finish.level > 1 ? 1 : 0; for (const m of paint) { const b = m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - c.x, b.center.z - c.z) < b.radius + reach; } } };
   const [px, pz] = [ground.bounds[0] / 2 + ground.bounds[2] / 2, ground.bounds[1] / 2 + ground.bounds[3] / 2]; camera.position.set(px, 2, pz); move(true); return road;
 }
