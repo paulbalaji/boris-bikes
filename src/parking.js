@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U, hash, clamp } from './data.js';
 import { whole } from './step.js';
-import { Grid, join } from './streets.js';
+import { Grid } from './streets.js';
 import { model } from './world.js';
 import { Still, melt } from './still.js';
 const BODY = [0x0d0e11, 0x0d0e11, 0x15171b, 0x3d4248, 0x565b61, 0x7a8086, 0xa9aeb2, 0xa9aeb2, 0xe6e7e5, 0xe6e7e5, 0xf0f0ee, 0x18243c, 0x1d2f52, 0x24303a, 0x6d1218, 0x8c1c1e, 0x1f3a31, 0x4a5a66, 0xb9a988, 0x2f6a8a], VAN = [0xf1f1ee, 0xf1f1ee, 0xe4e6e6, 0xf1f1ee, 0x2b3034, 0x9aa0a4], CAB = [0x0b0c0e, 0x0b0c0e, 0x0b0c0e, 0x101216, 0x141c30];
@@ -51,8 +51,9 @@ export class Parking {
       let s = a + .35 + hash(n, 1) * .9; const back = hash(n, 2) < .5 ? 1 : -1; for (let j = 0; s < b - 3.2; j++) { const c = cuts.length && s + 5 > cuts[0] && s < cuts[1]; if (c) { s = cuts[1] + .6; continue; } if (hash(n, j + 200) < .1) { s += 5.1; continue; } const i = pick(s, b - s - .2); if (i < 0) break; const T = CARS[i]; put(e, sd, s + T.L / 2, i, T, hash(n, j + 400) < .82 ? 1 : back * -1, 0); s += T.L + .55 + hash(n, j + 300) ** 2 * 1.3; }
     }
   }
-  /** The rows of another piece of the map, laid by a Parking of its own; e0: by how much its streets are renumbered. */
-  widen(P, e0) { for (const [k, L] of P.by) this.by.set(k + e0 * 2, L); this.boxes.join(P.boxes); this.only(0); P.only(0); this.way = join(this.way, P.way); }
+  /** What widen() takes in: our rows with those of another piece of the map, laid by a Parking of its own, and the way through all of them. S: the streets of both. A street that crosses the border still goes one way. */
+  *joined(P, S) { const e0 = this.s.n, by = new Map(this.by); for (const [k, L] of P.by) by.set(k + e0 * 2, L); return { by, boxes: P.boxes, way: yield* this.ways(S, by) }; }
+  widen({ by, boxes, way }) { this.by = by; this.way = way; this.boxes.join(boxes); }
   blink(q, T) { const f = [Math.sin(q.yaw), -Math.cos(q.yaw)]; for (const a of [1, -1]) for (const b of [1, -1]) { const l = a * (T.L / 2 - .12), w = b * (T.w - .12); this.lamps.push({ x: q.x + f[0] * l - f[1] * w, y: T.lamp[a > 0 ? 0 : 1], z: q.z + f[1] * l + f[0] * w, yaw: q.yaw, scale: [.13, .13, .16] }); } }
   /** White paint round a bay: broken along the road side, solid at both ends. */
   bay(e, sd, a, b) { const S = this.s, k = S.w[e] / 2 - 2.02, n = Math.max(1, Math.round((b - a) / 6)), end = s => { const o = S.at(e, s), c = S.w[e] / 2 - 1.12; this.marks.push({ x: o.x - o.dz * sd * c, y: .014, z: o.z + o.dx * sd * c, yaw: Math.atan2(o.dz, o.dx), scale: [.1, 1, 1.8] }); }; end(a); end(b); for (let i = 0; i < n; i++) { const p = S.at(e, a + (b - a) * i / n), q = S.at(e, a + (b - a) * (i + 1) / n), x1 = p.x - p.dz * sd * k, z1 = p.z + p.dx * sd * k, x2 = q.x - q.dz * sd * k, z2 = q.z + q.dx * sd * k; this.marks.push({ x: (x1 + x2) / 2, y: .014, z: (z1 + z2) / 2, yaw: Math.atan2(x2 - x1, z1 - z2), scale: [.09, 1, Math.hypot(x2 - x1, z2 - z1)] }); } }
@@ -67,9 +68,8 @@ export class Parking {
   tight(e) { return !this.s.one[e] && this.s.w[e] < 8.8 && this.by.has(e * 2) && this.by.has(e * 2 + 1); }
   /** Parked cars leave a two-way street too narrow for two cars and a bicycle: through traffic takes it in one direction only, 1 or -1, the same all along the street (a dead end only outwards); 0 where both may go. */
   only(e) { return (this.way ??= whole(this.ways()))[e]; }
-  /** All of it from scratch, as when pieces have been joined: a street that crosses the border still goes one way. */
-  *ways() {
-    const S = this.s, way = new Int8Array(S.n), seen = new Uint8Array(S.n), one = e => !S.one[e] && S.w[e] < 8.8 && S.rank[e] < 7, cars = e => this.by.has(e * 2) || this.by.has(e * 2 + 1), end = (e, d) => d > 0 ? S.b[e] : S.a[e], chains = [];
+  *ways(S = this.s, by = this.by) {
+    const way = new Int8Array(S.n), seen = new Uint8Array(S.n), one = e => !S.one[e] && S.w[e] < 8.8 && S.rank[e] < 7, cars = e => by.has(e * 2) || by.has(e * 2 + 1), end = (e, d) => d > 0 ? S.b[e] : S.a[e], chains = [];
     const turn = (e, d, f, g) => { const a = S.at(e, d > 0 ? S.len[e] - .5 : .5, {}), b = S.at(f, g > 0 ? .5 : S.len[f] - .5, {}); return (a.dx * b.dx + a.dz * b.dz) * d * g; }, from = (f, n) => S.a[f] === n ? 1 : -1;
     // a street is followed straight on from piece to piece, in both directions
     for (let e = 0; e < S.n; e++) { if (e % 2000 === 0) yield; if (seen[e] || !one(e)) continue; seen[e] = 1; const C = [[e, 1]]; for (const u of [1, -1]) { let c = e, d = u; for (;;) { const n = end(c, d); let best = -1, bs = .6; for (const f of S.adj[n]) { if (f === c || seen[f] || !one(f)) continue; const q = turn(c, d, f, from(f, n)) + (S.name[f] === S.name[c] ? .3 : 0); if (q > bs) { bs = q; best = f; } } if (best < 0) break; d = from(best, n); c = best; seen[c] = 1; u > 0 ? C.push([c, d]) : C.unshift([c, -d]); } } if (C.some(q => cars(q[0]))) chains.push(C); }

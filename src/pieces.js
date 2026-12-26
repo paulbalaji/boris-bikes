@@ -66,16 +66,16 @@ export class Pieces {
       const world = await new World(scene, S).build(breath, id); mark('landmarks'); await breath(true);
       const P = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.fresh = MAKE === 'layout' || MAKE === 'green'; /* its trees are to be placed anew */ P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }
       openThings(P, open); await P.build(breath, layout); const boats = moored(id, gp); if (boats.length) await world.add('narrowboat', boats, { near: 90, far: 700, maxNear: 3, maxFar: 14 }); mark('things'); await breath(true); const life = await eased(g.life.apart(P, S), breath); await breath(true);
+      const joins = sp.head.join, all = await eased(g.streets.joined(S, joins), breath), parked = await eased(g.props.parking.joined(P.parking, all), breath); mark('joints'); await breath(true);
       const road = await g.ground.road.more({ ground: land, streets: S, props: P, gp, sp }, breath); mark('paint'); await breath(true);
       const map = await eased(g.map(S, gp), breath), settled = settleMore(land.group, [city.group]); mark('map'); await breath(true);
       const heard = await Ears.survey({ props: P, gp, bp, bounds: land.bounds }, () => breath(true)); mark('ears'); await breath(true); const town = g.traffic.people.town(P.whole, gp.get('cross'), P.bare, S); await breath(true);
       light = await eased(g.sky.apart([bp, g.bp], land.bounds, p.boxes, [...g.props.K.lamp, ...P.K.lamp], [...g.props.K.tree, ...P.K.tree], [g.streets, S], g.props.K.lamp.length), breath); mark('light'); await breath(true);
-      await eased(S.tightening(), breath); P.parking.only(0); mark('tight'); await breath(true);
+      await eased(S.tightening(), breath); mark('tight'); await breath(true);
       if (lean) { await eased(sending(g.renderer, g.scene, g.camera, scene), breath); city.uploadTextures(g.renderer); } mark('sent'); await breath(true); await eased(g.streets.ready(S), breath); mark('ready');
       // It is ready. The join waits for nothing, and starts after a picture, so as not to make that one late as well. From here on the piece belongs to the city, whatever happens
-      await breath(true); await rest(); const { e } = g.streets.extend(S, sp.head.join); p.joined = true; P.s = g.streets; scene.removeFromParent(); for (const o of [...scene.children]) g.scene.add(o); g.cities.push(city); settled();
-      g.world.widen(world); g.props.widen(P, e); g.life.widen(life); g.ground.widen(land); g.ground.road.widen(road, e, sp.head.join); g.traffic.people.widen(town); map(); g.ui.widen(P.docks); g.plaques()?.widen(P.L.plaque || [], extras.plaque || [], id); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); if (MAKE) Object.assign(p, { ground: land, props: P }); /* for the tools */ mark('joined'); await breath(true);
-      const { parking } = g.props; parking.way = await eased(parking.ways(), breath); mark('ways');
+      await breath(true); await rest(); const e = g.streets.n; g.streets.extend(S, joins, all); p.joined = true; P.s = g.streets; scene.removeFromParent(); for (const o of [...scene.children]) g.scene.add(o); g.cities.push(city); settled();
+      g.world.widen(world); g.props.widen(P, e); g.props.parking.widen(parked); g.life.widen(life); g.ground.widen(land); g.ground.road.widen(road, e, sp.head.join); g.traffic.people.widen(town); map(); g.ui.widen(P.docks); g.plaques()?.widen(P.L.plaque || [], extras.plaque || [], id); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); if (MAKE) Object.assign(p, { ground: land, props: P }); /* for the tools */ mark('joined');
     } catch (e) {
       if (!p.joined) { scene.removeFromParent(); scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); light?.town.dispose(); forget(); /* its models have let go of their shapes */ } throw e;
     }
