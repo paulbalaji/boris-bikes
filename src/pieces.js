@@ -69,7 +69,7 @@ export class Pieces {
       const road = await g.ground.road.more({ ground: land, streets: S, props: P, gp, sp }, breath); mark('paint'); await breath(true);
       const map = await eased(g.map(S, gp), breath), settled = settleMore(land.group, [city.group]); mark('map'); await breath(true);
       const heard = await Ears.survey({ props: P, gp, bp, bounds: land.bounds }, () => breath(true)); mark('ears'); await breath(true); const town = g.traffic.people.town(P.whole, gp.get('cross'), P.bare, S); await breath(true);
-      light = await eased(g.sky.apart([bp, g.bp], land.bounds, p.boxes, P.K.lamp, P.K.tree, S), breath); mark('light'); await breath(true);
+      light = await eased(g.sky.apart([bp, g.bp], land.bounds, p.boxes, [...g.props.K.lamp, ...P.K.lamp], [...g.props.K.tree, ...P.K.tree], [g.streets, S], g.props.K.lamp.length), breath); mark('light'); await breath(true);
       await eased(S.tightening(), breath); P.parking.only(0); mark('tight'); await breath(true);
       if (lean) { await eased(sending(g.renderer, g.scene, g.camera, scene), breath); city.uploadTextures(g.renderer); } mark('sent'); await breath(true); await eased(g.streets.ready(S), breath); mark('ready');
       // It is ready. The join waits for nothing, and starts after a picture, so as not to make that one late as well. From here on the piece belongs to the city, whatever happens
