@@ -33,7 +33,7 @@ const withLand = (gp, tiles, V, I) => ({ ...gp, head: { ...gp.head, tiles }, get
 
 /** Before props.build: trees and plants join the greenery, everything else joins the lists it belongs to. */
 export function openThings(props, open) {
-  if (!open) return; props.open = open; const S = props.s, T = props.K.tree; open.trees.forEach(([x, z, k, s, pit], i) => T.push({ x, y: KERB, z, raw: 0, yaw: 0, name: '', v: 0, id: 900000 + i, state: {}, grow: [k, s, pit, (i * .618) % 1] })); props.greenExtra = [...(props.greenExtra || []), ...open.plants];
+  if (!open) return; props.open = open; const S = props.s, T = props.K.tree; open.trees.forEach(([x, z, k, s, pit], i) => T.push({ x, y: KERB, z, raw: 0, yaw: 0, name: '', v: 0, id: 900000 + i, state: {}, grow: [k, s, pit, (i * .618) % 1] })); props.greenExtra = open.plants; open.trees = open.plants = null; // planted from here on
   for (const [x, z, a, w, d] of open.beds) { const c = Math.cos(a), s = Math.sin(a), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + c * p * w / 2 - s * q * d / 2, z + s * p * w / 2 + c * q * d / 2]); for (let i = 0; i < 4; i++) S.wall(...P[i], ...P[(i + 1) % 4]); }
 }
 /** After the layout is unpacked and before the crowds are made. What somebody else put in the same spot since the plan was made wins. */
@@ -69,6 +69,7 @@ export function openLists(props, L) {
     }
     index(to, start, lists.indexOf(to));
   }
+  open.things = null; // all of it is in L now
 }
 
 /** The masonry: kerb stones round the lawns, and beds of granite with soil or grass in them. */
