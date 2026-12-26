@@ -19,7 +19,7 @@ const EMPTY = { unlocked: false, bones: [], scraps: 0, bins: 0, meals: 0, interc
 export class Fox {
   /** o: { scene, bike, streets, props, traffic, sound, ui, lean, prepare } */
   constructor(o) {
-    Object.assign(this, o); this.on = false; this.view = 0; this.t = 0; this.stride = 0; this.turn = 0; this.gallop = 0; this.cry = 0; this.eat = 0; this.dash = false; this.back = null; this.rings = []; this.until = 0; this.emptied = new Set(); this.ahead = new WeakSet(); this.tell = 0;
+    Object.assign(this, o); this.on = false; this.view = 0; this.t = 0; this.stride = 0; this.turn = 0; this.gallop = 0; this.cry = 0; this.eat = 0; this.dash = false; this.back = null; this.x0 = this.z0 = 1e9; this.rings = []; this.until = 0; this.emptied = new Set(); this.ahead = new WeakSet(); this.tell = 0;
     this.saved = this.ui.saved.fox = { ...structuredClone(EMPTY), ...this.ui.saved.fox }; const L = this.props.L; this.bins = new Grid(16); for (const b of [...L.litter_bin || [], ...L.things?.wheelie_bin || [], ...L.things?.trade_bin || []]) this.bins.add(b, b.x, b.z, b.x, b.z);
   }
   get all() { return { docks: this.props.docks.length }; }
@@ -46,13 +46,12 @@ export class Fox {
 
   // ---- moving
   update(dt, I, bus) {
-    const B = this.bike, S = this.streets, p = B.pos, fast = I.sprint || this.dash; this.t += dt; this.cry = Math.max(0, this.cry - dt); this.eat = Math.max(0, this.eat - dt); const want = this.eat > 0 ? 0 : I.go ? fast ? SPRINT : RUN : 0;
+    const B = this.bike, S = this.streets, p = B.pos, fast = I.sprint || this.dash; this.t += dt; const x0 = p.x, z0 = p.z, went = Math.hypot(x0 - this.x0, z0 - this.z0); this.x0 = x0; this.z0 = z0; if (went < 2) { B.dist += went; this.saved.metres += went; } /* since the step before, whose end the edge of the map may have moved */ this.cry = Math.max(0, this.cry - dt); this.eat = Math.max(0, this.eat - dt); const want = this.eat > 0 ? 0 : I.go ? fast ? SPRINT : RUN : 0;
     if (I.brake) B.v = B.v > .1 ? Math.max(0, B.v - 16 * dt) : damp(B.v, I.brakeHeld > .5 ? -.9 : 0, 5, dt); else if (B.air <= 0) B.v += clamp(want - B.v, -(want ? 7 : 9) * dt, 9 * dt);
     // paws grip where tyres would lean: a turn starts at once, and works standing still
     const q = clamp(Math.abs(B.v) / SPRINT, 0, 1); this.turn = damp(this.turn, I.steer * lerp(3.3, 2.1, q) * (B.air > 0 ? .4 : 1), 13, dt); B.yaw += this.turn * dt; B.steer = this.turn * .1;
     // small steps, so that a sprint cannot pass through a railing
-    const x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(Math.abs(B.v) * dt / .12)); for (let i = 0; i < n; i++) { const [fx, fz] = B.fwd(), x = p.x, z = p.z; p.x += fx * B.v * dt / n; p.z += fz * B.v * dt / n; const h = S.resolve(p, R) || S.bumpPosts(p, R * .7); if (!h) continue; if (!S.clear(x, z, p.x, p.z)) { p.x = x; p.z = z; B.v = 0; break; } /* pushed out of one wall and into the next: stay put */ const into = -(fx * h.nx + fz * h.nz) * Math.sign(B.v || 1); if (into > .8) { if (B.v > 5) bus('bump', B.v * .5); B.v *= .1; break; } if (into > 0) B.v *= 1 - into * .25 / n; }
-    const went = Math.hypot(p.x - x0, p.z - z0); B.dist += went; if (went < 2) this.saved.metres += went;
+    const n = Math.max(1, Math.ceil(Math.abs(B.v) * dt / .12)); for (let i = 0; i < n; i++) { const [fx, fz] = B.fwd(), x = p.x, z = p.z; p.x += fx * B.v * dt / n; p.z += fz * B.v * dt / n; const h = S.resolve(p, R) || S.bumpPosts(p, R * .7); if (!h) continue; if (!S.clear(x, z, p.x, p.z)) { p.x = x; p.z = z; B.v = 0; break; } /* pushed out of one wall and into the next: stay put */ const into = -(fx * h.nx + fz * h.nz) * Math.sign(B.v || 1); if (into > .8) { if (B.v > 5) bus('bump', B.v * .5); B.v *= .1; break; } if (into > 0) B.v *= 1 - into * .25 / n; }
     const g = S.height(p.x, p.z); if (I.hop && B.air <= 0) { B.vy = 3.4; B.air = .01; } if (B.air > 0) { B.air += dt; B.vy -= 9.81 * dt; B.y += B.vy * dt; if (B.y <= g && B.vy < 0) { B.y = g; B.air = 0; this.sound.paw(0, 9); } } else B.y = damp(B.y, g, 18, dt);
     const v = Math.abs(B.v); this.gallop = damp(this.gallop, B.air > 0 ? 1 : clamp((v - 4.2) / 2.6, 0, 1), 7, dt); const was = Math.floor(this.stride * 4), k = this.pace(); if (k > .1 && B.air <= 0) this.stride += strides(k, this.gallop) * dt * (B.v < 0 ? -1 : 1); /* backwards, the paws go the other way round */ const now = Math.floor(this.stride * 4); if (now !== was) this.sound.paw(Math.abs(now), v);
     B.mph = Math.round(v * 2.23694); this.overtake(); this.pose(dt); if ((this.tell -= dt) <= 0) { this.tell = 1; this.check(); }
