@@ -54,6 +54,7 @@ export class Now {
   }
   /** Every so often while riding. The sun moves a quarter of a degree in a minute, which nobody sees. */
   tick() {
+    if (this.sky.way) return; // one step at a time: it takes five seconds, and from halfway the next would jump
     const D = this.real.data, t = Date.now(), old = t - (this.looked ?? t - performance.now()); this.looked = t; // old: how long the answer may have lain here unseen, behind the menu or in a hidden tab. That is no fault of the player's clock
     if (D !== this.seen) { this.seen = D; if (D) { const e = D.time - t; this.off = e > 5 * MIN || e < -5 * MIN - old ? e : 0; } this.apply(); }
     if (this.saved.time === 'now' && performance.now() - this.at > (Math.abs(sun(this.time).el) < 10 ? 60e3 : 150e3)) { this.at = performance.now(); this.apply(); }

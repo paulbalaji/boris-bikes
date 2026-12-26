@@ -74,7 +74,7 @@ export class Sky {
     const p = this.pics.get(this.id); if (p?.isTexture) { this.hang(p, 1, !from); if (from) this.leave(from, p); } else { this.u.pic.value = this.show = this.at = 0; this.light(); if (this.live) this.load(); }
   }
   /** Whatever can go from one sky to the next without a jump: pairs of a thing and the name of its number. */
-  values(to) {
+  values() {
     const u = this.u, c = ['r', 'g', 'b'], A = this.all ??= [[u.zen.value, c], [u.hor.value, c], [u.glow.value, c], [u.sunC.value, c], [u.haze.value, c], [u.dir.value, ['x', 'y', 'z']], [u.cov, ['value']], [u.grey, ['value']], [u.eg, ['value']], [U.uWet, ['value']], [U.uRain, ['value']], [U.uNight, ['value']], [U.uDay, ['value']], [U.uWind, ['value']], [this.sun, ['intensity']], [this.sun.color, c], [this.hemi, ['intensity']], [this.hemi.color, c], [this.scene, ['environmentIntensity']], [this.scene.fog.color, c], [this, ['fog', 'exposure', 'grey', 'wet', 'pour']], [L.lSun.value, ['w']], [L.lSunC.value, ['x', 'y', 'z']], [L.lSky.value, ['x', 'y', 'z']], [L.lGlow.value, ['x', 'y', 'z']], [L.lAir.value, ['y', 'z']], [LOOK, ['con', 'sat', 'cool', 'warm', 'bloom', 'key']]].flatMap(([o, k]) => k.map(q => [o, q]));
     return A.map(([o, q]) => o[q]);
   }
