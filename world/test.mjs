@@ -105,6 +105,7 @@ const tests = {
   },
   async 'three riders together start playing by themselves, except whoever would rather not'() {
     const L = []; for (let i = 0; i < 4; i++) L.push(keep(await rider(), i * 9, 0)); L[3].w.send('{"t":"calm","on":true}'); const [a, b, c, d] = L; await till(() => a.tag && b.tag && c.tag, 'the game', 6000); assert.equal(a.tag.n, 3); assert.equal(a.tag.it, c.tag.it); await wait(700); assert(!d.tag); assert.equal(d.last.plays, false);
+    c.w.send('{"t":"calm","on":true}'); await wait(500); assert(c.tag.it, 'a look at the map is no way out'); await till(() => c.tag.it === 0, 'being let go'); assert(a.tag.it && b.tag.it, 'the others play on');
     for (const [r, x] of [[b, 3000], [c, 6000]]) { clearInterval(r.beat); keep(r, x, 0); } await till(() => L.slice(0, 3).every(r => r.tag.it === 0), 'riding apart ends it', 6000); for (const r of L) { clearInterval(r.beat); r.w.close(); } await wait(200);
   },
   async 'somebody who leaves or falls silent disappears'() { const a = keep(await rider(), 0, 0), b = keep(await rider(), 10, 0), c = await rider(); c.go(20, 0); await till(() => a.met.size === 2, 'both'); b.w.terminate(); clearInterval(b.beat); await till(() => a.met.size === 1, 'leaving'); await till(() => a.met.size === 0, 'silence', 6500); clearInterval(a.beat); a.w.close(); c.w.close(); await wait(200); },
