@@ -81,7 +81,7 @@ export class LiveRoads {
   widen(works) { if (this.base) this.base = [...this.base, ...works]; this.last = null; this.apply(); }
   raise(key, q) {
     const S = this.L.streets, b = q.side ? this.kerb(q.x, q.z) : { ...q, y: S.height(q.x, q.z) }; if (!b) return; const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-    this.works.push({ ...b, key, id: this.n++, state: {}, posts: [-1.3, 1.3].map(a => S.post(b.x + c * a, b.z + s * a, 1.15)) });
+    this.works.push({ ...b, key, id: this.n++, state: {}, posts: [0, -1.3, 1.3].map(a => S.post(b.x + c * a, b.z + s * a, 1.15)) }); // the middle one first: it turns back whoever got in between the others
   }
   /** Lets the drawing and the physics know: the posts from number first on are new. */
   show(first) { this.L.traffic.people.falls?.relay(first); const f = this.L.world.fleets.find(f => f.id === 'road_works'); if (!f) return; this.base ??= f.list; f.list = [...this.base, ...this.works]; f.regrid(); f.dirty = true; }
