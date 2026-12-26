@@ -23,7 +23,7 @@ The sky is London's too. Every visit begins at London's hour, with the sun where
 - TfL is asked only when somebody plays: at most every three minutes for roads and every minute for docks, however many are riding, and again after 30 seconds if it did not answer. Games ask the server every five minutes or so, and after a minute if something was missing.
 - Nobody waits for TfL: the ride starts without it, and the server answers after three seconds at most, with TfL's last word or without that part. If TfL does not answer, its last word counts for half an hour. If the server does not, neither does its last answer count for longer. Without a server nothing changes at all.
 - No barrier stands on a crossing, in a parked car, in the mouth of a street that is still open or where oncoming cars need the room. It then stands a little further in, or not at all.
-- Barriers and road works appear, and bikes at the docks come and go, only where the rider does not see it, unless the rider has just arrived. What is done in reality is taken away at once.
+- Barriers and road works appear, and bikes at the docks come and go, only out of the rider's sight or at least 95 m away, unless the rider has just arrived. What is done in reality is taken away at once.
 - Cars that are inside a street when it closes drive out of it. No others go in.
 - Everybody sees the same closures, but the single cars are still each player's own.
 - Under Menu, Traffic, "As in London now" switches it on or off. Whoever had chosen less traffic before keeps that.

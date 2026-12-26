@@ -143,7 +143,7 @@ const server = http.createServer(async (q, r) => {
   const s = q.socket; asked.set(s, asked.get(s) + 1); r.on('finish', () => { const n = asked.get(s) - 1; if (!(n >= 0)) return; /* gone */ asked.set(s, n); if (!n && !server.listening) s.end(); });
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
   if (url === '/healthz') { const bad = await ill(); r.writeHead(bad ? 503 : 200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end(bad || 'ok'); }
-  if (url === '/live') return live ? live.answer(q, r).catch(() => r.destroy()) : r.writeHead(204).end(); // switched off: nothing to say, and games stop asking
+  if (url === '/live') return live ? live.answer(q, r).catch(() => r.destroy()) : r.writeHead(204, { 'access-control-allow-origin': '*' }).end(); // switched off: nothing to say, and games stop asking
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
 server.on('connection', s => { asked.set(s, 0); s.on('close', () => asked.delete(s)); });

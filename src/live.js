@@ -14,7 +14,7 @@ const HOURS = h => h === 0 ? 'midnight' : h === 12 ? 'noon' : `${h % 12 || 12} $
 
 /** Which of the game's streets TfL means: { closed: directed streets (street * 2 + direction), ends: where somebody would ride in, slow: street -> how fast cars get through, spots }. */
 export function match(S, data) {
-  const closed = new Set(), slow = new Map(), spots = [], plain = S.plain ??= S.names.map(same), said = e => S.name[e] ? plain[S.name[e] - 1] : '';
+  const closed = new Set(), slow = new Map(), spots = [], plain = S.names.map(same), said = e => S.name[e] ? plain[S.name[e] - 1] : '';
   for (const c of data.closed || []) {
     const want = same(c.name), seen = new Map(), way = []; for (const L of c.lines) { const P = L.map(p => project(p[1], p[0])); for (let i = 1; i < P.length; i++) { const [x1, z1] = P[i - 1], dx = P[i][0] - x1, dz = P[i][1] - z1, l = Math.hypot(dx, dz); if (l < .5 || l > 5000) continue; for (let s = Math.min(STEP, l) / 2; s < l; s += STEP) { const x = x1 + dx * s / l, z = z1 + dz * s / l; way.push([x, z]); let b = null, bd = NEAR; for (const k of S.grid.near(x, z, NEAR)) { const g = S.segs[k]; if (S.rank[g[0]] > 6) continue; const gx = (g[3] - g[1]) / g[5], gz = (g[4] - g[2]) / g[5]; if (Math.abs(gx * dx + gz * dz) < .8 * l) continue; const t = clamp((x - g[1]) * gx + (z - g[2]) * gz, 0, g[5]), n = said(g[0]), d = Math.hypot(g[1] + gx * t - x, g[2] + gz * t - z) + (n && (n === want || want.startsWith(n) || n.startsWith(want)) ? 0 : 8); if (d < bd) { bd = d; b = [g[0], Math.floor((g[6] + t) / STEP)]; } } if (b) { if (!seen.has(b[0])) seen.set(b[0], new Set()); seen.get(b[0]).add(b[1]); } } } }
     const mine = new Set(), names = new Set(), todo = []; let label = '', most = 0;
@@ -36,7 +36,7 @@ function fits(S, q, closed, cross) {
   if (P.some(p => S.parking?.bump({ ...p }, .1))) return false;
   for (const k of cross?.near(q.x, q.z, 14) || []) if (P.some(p => Math.abs((p.x - k.x) * k.c + (p.z - k.z) * k.s) < 1.7 && Math.abs((p.z - k.z) * k.c - (p.x - k.x) * k.s) < k.w / 2)) return false;
   for (const i of S.grid.near(q.x, q.z, 14)) { const g = S.segs[i], e = g[0], dx = (g[3] - g[1]) / g[5], dz = (g[4] - g[2]) / g[5]; if (S.rank[e] <= 6 && !closed.has(e * 2) && !closed.has(e * 2 + 1) && P.some(p => { const x = p.x - g[1], z = p.z - g[2], t = x * dx + z * dz; return t > 0 && t < g[5] && Math.abs(z * dx - x * dz) < S.w[e] / 2 - .5; })) return false; }
-  return [-3, 3].some(a => [-2.4, -1.6, -.8, 0, .8, 1.6, 2.4].every(b => { const p = at(a, b); return !S.resolve(p, .42) && !S.bumpPosts(p, .3); }));
+  return [-1, 1].some(k => [[1.5, -2.4], [2.2, -2.4], [3, -2.4], [3, -1.6], [3, -.8], [3, 0], [3, .8], [3, 1.6], [3, 2.4], [2.2, 2.4], [1.5, 2.4]].every(([a, b]) => { const p = at(a * k, b); return !S.resolve(p, .42) && !S.bumpPosts(p, .3); }));
 }
 /** Where barriers go: a little way in, at every place where cars could turn into the closed part. */
 export function barriers(S, shut, closed, cross) {
@@ -53,7 +53,7 @@ export function barriers(S, shut, closed, cross) {
 export class LiveRoads {
   constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.told = new Set(); this.works = []; this.wait = new Map(); this.todo = new Set(); this.n = 900; this.x = this.z = 1e9; if (this.there) this.ask(); }
   async ask() {
-    this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.status === 204) { this.data = null; this.fresh = true; return; } /* this server has none */ if (r.ok) j = await r.json(); } catch {}
+    this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.status === 204) { this.there = false; this.data = null; this.fresh = true; return; } /* this server has none */ if (r.ok) j = await r.json(); } catch {}
     if (j?.usual) { this.data = j; this.heard = Date.now(); this.fresh = true; } else if (this.data && Date.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
     this.due = Date.now() + (j?.usual && !Object.values(j).includes(null) ? EVERY : AGAIN) * (.9 + Math.random() * .2);
   }
@@ -70,7 +70,7 @@ export class LiveRoads {
   apply() {
     if (!this.L) return; this.fresh = false; const { traffic, streets: S, props } = this.L, D = this.on ? this.data : null, u = D?.usual, word = JSON.stringify([D?.closed, D?.slow]);
     if (word !== this.last) { this.last = word; this.M = match(S, D || {}); this.dig(this.M); } const M = this.M; // mostly nothing has changed
-    traffic.follow({ closed: M.closed, slow: M.slow, pace: u ? lerp(1, .62, u.busy) : 1, flow: u ? .45 + .75 * u.busy : 1, buses: u?.buses ?? true }); for (const d of props.docks) { d.real = D?.docks?.[d.name.replace(/\s+,/g, ',')]; this.todo.add(d); }
+    traffic.follow({ closed: M.closed, slow: M.slow, pace: u ? lerp(1, .62, u.busy) : 1, flow: u ? .45 + .75 * u.busy : 1, buses: u?.buses ?? true }); for (const d of props.docks) { d.real = D?.docks?.[d.name.replace(/\s+/g, ' ').replace(' ,', ',')]; /* as dockName() in world/live.mjs */ this.todo.add(d); }
   }
   /** What stands where: takes away barriers and road works that are done, leaves alone those that stay, and notes the new ones for tick(). */
   dig(M) {
