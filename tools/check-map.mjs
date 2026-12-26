@@ -87,6 +87,12 @@ for (const at of ['', ...pieces]) {
   for (const [kind, list] of Object.entries({ ...lists, ...things })) for (const q of list) if (q) assert.ok(Math.max(x0 - q.x, q.x - x1, z0 - q.z, q.z - z1) < 100, `${at}${kind} at ${q.x}, ${q.z}`);
 }
 assert.throws(() => Props.pack({ docks: [], things: { bin: [{ x: 9000, z: 0, yaw: 0 }] } }, [-4800, -3000]), /does not fit/);
+// Just before the corner a place has the same bits as nothing, all but its turning.
+for (const yaw of [0, 1, 65535 / 65536 * 6.283185]) {
+  const [q, none] = Props.unpack(Props.pack({ docks: [], things: { bin: [{ x: -4800.01, z: -3000.01, yaw }, null] } })).things.bin;
+  assert.ok(q && Math.hypot(q.x + 4800.01, q.z + 3000.01) < .001 && Math.abs(q.yaw - yaw) < 2e-4, `a place turned by ${yaw}`);
+  assert.equal(none, null);
+}
 console.log('layouts match');
 
 // Off-grid coordinates normally keep their float bits. A subnormal whose
