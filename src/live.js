@@ -27,12 +27,23 @@ export function match(S, data) {
   }
   return { closed, slow, spots };
 }
+/** Is there room for a barrier? Not on a crossing, nor in the mouth of a street that is still open or where cars come the other way, and a bike must get past on one side. */
+function fits(S, q, closed, cross) {
+  const c = Math.cos(q.yaw), s = Math.sin(q.yaw), at = (a, b) => ({ x: q.x + c * a - s * b, z: q.z + s * a + c * b }), P = [-2.5, -1.25, 0, 1.25, 2.5].flatMap(a => [at(a, -1.3), at(a, 0), at(a, 1.3)]), w = S.w[q.e];
+  if (q.half && (S.parking?.drive(q.e, q.s, -q.d, .95) ?? 9) < 3.3 - w / 4) return false; // cars parked over there leave them only this side
+  for (const k of cross?.near(q.x, q.z, 14) || []) if (P.some(p => Math.abs((p.x - k.x) * k.c + (p.z - k.z) * k.s) < 1.7 && Math.abs((p.z - k.z) * k.c - (p.x - k.x) * k.s) < k.w / 2)) return false;
+  for (const i of S.grid.near(q.x, q.z, 14)) { const g = S.segs[i], e = g[0], dx = (g[3] - g[1]) / g[5], dz = (g[4] - g[2]) / g[5]; if (S.rank[e] <= 6 && !closed.has(e * 2) && !closed.has(e * 2 + 1) && P.some(p => { const x = p.x - g[1], z = p.z - g[2], t = x * dx + z * dz; return t > 0 && t < g[5] && Math.abs(z * dx - x * dz) < S.w[e] / 2 - .5; })) return false; }
+  return [-3, 3].some(a => [-1.6, 0, 1.6].every(b => { const p = at(a, b); return !S.resolve(p, .42) && !S.bumpPosts(p, .3); }));
+}
 /** Where barriers go: a little way in, at every place where cars could turn into the closed part. */
-export function barriers(S, shut, closed) {
+export function barriers(S, shut, closed, cross) {
   const L = []; for (const n0 of shut) {
-    let n = n0, s = 9; const from = n & 1 ? S.a[n >> 1] : S.b[n >> 1], fed = S.adj[from].some(e => e !== n >> 1 && S.rank[e] <= 6 && (S.b[e] === from && !closed.has(e * 2 + 1) || S.a[e] === from && !S.one[e] && !closed.has(e * 2))); if (!fed) continue;
-    for (let i = 0; i < 6 && s > S.len[n >> 1] - 2; i++) { const to = n & 1 ? S.b[n >> 1] : S.a[n >> 1], e = S.adj[to].find(e => e !== n >> 1 && (S.a[e] === to && shut.has(e * 2 + 1) || S.b[e] === to && shut.has(e * 2))); if (e === undefined) { s = S.len[n >> 1] / 2; break; } s -= S.len[n >> 1]; n = e * 2 + (S.a[e] === to ? 1 : 0); }
-    const e = n >> 1, d = n & 1 ? 1 : -1, o = S.at(e, d > 0 ? Math.max(0, s) : S.len[e] - Math.max(0, s)), half = !S.one[e] && !shut.has(n ^ 1), k = half ? S.w[e] / 4 : 0, dx = o.dx * d, dz = o.dz * d, q = { x: o.x + dz * k, z: o.z - dx * k, yaw: Math.atan2(-dx, dz), e }; if (!L.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 16)) L.push(q);
+    const from = n0 & 1 ? S.a[n0 >> 1] : S.b[n0 >> 1], fed = S.adj[from].some(e => e !== n0 >> 1 && S.rank[e] <= 6 && (S.b[e] === from && !closed.has(e * 2 + 1) || S.a[e] === from && !S.one[e] && !closed.has(e * 2))); if (!fed) continue;
+    let n = n0, m = 0; for (let far = 9; far < 40; far += 3) { // the first place with room; none at all is better than one in the way
+      while (far - m > S.len[n >> 1] - 2) { const to = n & 1 ? S.b[n >> 1] : S.a[n >> 1], e = S.adj[to].find(e => e !== n >> 1 && (S.a[e] === to && shut.has(e * 2 + 1) || S.b[e] === to && shut.has(e * 2))); if (e === undefined) break; m += S.len[n >> 1]; n = e * 2 + (S.a[e] === to ? 1 : 0); }
+      const e = n >> 1, d = n & 1 ? 1 : -1, l = S.len[e], end = far - m > l - 2, s = end ? l / 2 : Math.max(0, far - m), o = S.at(e, d > 0 ? s : l - s), half = !S.one[e] && !shut.has(n ^ 1), k = half ? S.w[e] / 4 : 0, dx = o.dx * d, dz = o.dz * d, q = { x: o.x + dz * k, z: o.z - dx * k, yaw: Math.atan2(-dx, dz), e, s: d > 0 ? s : l - s, d, half };
+      if (L.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 16)) break; if (fits(S, q, closed, cross)) { L.push(q); break; } if (end) break;
+    }
   } return L;
 }
 
