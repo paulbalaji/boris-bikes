@@ -29,7 +29,7 @@ export class Fox {
   load() { return this.loading ??= fresh('red_fox').then(async c => {
     for (const p of c.list) { const a = p.geo.attributes.color; if (!a) continue; for (let i = 0; i < a.count; i++) { const r = a.getX(i), g = a.getY(i), b = a.getZ(i), k = clamp((r - b * 2.2) / (r + 1e-4) * 1.6, 0, 1); /* rust only: chest, socks and ears stay as they are */ if (k) a.setXYZ(i, Math.min(1, r * lerp(1, 1.5, k)), g * lerp(1, 1.12, k), b * lerp(1, .6, k)); } }
     const m = this.model = single(c); m.name = 'fox'; m.rotation.order = 'YXZ'; m.scale.setScalar(SIZE); m.J.tail.scale.set(1.5, 1.45, 1.2); if (this.lean) shedAll(m); await this.prepare?.(m); m.visible = this.on; this.scene.add(m); return m;
-  }); }
+  }).catch(e => { this.loading = null; /* the next try loads again */ throw e; }); }
 
   // ---- turning into a fox and back
   /** The rider rang at x, z. True once the bargain is on offer. */
