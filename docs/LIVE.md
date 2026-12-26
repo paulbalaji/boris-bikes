@@ -28,11 +28,14 @@ The sky is London's too. Every visit begins at London's hour, with the sun where
 **The sky**
 
 - Big Ben and Fortnum's clock show London's time, wherever the player is. Big Ben strikes the real hour, for all riders at the same moment, and a short notice says which.
-- The sun is moved about once a minute at dawn and dusk, and less often by day.
+- The sun is moved about once a minute at dawn and dusk, and less often by day. Sun, clouds and weather go to their next state over five seconds (`Sky.leave` in `src/sky.js`), so nothing jumps while riding. What the rider chooses in the menu or with T comes at once.
+- Under a closed cloud, in rain and in fog there is no sun: no disc, no shadows, no glare on a wet road.
+- If the server falls silent, `src/live.js` drops its last answer after a while and the weather goes back to dry.
+- From the air fog is thin, or the city map could not be read.
 - After rain the road stays wet for a while if the report says so. Umbrellas and the sound of rain go with falling rain, not with a wet road. Fog is as thick as the airport can see. Snow is said in words, but falls as rain.
 - Without a server, or without a report, the hour and the sun are still real and it stays dry.
 - Menu and the T key can choose another hour or weather, for this visit only.
-- Tools and tests ride on a dry morning, unless `play({ now: true })`. In the console, `LDN.now.fixed = Date.parse('2026-06-21T20:00Z'); LDN.A.weather()` shows any moment.
+- Tools and tests ride on a dry morning, unless `play({ now: true })`. `node tools/test.mjs sky` goes through the other states. In the console, `LDN.now.fixed = Date.parse('2026-06-21T20:00Z'); LDN.A.weather()` shows any moment.
 
 **Settings of the server.** `TFL_KEY`: a free app key from https://api-portal.tfl.gov.uk, for more questions a minute. It works without one. `LIVE=off` switches it all off. `LIVE_FROM` is another address than TfL's, for tests.
 
