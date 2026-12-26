@@ -1,6 +1,6 @@
 // London's sky as it is at this moment: where the sun really stands, how light it is, the hour on Big Ben, and the weather. The sun is worked out here, so it needs no server; the weather comes from the shared London's server (world/live.mjs), and without one it stays dry. See docs/LIVE.md.
 import * as THREE from 'three';
-import { U, clamp, lerp } from './data.js';
+import { clamp, lerp } from './data.js';
 import { TIMES } from './sky.js'; import { called } from './sound/ben.js';
 
 const LAT = 51.508, LON = -.128, RAD = Math.PI / 180, MIN = 60e3, DAY = 86400e3;
@@ -49,7 +49,7 @@ export class Now {
   apply(force) {
     const S = this.saved, W = S.rain === 'now' ? this.weather : { rain: S.rain, wet: S.rain, cloud: S.rain }, T = S.time === 'now' ? light(this.time) : TIMES[S.time] || TIMES.morning, [c, r, wet] = [W?.cloud, W?.rain, W?.wet].map(v => clamp(+v || 0, 0, 1)), wind = S.rain === 'now' && W?.wind >= 0 ? clamp(W.wind / 4.5, .5, 2.4) : 1;
     const see = W?.see > 0 && W.see < 6000 ? Math.max(W.see, 120) : 0, grey = S.rain === 'now' ? r ? Math.max(.9, r) : c >= 1 ? .85 : c > .6 ? .4 : c > .3 ? .12 : 0 : r, k = [S.time, T.el.toFixed(3), T.az.toFixed(1), T.night.toFixed(3), grey, r, wet, see, wind].join(), n = ++this.turnNo; /* also when nothing changed: whatever still waits for its photograph is out of date */ if (k === this.was && !force) return;
-    const go = () => { this.was = k; this.at = performance.now(); U.uWind.value = wind; this.sky.set(S.time === 'now' ? T : S.time, wet, { grey, rain: r, see }); }, id = grey > .5 ? 'rain' : T.pic || S.time, late = () => n === this.turnNo && go();
+    const go = () => { this.was = k; this.at = performance.now(); this.sky.set(S.time === 'now' ? T : S.time, wet, { grey, rain: r, see, wind, soft: !force }); }, id = grey > .5 ? 'rain' : T.pic || S.time, late = () => n === this.turnNo && go();
     if (!this.was || !this.sky.hung || this.sky.id === id || force) return go(); this.sky.ready(id).then(late, late); // the next photograph is there before the old one goes
   }
   /** Every so often while riding. The sun moves a quarter of a degree in a minute, which nobody sees. */
