@@ -53,7 +53,7 @@ export function barriers(S, shut, closed, cross) {
 export class LiveRoads {
   constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.told = new Set(); this.works = []; this.wait = new Map(); this.todo = new Set(); this.n = 900; this.x = this.z = 1e9; if (this.there) this.ask(); }
   async ask() {
-    this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.ok) j = await r.json(); } catch {}
+    this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.status === 204) { this.data = null; this.fresh = true; return; } /* this server has none */ if (r.ok) j = await r.json(); } catch {}
     if (j?.usual) { this.data = j; this.heard = Date.now(); this.fresh = true; } else if (this.data && Date.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
     this.due = Date.now() + (j?.usual && !Object.values(j).includes(null) ? EVERY : AGAIN) * (.9 + Math.random() * .2);
   }
