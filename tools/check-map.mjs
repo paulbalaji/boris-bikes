@@ -10,6 +10,7 @@ import { readPack } from '../src/data.js';
 import { Streets } from '../src/streets.js';
 import { pack } from './pack.mjs';
 import { openLists } from '../src/road/open.js';
+import { Props } from '../src/props.js';
 
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const dirs = fs.readdirSync('dist').filter(n => n.startsWith('data-'));
@@ -54,6 +55,19 @@ for (const at of ['', ...pieces]) {
   }
 }
 console.log('greenery rows match');
+
+// What stands in the streets: reading a layout and packing it again gives the same
+// file, and nothing lies further from the streets of its piece than a dead end does.
+for (const at of ['', ...pieces]) {
+  const file = JSON.parse(fs.readFileSync(`public/data/${at}layout.json`)), L = Props.unpack(file), [x0, z0, x1, z1] = pack(at + 'ground').head.bounds;
+  const again = JSON.parse(JSON.stringify(Props.pack(L, file.at)));
+  if (!file.at) delete again.at;
+  assert.deepEqual(again, file);
+  const { docks, rows, things, ...lists } = L;
+  for (const [kind, list] of Object.entries({ ...lists, ...things })) for (const q of list) if (q) assert.ok(Math.max(x0 - q.x, q.x - x1, z0 - q.z, q.z - z1) < 100, `${at}${kind} at ${q.x}, ${q.z}`);
+}
+assert.throws(() => Props.pack({ docks: [], things: { bin: [{ x: 9000, z: 0, yaw: 0 }] } }, [-4800, -3000]), /does not fit/);
+console.log('layouts match');
 
 // Off-grid coordinates normally keep their float bits. A subnormal whose
 // bits look like a grid integer forces the entire section back to raw deltas.

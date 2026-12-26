@@ -15,7 +15,7 @@ export class Plaques {
   }
   /** Puts up plaques; more come with every piece of the map, whose name goes before their numbers. */
   widen(list, data, piece = '') {
-    const L = list.map((o, i) => ({ ...o, id: piece ? piece + i : i, name: data[i][2], text: data[i][3] || '' })).filter(o => o.x || o.z); L.forEach((o, i) => { for (let k = 0; k < 5; k++) { const c = L.slice(0, i).find(q => Math.hypot(q.x - o.x, q.z - o.z) < R * 2.2); if (!c) break; o.x = c.x + Math.cos(c.yaw) * R * 2.4; o.z = c.z + Math.sin(c.yaw) * R * 2.4; o.yaw = c.yaw; } });
+    const L = list.map((o, i) => o && { ...o, id: piece ? piece + i : i, name: data[i][2], text: data[i][3] || '' }).filter(Boolean); L.forEach((o, i) => { for (let k = 0; k < 5; k++) { const c = L.slice(0, i).find(q => Math.hypot(q.x - o.x, q.z - o.z) < R * 2.2); if (!c) break; o.x = c.x + Math.cos(c.yaw) * R * 2.4; o.z = c.z + Math.sin(c.yaw) * R * 2.4; o.yaw = c.yaw; } });
     const geo = new THREE.CylinderGeometry(R, R, .035, 28).rotateX(-Math.PI / 2), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     const far = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x1d4f91, roughness: .35 }), L.length); L.forEach((o, i) => { M.compose(new THREE.Vector3(o.x + Math.sin(o.yaw) * .03, Y, o.z - Math.cos(o.yaw) * .03), q.setFromAxisAngle(up, -o.yaw), one); far.setMatrixAt(i, M); }); far.computeBoundingSphere(); this.scene.add(far); this.list.push(...L); this.wait = 0;
   }
