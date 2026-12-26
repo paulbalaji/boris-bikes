@@ -27,22 +27,21 @@ const why = s => words(words(s, 400).replace(/^.+?(?<!\d) - (?!\d)/, ''), 110); 
 const inside = ([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x > BOX.w && x < BOX.e && y > BOX.s && y < BOX.n;
 const line = s => { try { const L = typeof s === 'string' ? JSON.parse(s) : s; return Array.isArray(L) ? (Array.isArray(L[0]) ? L : [L]).filter(p => Array.isArray(p) && p.length >= 2).map(p => [+p[0], +p[1]]) : []; } catch { return []; } };
 const list = v => Array.isArray(v) ? v : [];
-const now_ = (q, now) => !(Date.parse(q.startDateTime) > now) && !(Date.parse(q.endDateTime) < now);
-/** Some works only count at certain hours: outside them the street is open. */
-const onNow = (q, now) => { const L = list(q.recurringSchedules); return !L.length || L.some(s => Date.parse(s?.startTime) <= now && Date.parse(s?.endTime) >= now); };
+/** When something counts: from, to, and the hours, as some works only count at certain ones and outside them the street is open. */
+const when = q => ({ from: Date.parse(q.startDateTime), to: Date.parse(q.endDateTime), hours: list(q.recurringSchedules).slice(0, 60).map(s => [Date.parse(s?.startTime), Date.parse(s?.endTime)]) });
+const counts = (w, now) => !(w.from > now) && !(w.to < now) && (!w.hours.length || w.hours.some(([a, b]) => a <= now && b >= now));
+const MANY = 1000; // rows of an answer that are kept: far more than there are in the middle of London
 
+/** What is kept of TfL's closures: those in our part of London, whether they count at this moment or not. That is judged for each answer, as one may end while TfL is silent. */
+const shut = raw => list(raw).flatMap(q => { const L = /^closed$/i.test(q?.closure || '') ? line(q.lineString) : []; return L.length < 2 || !L.some(inside) ? [] : [{ id: words(q.disruptionId, 40), name: street(q.streetName), dir: /^(north|south|east|west)bound$/i.test(q.directions || '') ? q.directions[0].toUpperCase() : '', why: why(q.comments), line: L.slice(0, 200), when: when(q) }]; }).slice(0, MANY);
+const shutNow = (rows, now) => { const M = new Map(); for (const { line, when, ...q } of rows) { if (!counts(when, now)) continue; const k = `${q.id}|${q.name}|${q.dir}`; if (!M.has(k)) { if (M.size >= 60) continue; M.set(k, { ...q, lines: [] }); } const c = M.get(k); if (c.lines.length < 80) c.lines.push(line); } return [...M.values()]; };
 /** Closed stretches of street: [{ id, name, dir, why, lines: [[[lon, lat], ...], ...] }]. */
-export function closures(raw, now = Date.now()) {
-  const M = new Map(); for (const q of list(raw)) {
-    if (!/^closed$/i.test(q?.closure || '') || !now_(q, now) || !onNow(q, now)) continue; const L = line(q.lineString); if (L.length < 2 || !L.some(inside)) continue;
-    const name = street(q.streetName), dir = /^(north|south|east|west)bound$/i.test(q.directions || '') ? q.directions[0].toUpperCase() : '', k = `${q.disruptionId}|${name}|${dir}`; if (!M.has(k)) { if (M.size >= 60) continue; M.set(k, { id: words(q.disruptionId, 40), name, dir, why: why(q.comments), lines: [] }); } const c = M.get(k); if (c.lines.length < 80) c.lines.push(L.slice(0, 200));
-  } return [...M.values()];
-}
+export const closures = (raw, now = Date.now()) => shutNow(shut(raw), now);
 const HOLD = { minimal: .8, moderate: .6, serious: .4, severe: .3 };
+const slowed = raw => list(raw).flatMap(q => { const at = line(q?.point)[0], slow = HOLD[String(q?.severity).toLowerCase()]; return !at || !inside(at) || !slow ? [] : [{ id: words(q.id, 40), name: street(q.location), why: why(q.comments), works: /\bworks\b/i.test(q.category || ''), at, slow, when: when(q) }]; }).slice(0, MANY);
+const slowNow = (rows, now) => rows.filter(q => counts(q.when, now)).map(({ when, ...q }) => q);
 /** Trouble on the streets: [{ id, name, why, at: [lon, lat], slow }]. slow: how fast cars still get through, 1 is as ever. */
-export function troubles(raw, now = Date.now()) {
-  const L = []; for (const q of list(raw)) { const at = line(q?.point)[0], slow = HOLD[String(q?.severity).toLowerCase()]; if (!at || !inside(at) || !slow || !now_(q, now) || !onNow(q, now)) continue; L.push({ id: words(q.id, 40), name: street(q.location), why: why(q.comments), works: /\bworks\b/i.test(q.category || ''), at, slow }); } return L;
-}
+export const troubles = (raw, now = Date.now()) => slowNow(slowed(raw), now);
 /** The hire docks: { "Name, Area": [bikes, of them electric, free spaces] }. */
 export function docks(raw) {
   const o = {}; for (const q of list(raw)) { if (!inside([+q?.lon, +q?.lat])) continue; const p = Object.fromEntries(list(q.additionalProperties).map(a => [a?.key, a?.value])), n = [p.NbBikes, p.NbEBikes, p.NbEmptyDocks].map(v => parseInt(v, 10)); if (n.some(v => !(v >= 0 && v < 500)) || p.Installed === 'false' || p.Locked === 'true') continue; o[dockName(q.commonName)] = n; } return o;
@@ -63,16 +62,16 @@ export function weather(raw, now = Date.now()) {
   return { temp: Math.round(q.temp), wind: w, cloud, rain, wet: rain ? Math.min(1, .5 + rain * .6) : / RE\w*(RA|DZ|SN)/.test(obs) ? .45 : 0, see, snow, words: thunder ? 'Thunder' + (kind ? ' and ' + kind : '') : kind ? up(kind) : mist || (cloud >= 1 ? 'Overcast' : cloud > .6 ? 'Mostly cloudy' : cloud > .3 ? 'Some cloud' : cloud > 0 ? 'Hardly a cloud' : 'Clear'), by, at: q.obsTime * 1e3 };
 }
 
-/** Keeps what one answer said until it is too old. The answer itself is megabytes, and let go. */
+/** Keeps the little that a game may need of one answer (keep) until it is too old, and tells what of it counts at a moment (read). The answer itself is megabytes, and let go. */
 class Feed {
-  constructor(url, good, read, get) { Object.assign(this, { url, good, read, get, at: 0, tried: 0, value: null, busy: null, said: '' }); }
+  constructor(url, good, get, keep, read = v => v) { Object.assign(this, { url, good, get, keep, read, at: 0, tried: 0, value: null, busy: null, said: '' }); }
   /** What there is to wait for, or null: one question at a time, however many want the answer. Ages without their sign: a clock may be set back. */
   ask(now) { if (!this.busy && Math.abs(now - this.tried) >= (this.said ? AGAIN : this.good)) { this.tried = now; this.busy = this.fetch(now).finally(() => { this.busy = null; }); } return this.busy; }
-  last(now) { return this.value && Math.abs(now - this.at) < STALE ? this.value : null; }
+  last(now) { return this.value && Math.abs(now - this.at) < STALE ? this.read(this.value, now) : null; }
   async fetch(now) {
     const u = this.url(now); try {
       const r = await this.get(u, { signal: AbortSignal.timeout(WAIT), headers: { accept: 'application/json' } }), L = []; let n = 0; for await (const c of r.body) { if ((n += c.length) > MOST) throw new Error('far too long'); L.push(c); } if (!r.ok) throw new Error('answered ' + r.status);
-      const j = JSON.parse(Buffer.concat(L)); if (!Array.isArray(j)) throw new Error('not a list'); this.value = this.read(j, now); this.at = now; this.said = '';
+      const j = JSON.parse(Buffer.concat(L)); if (!Array.isArray(j)) throw new Error('not a list'); this.value = this.keep(j); this.at = now; this.said = '';
     } catch (e) { const s = String(e.message || e); if (s !== this.said) console.warn(`live London: ${u.split('?')[0].replace(/^.*\/\/[^/]+/, '')}: ${s}`); this.said = s; } // the address may hold a key, so only its path is written down
   }
 }
@@ -81,12 +80,12 @@ export class Live {
   /** from: where TfL is (or a stand-in for tests, which then answers for the weather too); key: a TfL app key, for more than 50 questions a minute. */
   constructor({ from = 'https://api.tfl.gov.uk', sky = from.includes('tfl.gov.uk') ? 'https://aviationweather.gov' : from, key = '', get = fetch } = {}) {
     const at = (p, q = {}) => { const u = new URL(from + p); for (const k in q) u.searchParams.set(k, q[k]); if (key) u.searchParams.set('app_key', key); return u.href; }, day = t => new Date(t).toISOString().slice(0, 10);
-    this.feeds = [new Feed(t => at('/Road/all/Street/Disruption', { startDate: day(t), endDate: day(t + DAY) }), ROADS, closures, get), new Feed(() => at('/Road/all/Disruption'), ROADS, troubles, get), new Feed(() => at('/BikePoint'), DOCKS, docks, get), new Feed(() => `${sky}/api/data/metar?ids=${PORTS.map(p => p[0]).join()}&format=json&hours=2`, SKY, weather, get)];
+    this.feeds = [new Feed(t => at('/Road/all/Street/Disruption', { startDate: day(t), endDate: day(t + DAY) }), ROADS, get, shut, shutNow), new Feed(() => at('/Road/all/Disruption'), ROADS, get, slowed, slowNow), new Feed(() => at('/BikePoint'), DOCKS, get, docks), new Feed(() => `${sky}/api/data/metar?ids=${PORTS.map(p => p[0]).join()}&format=json&hours=2`, SKY, get, raw => raw.filter(q => PORTS.some(p => p[0] === q?.icaoId)).slice(0, 60), weather)];
   }
   /** Everything a game needs. A part that nobody would tell is null, and the game then goes without it. */
   async now(t = Date.now()) {
     const L = this.feeds.map(f => f.ask(t)).filter(Boolean); if (L.length) { let late; await Promise.race([Promise.all(L), new Promise(k => { late = setTimeout(k, PATIENCE); })]); clearTimeout(late); }
-    const [closed, slow, docks, weather] = this.feeds.map(f => f.last(t)), shut = new Set(closed?.map(c => c.id)); return { time: t, usual: usual(new Date(t)), closed, slow: slow && slow.filter(q => !shut.has(q.id)).slice(0, 100), docks, weather }; // a closed street is not slow as well
+    const [closed, slow, docks, weather] = this.feeds.map(f => f.last(t)), ids = new Set(closed?.map(c => c.id)); return { time: t, usual: usual(new Date(t)), closed, slow: slow && slow.filter(q => !ids.has(q.id)).slice(0, 100), docks, weather }; // a closed street is not slow as well
   }
   /** Answers GET /live. */
   async answer(q, r) {
