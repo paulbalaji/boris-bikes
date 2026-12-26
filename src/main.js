@@ -224,8 +224,8 @@ let frozen = false, dry = false, nod = false; const jar = new Jar();
 function advance(sec, dt = 1 / 30, each) { dry = true; try { for (let i = Math.round(sec / dt); i > 0; i--) { each?.(); sim(dt); render(dt, dt); } } finally { dry = false; } }
 /** What the rider has just run into, and whether that throws her off. */
 function knocks(p) {
-  const c = spill.on ? null : bike.crash, v = bike.v; traffic.afoot = !!spill.on; if (traffic.hit(p, v)) { const k = traffic.smash; if (k && !fox.on && k.v > (spill.on ? 3.5 : THROW) && spill.start({ n: [k.nx, k.nz], by: [k.cx, k.cz], low: true })) return thrown(k.v); if (spill.on) { spill.p.x = p.x; spill.p.z = p.z; return; } /* on foot she cannot run through it either */ if (k) { bus('bump', k.v); jar.hit(.2 + k.v * .05, 0, bike.fwd()); } else if (v > 2) sound.thud(.35); bike.v *= .3; }
-  bike.crash = null; if (c && c.v > THROW && spill.start(c)) thrown(c.v); else if (c && c.v > 2.5) jar.hit(.2 + c.v * .04, 0, bike.fwd());
+  const c = spill.on ? null : bike.crash, v = bike.v; bike.crash = null; traffic.afoot = !!spill.on; if (traffic.hit(p, v)) { const k = traffic.smash; if (k && !fox.on && k.v > (spill.on ? 3.5 : THROW) && spill.start({ n: [k.nx, k.nz], by: [k.cx, k.cz], low: true })) return thrown(k.v); if (spill.on) { spill.p.x = p.x; spill.p.z = p.z; return; } /* on foot she cannot run through it either */ if (k) { bus('bump', k.v); jar.hit(.2 + k.v * .05, 0, bike.fwd()); } else if (v > 2) sound.thud(.35); bike.v *= .3; }
+  if (c && c.v > THROW && spill.start(c)) thrown(c.v); else if (c && c.v > 2.5) jar.hit(.2 + c.v * .04, 0, bike.fwd());
 }
 /** She is off: the harder, the longer the world stops and the more the picture is jolted. */
 function thrown(v) { jar.hit(.6 + v * .03, .05 + v * .006, spill.vel.some(Boolean) ? spill.vel : bike.fwd()); }
