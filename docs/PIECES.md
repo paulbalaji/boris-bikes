@@ -7,7 +7,8 @@ The loading is in `src/pieces.js`. A piece is built next to the running game in 
 - The centre knows nothing about the pieces. Building one must leave the centre's files as they are.
 - A piece fits round the centre: nothing is in both. Houses that stand on the border belong to the centre, and `streets.json` lists the corners the two share (`join`).
 - Long work in a piece is a generator (`src/step.js`), so that the ride never waits for it. What the walls look out on is worked out in a worker (`src/facade/survey-worker.js`).
-- Whatever can fail or takes long comes before the join. A `widen()` only puts lists together: all of them have to fit in one frame.
+- Whatever can fail or takes long comes before the join. A `widen()` only puts lists together: all of them have to fit in one frame. What follows from the streets of both (which way past parked cars, the paint at shared corners) is worked out before the join too, on the network that `Streets.joined()` makes beside ours.
+- What a load works out stays with that load, counters too, until a `widen()` takes it: a second try must give the same city as a first.
 - Landmarks of a piece have `meta.piece: '<id>'`, and the building ids in `meta.replaces` are those of the piece.
 - Starts and sights go in `src/places.js` with the rest. Landing on one loads its piece first.
 
