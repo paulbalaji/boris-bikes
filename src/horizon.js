@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { drop, lean, phone, plainColour, releaseArray, shed } from './lean.js';
 import { U, clamp, lerp } from './data.js';
 import { marks } from './horizon-marks.js';
-import { RIDE, CUTS, MORE, cover, rimAt } from './outline.js';
+import { RIDE, CUTS, MORE, cover, edgeNear } from './outline.js';
 
 // ---- two small additions to every lit surface in the game, both switched off at street level (uHz = 0): cloud shadows and haze that turns blue with distance
 // x cloud strength, y aerial haze, z cloud drift in metres, w lamps on
@@ -20,7 +20,7 @@ const HAZE = `float hzD = fogDensity * max(vFogDepth, 0.); vec3 hzF = uHz.y > 0.
   THREE.UniformsLib.fog.uHz = hz; for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms?.fogDensity) THREE.ShaderLib[k].uniforms.uHz = hz; }
 
 const FINE = [-4960, -4760, 9712, 4696], FW = 4864, BOX = [-17000, -16500, 19000, 16500], RIVER = -5.32;
-// the ride area is a rectangle less two corners; TOWN(p) in the shaders and rimAt() here know its outline
+// the ride area is a rectangle less two corners; TOWN(p) in the shaders and edgeNear() here know its outline
 export const TOWN = `\nuniform vec4 uMore[${MORE.length}]; bool more(vec2 p) { for (int i = 0; i < ${MORE.length}; i++) if (p.x > uMore[i].x && p.x < uMore[i].z && p.y > uMore[i].y && p.y < uMore[i].w) return true; return false; }\n#define TOWN(p) (more(p) || (p).x > uR.x && (p).x < uR.z && (p).y > uR.y && (p).y < uR.w && !((p).x < ${CUTS[0][2].toFixed(2)} && (p).y < ${CUTS[0][3].toFixed(2)}) && !((p).x > ${CUTS[1][0].toFixed(2)} && (p).y > ${CUTS[1][1].toFixed(2)}))\n`;
 const v4 = a => new THREE.Vector4(a[0], a[1], 1 / (a[2] - a[0]), 1 / (a[3] - a[1])), srgb = 'vec3 S(float r, float g, float b) { return pow(vec3(r, g, b) / 255., vec3(2.2)); }';
 const HASH = 'float hh(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float hn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1., 0.)), f.x), mix(hh(i + vec2(0., 1.)), hh(i + 1.), f.x), f.y); }';
@@ -227,7 +227,7 @@ export class Horizon {
   /** Call once a frame, after the sky has followed the camera. */
   update(cam) {
     if (!this.started) { if (performance.now() - this.at > 1500 || this.hurry) this.start(); return; } if (this.queue.length || this.fresh.length) this.take(this.hurry ? 60 : 4);
-    const y = cam.position.y, sky = this.sky, wet = sky.grey || 0, night = U.uNight.value, up = y > 20, X = cam.position.x, Z = cam.position.z, k = clamp((y - 25) / 115, 0, 1), fog = this.scene.fog, rim = !up && rimAt(X, Z) < 700; this.air.visible = (up || rim || this.fresh.length > 0) && !!this.land; if (!up && this.fresh.length) { this.low = 'new'; for (const o of this.air.children) o.visible = this.fresh.includes(o); } /* shown for one frame, so that they reach the graphics card before they are needed */ else if (rim) this.street(X, Z); else if (up && this.low) { this.low = null; for (const o of this.air.children) o.visible = true; }
+    const y = cam.position.y, sky = this.sky, wet = sky.grey || 0, night = U.uNight.value, up = y > 20, X = cam.position.x, Z = cam.position.z, k = clamp((y - 25) / 115, 0, 1), fog = this.scene.fog, rim = !up && edgeNear(X, Z, 700); this.air.visible = (up || rim || this.fresh.length > 0) && !!this.land; if (!up && this.fresh.length) { this.low = 'new'; for (const o of this.air.children) o.visible = this.fresh.includes(o); } /* shown for one frame, so that they reach the graphics card before they are needed */ else if (rim) this.street(X, Z); else if (up && this.low) { this.low = null; for (const o of this.air.children) o.visible = true; }
     HZ[0] = up ? k * (1 - wet) * (1 - night) * (this.clouds ?? .62) : 0; HZ[1] = k; HZ[2] = U.uTime.value * 9; const lamp = clamp((night - .04) / .5, 0, 1); HZ[3] = (this.spill ?? .25) * lamp * clamp((y - 45) / 130, 0, 1); this.u.uLamp.value = lamp * lamp * (3 - 2 * lamp); this.u.uAir.value = clamp((y - 45) / 130, 0, 1); this.u.uPx.value = (this.r?.domElement.height || 1000) / (2 * Math.tan(cam.fov * Math.PI / 360));
     if (up) { // from the air one sees farther: haze lies low, so looking down on it from a height it is thin
       const clear = lerp(.000125, .00033, wet) * (sky.key === 'golden' ? 1.12 : sky.key === 'morning' ? 1.1 : 1) * lerp(1, .36, clamp((y - 300) / 2400, 0, 1)); fog.density = lerp(fog.density, clear, k); this.uFogC.value.copy(fog.color); }
