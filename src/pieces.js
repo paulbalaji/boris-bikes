@@ -1,5 +1,5 @@
 // The map comes in pieces. The centre is there from the start; the others, listed here, are fetched and built while you ride towards them, a few milliseconds at a time.
-// A piece shares no ground, house or street with the centre. Its files lie in public/data/<id>, made by the same tools (tools/pieces.py has the outlines). See docs/PIECES.md
+// A piece shares no ground, house or street with the centre. Its files lie in public/data/<id>, made by the same tools (outline.json has the outlines). See docs/PIECES.md
 import * as THREE from 'three';
 import { fetchPack, readPack, project } from './data.js';
 import { json, rest, twice } from './net.js';
@@ -64,7 +64,7 @@ export class Pieces {
       city = buildBuildings(bp, sp, g.T, g.signs, scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 7)) await breath(true); mark('buildings');
       const S = new Streets(sp, land, city.walls, gp); city.walls.length = 0; mark('streets'); await breath(true);
       const world = await new World(scene, S).build(breath, id); mark('landmarks'); await breath(true);
-      const P = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }
+      const P = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.fresh = MAKE === 'layout' || MAKE === 'green'; /* its trees are to be placed anew */ P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }
       openThings(P, open); await P.build(breath, layout); const boats = moored(id, gp); if (boats.length) await world.add('narrowboat', boats, { near: 90, far: 700, maxNear: 3, maxFar: 14 }); mark('things'); await breath(true); const life = await eased(g.life.apart(P, S), breath); await breath(true);
       const road = await g.ground.road.more({ ground: land, streets: S, props: P, gp, sp }, breath); mark('paint'); await breath(true);
       const map = await eased(g.map(S, gp), breath), settled = settleMore(land.group, [city.group]); mark('map'); await breath(true);

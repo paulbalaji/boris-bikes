@@ -1,7 +1,7 @@
 // What London is like at this moment. From TfL's open data: which streets are closed, where there are road works, and how many bikes stand at each hire dock. From the airports' weather reports: rain, cloud, fog, wind and warmth.
 // Asked for only when a game wants it, and then at most every few minutes, however many are playing. Nothing about the players is sent. See docs/LIVE.md.
 // Powered by TfL Open Data. The weather reports are read from the Aviation Weather Center of the US National Weather Service, which gives them to everybody.
-const BOX = { w: -.186, e: -.004, s: 51.478, n: 51.541 }; // all pieces of the map (tools/pieces.py), with a little to spare
+const BOX = { w: -.186, e: -.004, s: 51.478, n: 51.541 }; // all pieces of the map (src/outline.json), with a little to spare; tools/check-map.mjs compares
 const ROADS = 180e3, DOCKS = 60e3, SKY = 300e3, AGAIN = 30e3; // how long an answer is good for; how soon to ask again when there was none
 const WAIT = 12e3, PATIENCE = 3e3; // how long TfL may take; how long a rider waits for it before going with the last word, or without. Some hosts let in only a few questions beside the riders, and these must not hold up the page
 const STALE = 30 * 60e3, MOST = 30e6; // when TfL does not answer, its last word counts this long and is then forgotten; more bytes than this in one answer are not read
@@ -24,7 +24,7 @@ const words = (s, n = 160) => { const t = String(s ?? '').replace(/<[^>]*>|[\u00
 export const street = s => words(s, 80).replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
 /** What is going on, without the part that says where: that is on the street sign already. */
 const why = s => words(words(s, 400).replace(/^.+?(?<!\d) - (?!\d)/, ''), 110); // "22:00 - 05:00" is no place
-const inside = ([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x > BOX.w && x < BOX.e && y > BOX.s && y < BOX.n;
+export const inside = ([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x > BOX.w && x < BOX.e && y > BOX.s && y < BOX.n;
 const line = s => { try { const L = typeof s === 'string' ? JSON.parse(s) : s; return Array.isArray(L) ? (Array.isArray(L[0]) ? L : [L]).filter(p => Array.isArray(p) && p.length >= 2).map(p => [+p[0], +p[1]]) : []; } catch { return []; } };
 const list = v => Array.isArray(v) ? v : [];
 /** When something counts: from, to, and the hours, as some works only count at certain ones and outside them the street is open. */

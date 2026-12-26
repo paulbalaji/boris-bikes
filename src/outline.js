@@ -1,7 +1,8 @@
+import { project } from './data.js'; import AREAS from './outline.json' with { type: 'json' };
 // The outline of the ride area: a rectangle less two corners. Used by the ground, the horizon and its worker. The same numbers as BOXES in tools/build_map.py.
 export const RIDE = [-3942.38, -1780.16, 4164.10, 3170.91], CUTS = [[-3942.38, -1780.16, -1933.08, 500.67], [388.03, 1668.90, 4164.10, 3170.91]];
-/** The other pieces of the map (src/pieces.js) as boxes [x0, z0, x1, z1] in metres, the same as AREAS in tools/pieces.py. */
-export const BOXES = { east: [[4164.10, -1780.16, 8529.13, 1668.90], [2847.66, -3560.32, 6104.11, -1780.16]] };
+/** The other pieces of the map (src/pieces.js) as boxes [x0, z0, x1, z1] in metres, whole centimetres. outline.json has them all as south, west, north, east; tools/pieces.py reads it too. */
+const { centre, ...others } = AREAS; export const BOXES = Object.fromEntries(Object.entries(others).map(([id, L]) => [id, L.map(([s, w, n, e]) => [...project(n, w), ...project(s, e)].map(v => Math.round(v * 100) / 100))]));
 /** Which of them x, z lies in: its id, if any. A place on the very border is in. */
 export const pieceAt = (x, z) => Object.keys(BOXES).find(id => BOXES[id].some(b => x > b[0] - .01 && x < b[2] + .01 && z > b[1] - .01 && z < b[3] + .01));
 /** Those that have been built, one after the other; empty boxes for the rest. The horizon draws nothing there. */

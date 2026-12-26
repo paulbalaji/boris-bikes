@@ -12,16 +12,24 @@ The loading is in `src/pieces.js`. A piece is built next to the running game in 
 - Starts and sights go in `src/places.js` with the rest. Landing on one loads its piece first.
 
 ## Making one
-1. Give it an outline in `tools/pieces.py` (degrees) and `src/outline.js` (metres), and a name in `src/pieces.js`. The two outlines must be the same.
+1. Give it an outline in `src/outline.json` (south, west, north, east; the tools, the game and the horizon all read it), and a name and its number of docks in `src/pieces.js`. If it reaches past `BOX` in `world/live.mjs`, make that larger too, or the live roads leave it out.
 2. Get the data: a Greater London extract from Geofabrik, and `tools/overture.py`. Keep both out of the repository. The scripts need Python with `osmium`, `shapely`, `duckdb`, `mapbox_earcut` and `numpy`.
-3. Run these from `tools/`, with `PIECE=<id>` set: `extract.py`, `build_map.py`, `features.py`, `extras.py`. Then from the root, still with `PIECE=<id>`: `node tools/kerb-ease.mjs` and `node tools/lane-ease.mjs`.
+3. From the root, with `PIECE=<id>` set for all of them:
+```
+python tools/extract.py london.osm.pbf osm.pkl
+python tools/build_map.py osm.pkl overture.parquet docks.json public/data/<id> public/data
+python tools/features.py osm.pkl
+python tools/extras.py
+node tools/kerb-ease.mjs
+node tools/lane-ease.mjs
+```
 4. Bake what stands in the streets, in this order, and again after any change to the landmarks, starts, sights or `src/placing.js`:
 ```
 node tools/piece-bake.mjs <id> layout
 node tools/piece-bake.mjs <id> green
 node tools/piece-open.mjs <id> 5
 ```
-5. Check it. `node tools/test.mjs` loads every piece for the docks, sights, starts, lanes and plaques suites, and `node tools/check-map.mjs` compares every packed file with its source.
+5. Check it. `node tools/test.mjs pieces` rides over the border, `node tools/test.mjs` loads every piece for the docks, sights, starts, lanes and plaques suites, and after a build `node tools/check-map.mjs` compares every packed file with its source, the outlines with the maps, and each layout with itself packed again. `landing/map.json` lists the docks of the pieces under `more`; `node tools/page.mjs` says if one is missing.
 
 ## What the East has
 21 square kilometres in two boxes: Whitechapel, Wapping, Limehouse, Poplar and Canary Wharf, and north of them Shoreditch and Bethnal Green. 104 docks, six places to start, ten sights and four modelled landmarks: One Canada Square, Canary Wharf station, the Traffic Light Tree and St Anne's Limehouse. Other buildings have the same fronts as in the centre, chosen by what the map says of them and where they stand.

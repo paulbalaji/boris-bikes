@@ -11,6 +11,9 @@ import { Streets } from '../src/streets.js';
 import { pack } from './pack.mjs';
 import { openLists } from '../src/road/open.js';
 import { Props } from '../src/props.js';
+import { BOXES, CUTS, RIDE } from '../src/outline.js';
+import { inside } from '../world/live.mjs';
+import { place } from '../src/data.js';
 
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const dirs = fs.readdirSync('dist').filter(n => n.startsWith('data-'));
@@ -27,6 +30,14 @@ for (const name of ['', ...pieces].flatMap(at => ['ground', 'buildings', 'street
   assert.deepEqual(built.head, source.head);
   console.log(name, Object.keys(source.head.sections).length, 'sections match');
 }
+
+// The outlines the game, its horizon and the live roads go by are those the maps were cut to.
+const area = at => pack(at + 'ground').head.area.map(p => p.join()), corners = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+assert.deepEqual(Object.keys(BOXES).map(id => id + '/').sort(), [...pieces].sort());
+for (const [id, boxes] of Object.entries(BOXES)) for (const p of boxes.flatMap(corners)) assert.ok(area(id + '/').includes(p.join()), `${id}: corner ${p}`);
+for (const p of [[RIDE[2], RIDE[1]], [RIDE[0], RIDE[3]], [CUTS[0][2], CUTS[0][1]], [CUTS[0][2], CUTS[0][3]], [CUTS[1][2], CUTS[1][1]]]) assert.ok(area('').includes(p.join()), `centre: corner ${p}`);
+for (const at of ['', ...pieces]) for (const p of pack(at + 'ground').head.area) assert.ok(inside(place(...p).reverse()), 'world/live.mjs leaves out ' + p);
+console.log('outlines match');
 
 // Every street shares one length table. Check both ends of each edge and
 // the bends in between, independent of how the table is indexed.
