@@ -19,7 +19,7 @@ function pack(id) {
   const src = path.join(DIR, id + '.mkv'), n = id.slice(2), ff = a => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, ...a], { stdio: 'inherit' }); fs.mkdirSync(OUT, { recursive: true }); const color = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
   const h264 = (crf, vf, file) => ff(['-an', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(crf), '-maxrate', '4600k', '-bufsize', '9200k', '-vf', vf, '-pix_fmt', 'yuv420p', '-profile:v', 'high', ...color, '-movflags', '+faststart', path.join(OUT, file)]);
   h264(25, 'null', `ride-${n}.mp4`); h264(26, TALL, `ride-${n}-s.mp4`);
-  // the same pictures in about half the bytes, for browsers that know AV1. A looser limit than above: busy frames suffer most from a tight one
+  // the same pictures in about half the bytes, for browsers that know AV1, and within the same limit
   const av1 = (crf, vf, file) => ff(['-an', '-c:v', 'libsvtav1', '-preset', '4', '-crf', String(crf), '-maxrate', '4600k', '-bufsize', '9200k', '-g', '240', '-vf', vf, '-pix_fmt', 'yuv420p10le', ...color, '-movflags', '+faststart', path.join(OUT, file)]);
   av1(50, 'null', `ride-${n}-av1.mp4`); av1(45, TALL, `ride-${n}-s-av1.mp4`);
 }
