@@ -112,6 +112,20 @@ try {
     assert.equal(!!result.head.sections.nodes[4], end !== 1);
     assert.deepEqual(bytes(result.get('nodes')), bytes(raw));
   }
+  // A kerb off the grid keeps its bits: that section is then packed like the others.
+  const whole = Buffer.concat(JSON.parse(fs.readFileSync('public/data/east/ground.json')).map(s => Buffer.from(s, 'base64'))), ground = readPack(new Uint8Array(whole)), kerbs = ground.get('kerb.xy');
+  for (const off of [2 ** -9 * 1.5, 0]) {
+    const i = kerbs.indexOf(3072), was = kerbs[i];
+    assert.ok(i >= 0);
+    kerbs[i] = was + off;
+    fs.writeFileSync(join(dir, 'test.json'), JSON.stringify([bytes(new Uint8Array(kerbs.buffer)).toString('base64')]));
+    await zip(dir);
+    const result = readPack(gunzipSync(fs.readFileSync(join(dir, 'test.z'))));
+    assert.ok(bytes(kerbs).equals(bytes(result.get('kerb.xy'))), 'a kerb at ' + kerbs[i]);
+    assert.equal(result.head.sections.v[3], 'again');
+    assert.equal(result.head.sections['kerb.xy'][3], off ? 2 : 'again');
+    kerbs[i] = was;
+  }
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

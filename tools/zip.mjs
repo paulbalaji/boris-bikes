@@ -1,6 +1,6 @@
 // Turn the built site's JSON into gzip files. The map uses the same steps as tools/build_map.py:
 // consecutive offsets and indices, pairs of coordinates, and four values per signal.
-import { bits, KX, KZ, gridLimit } from '../src/data.js';
+import { bits, KX, KZ, gridLimit, readPack } from '../src/data.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync, gzip } from 'node:zlib';
@@ -95,16 +95,18 @@ function repeats(head, get) {
 
 // Difference like coordinates and group their low bytes together, then the next bytes, etc.
 // src/data.js reverses this on the raw bits, including those of floating point numbers.
-function pack(parts) {
+// The result is read back at once. A section whose points could not be named without
+// losing something (a kerb off the grid) is done again like the others, listed in plain.
+function pack(parts, plain = []) {
   const file = Buffer.concat(parts.map(s => Buffer.from(s, 'base64')));
   if (file.toString('latin1', 0, 4) !== 'LDN1') return null;
   const start = 8 + file.readUInt32LE(4);
-  const head = JSON.parse(file.toString('utf8', 8, start)), body = file.subarray(start);
+  const head = JSON.parse(file.toString('utf8', 8, start)), body = file.subarray(start), source = Buffer.from(body);
   const get = k => { const [t, o, n] = head.sections[k]; return new bits[t](body.buffer, body.byteOffset + o, n); };
   const named = head.tiles ? repeats(head, k => k === 'kerb.xy' ? new Float32Array(get(k).buffer, get(k).byteOffset, get(k).length) : get(k)) : {};
   for (const [name, section] of Object.entries(head.sections)) {
     const [type, off, len] = section, step = stride(name);
-    if (named[name]) { named[name][0].copy(body, off); section.push('again', named[name][1]); continue; }
+    if (named[name] && !plain.includes(name)) { named[name][0].copy(body, off); section.push('again', named[name][1]); continue; }
     const fields = name === 'pts' ? 6 : name === 'edges' ? 8 : name === 'stops' ? 5 : 0;
     if (fields) {
       const width = bits[type].BYTES_PER_ELEMENT;
@@ -141,7 +143,14 @@ function pack(parts) {
     best.copy(body, off);
     section[3] = step;
   }
-  return world(head, body);
+  const out = world(head, body), back = readPack(new Uint8Array(out), 'packed');
+  for (const [name, [type, off, len]] of Object.entries(head.sections)) {
+    const a = back.get(name);
+    if (source.subarray(off, off + len * bits[type].BYTES_PER_ELEMENT).equals(Buffer.from(a.buffer, a.byteOffset, a.byteLength))) continue;
+    if (!named[name] || plain.includes(name)) throw new Error('Packing changed ' + name);
+    return pack(parts, [...plain, name]);
+  }
+  return out;
 }
 
 // What stands in the streets: JSON with lists of small records in base64. Those
@@ -151,7 +160,8 @@ function lists(rest) {
   const take = v => {
     if (v && typeof v === 'object') { for (const k in v) v[k] = take(v[k]); return v; }
     if (typeof v !== 'string') return v;
-    if (v.length < 64) { if (v[0] === '=') throw new Error('A name that looks like a list: ' + v); return v; }
+    if (v[0] === '=') throw new Error('A name that looks like a list: ' + v);
+    if (v.length < 64) return v;
     const raw = Buffer.from(v, 'base64'), name = String(blocks.length); if (raw.toString('base64') !== v) return v;
     const [block, width] = [2, 6, 7, 9].filter(w => raw.length % w === 0).map(w => [rows(raw, w), w]).concat([[raw]]).sort((a, b) => deflateSync(a[0]).length - deflateSync(b[0]).length)[0];
     sections[name] = ['uint8', offset, raw.length, ...width ? [width] : []]; blocks.push(block); offset += raw.length;
