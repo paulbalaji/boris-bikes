@@ -72,12 +72,9 @@ export class Sky {
     this.rain.visible = rain > .1; if (this.halo) this.halo.visible = t.night > .5; this.id = grey > .5 ? 'rain' : t.pic || key; this.u.turn.value = t.turn === undefined ? az : t.turn * Math.PI / 180; this.u.eg.value = t.eg / (grey > .5 ? lerp(1, .9, t.night) : 1); if (grey > .5) this.u.pg.value.setFromColor(this.u.hor.value).multiplyScalar(lerp(1.15, 2.4, t.night)); else this.u.pg.value.set(...(Array.isArray(t.pg) ? t.pg : [t.pg, t.pg, t.pg]));
     const p = this.pics.get(this.id); if (p?.isTexture) this.hang(p, 1); else { this.u.pic.value = this.show = this.at = 0; this.light(); if (this.live) this.load(); }
   }
-  load() { // only the sky that is wanted now
-    const id = this.id; this.asked = true; if (this.pics.has(id)) return; const w = picture(id); this.pics.set(id, w);
-    w.then(t => { if (this.id === id) { this.r.initTexture(t); this.hang(t, 0); } else { t.image.close?.(); this.pics.delete(id); } }).catch(() => this.pics.delete(id));
-  }
-  /** Fetches a photograph before it is wanted. */
-  async ready(id) { const p = this.pics.get(id); if (p) return p; const t = await picture(id); this.r.initTexture(t); this.pics.set(id, t); return t; }
+  load() { const id = this.id; this.asked = true; this.ready(id).then(t => { if (this.id === id && this.u.tP.value !== t) this.hang(t, 0); }, () => {}); }
+  /** Fetches a photograph, once however many ask for it. One that is no longer wanted when it comes goes with the next that is hung. */
+  async ready(id) { if (!this.pics.has(id)) this.pics.set(id, picture(id).then(t => { this.r.initTexture(t); this.pics.set(id, t); return t; }).catch(e => { this.pics.delete(id); throw e; })); return this.pics.get(id); }
   hang(t, k) { // light the town by the picture, then fade it in
     this.pics.delete(this.id); this.pics.set(this.id, t); for (const [i, q] of this.pics) if (this.pics.size > 2 && q.isTexture && i !== this.id) { q.dispose(); q.image.close?.(); this.pics.delete(i); }
     this.hung = true; this.u.tP.value = t; this.u.pic.value = 1; this.measure(t); this.tint(); this.light(); this.u.pic.value = k; this.show = k; this.at = performance.now(); this.asked = true;
