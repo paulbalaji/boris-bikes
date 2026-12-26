@@ -1,5 +1,6 @@
 """OSM + Overture + TfL docks -> compact binary world for the browser.
-usage: build_map.py osm.pkl overture.parquet docks.json outdir
+usage: build_map.py osm.pkl overture.parquet docks.json outdir [the centre's data dir]
+A piece other than the centre (PIECE=east) is cut to fit round the centre: no ground, house or street is in both, and head.join says which street corners are the same.
 World axes: x = metres east, z = metres south of the origin (Trafalgar Square). y is up, streets sit at y=0.
 """
 import base64
@@ -15,8 +16,7 @@ import mapbox_earcut as earcut
 
 LAT0, LON0 = 51.5080, -0.1281
 KX, KZ = math.cos(math.radians(LAT0)) * 111320.0, 111260.0
-BOXES = ((51.4930, -0.1560, 51.5240, -0.0680), (51.4795, -0.1850, 51.5035, -0.1555), (51.4795, -0.1850, 51.4935, -0.1225))   # first ride area; Chelsea and South Kensington; Pimlico
-S, W, N, E = 51.4795, -0.1850, 51.5240, -0.0680
+from pieces import AREAS, BOXES, PIECE, S, W, N, E, load
 TILE = 256.0
 T0 = time.time()
 def log(*a): print('%5.1fs' % (time.time() - T0), *a, flush=True)
@@ -25,6 +25,11 @@ def PL(pts): return [P(a, b) for a, b in pts]
 X0, Z0 = P(W, N); X1, Z1 = P(E, S)
 AREA = unary_union([box(*P(w, n), *P(e, s)) for s, w, n, e in BOXES])
 EDGE = AREA.buffer(100, join_style=2)   # the detailed ground stops here; beyond it lies the ground of tools/horizon.py
+MID = None
+if PIECE != 'centre':   # what the centre already has
+    MID = unary_union([box(*P(w, n), *P(e, s)) for s, w, n, e in AREAS['centre']])
+    x0, z0, x1, z1 = MID.bounds; sq = [box(i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE) for i in range(math.floor(x0 / TILE), math.ceil(x1 / TILE)) for j in range(math.floor(z0 / TILE), math.ceil(z1 / TILE))]
+    EDGE = EDGE.difference(MID.buffer(100, join_style=2).intersection(unary_union([b for b in sq if b.intersects(MID)])))
 
 def num(v, d=None):
     if v is None: return d
@@ -44,6 +49,7 @@ def area_poly(a):
         if not p.is_valid: p = p.buffer(0)
         if not p.is_empty: out.append(p)
     return unary_union(out) if len(out) != 1 else out[0]
+def polys_only(g): return MultiPolygon(polys(g))
 def polys(g):
     if g.is_empty: return []
     if g.geom_type == 'Polygon': return [g]
@@ -170,7 +176,23 @@ class Pack:
         h += b' ' * (-(len(h) + 8) % 8)
         raw = b'LDN1' + len(h).to_bytes(4, 'little') + h + b''.join(s.data); n = 786432; open(path, 'w').write('[\n' + ',\n'.join('"' + base64.b64encode(raw[i:i + n]).decode() + '"' for i in range(0, len(raw), n)) + '\n]\n'); log(path, os.path.getsize(path) // 1024, 'KB')
 
-def main(osm, ov, docks, outdir):
+class Middle:
+    """The streets and water that the centre has already, so that a neighbour can be fitted to them."""
+    def __init__(m, d):
+        _, g = load(d + '/ground.json'); m.head, s = load(d + '/streets.json')
+        def area(k):
+            v, i = g[k + '.v'].reshape(-1, 2).astype(float), g[k + '.i'].reshape(-1, 3); return unary_union(shapely.make_valid(shapely.polygons(v[i]))).buffer(.05) if len(i) else Polygon()
+        m.river, m.pond, m.bridge, m.rail = (area(k) for k in ('river', 'pond', 'bridge', 'rail')); L = lambda d, k: [LineString(d[k + '.xy'].reshape(-1, 2)[a:b]) for a, b in zip(d[k + '.at'], d[k + '.at'][1:]) if b - a > 1]
+        m.parapet = unary_union(L(g, 'parapet')).buffer(.3); m.cross = STRtree([Point(p) for p in g['cross'].reshape(-1, 5)[:, :2]]); m.edges = L(s, 'edge'); m.tree = STRtree(m.edges); m.nodes = s['nodes'].reshape(-1, 2); m.corners = STRtree([Point(p) for p in m.nodes])
+    def fit(m, l):
+        """what is left of a street once the centre has drawn its part: all of it, a piece, or None"""
+        o = [m.edges[i].buffer(.8, cap_style=2) for i in m.tree.query(l.buffer(1))]; part = l.intersection(unary_union(o)).length if o else 0
+        if part < 3 and part < l.length * .8: return l
+        return None if part > l.length * .8 else max(lines(l.difference(unary_union(o))), key=lambda q: q.length)
+    def corner(m, p):
+        i = m.corners.query_nearest(Point(p), max_distance=1.2); return int(i[0]) if len(i) else -1
+def main(osm, ov, docks, outdir, centre=None):
+    mid = Middle(centre) if MID else None
     d = pickle.load(open(osm, 'rb')); log('loaded')
     import duckdb
     ovh = {}
@@ -193,7 +215,7 @@ def main(osm, ov, docks, outdir):
     poi = [(n[1], n[2], n[3]) for n in d['nodes'] if 'shop' in n[3] or n[3].get('amenity') in ('pub', 'bar', 'cafe', 'restaurant', 'fast_food', 'bank', 'pharmacy', 'theatre')]
     poi += [(*a[3][0][0][0], a[2]) for a in d['areas'] if a[3] and ('shop' in a[2] or a[2].get('amenity') in ('pub', 'cafe', 'restaurant', 'fast_food', 'theatre'))]
     ppt = [Point(P(x, y)) for x, y, _ in poi]; poitree = STRtree(ppt)
-    recs = []; foot = []; names = []; nameix = {}
+    recs = []; foot = []; names = []; nameix = {}; there = MID.buffer(250) if MID else None; mine = [True]   # is the house in hand ours to draw, or does the centre have it?
     def nm(s):
         if not s: return 0
         if s not in nameix: nameix[s] = len(names) + 1; names.append(s)
@@ -210,6 +232,15 @@ def main(osm, ov, docks, outdir):
         if k in ('house', 'terrace', 'residential'): return 10.5 + r * 4
         if k in ('church', 'chapel'): return 13
         return (11 + r * 5) if a < 260 else (15 + r * 9) if a < 1500 else 18 + r * 10
+    def east(t, g, h, cx, cz, r):
+        """what the East End is built of, where the map does not say"""
+        lat, lon = LAT0 - cz / KZ, LON0 + cx / KX; k = t.get('building', 'yes'); pick = lambda *q: next(m for m, top in q if r < top)
+        if 51.4975 < lat < 51.5085 and -.0285 < lon < -.0125 and (h > 22 or g.area > 900): return pick((4, .68), (3, .86), (5, 1))        # Canary Wharf
+        if h > 52: return pick((4, .55), (5, .85), (1, 1))                                                                                    # towers: new glass, old estates
+        if k in ('warehouse', 'industrial') : return pick((0, .7), (1, .85), (7, 1))
+        if k == 'apartments' or h > 15 and g.area > 420: return pick((0, .46), (1, .74), (5, .92), (4, 1)) if lat < 51.512 else pick((1, .42), (0, .78), (5, .95), (4, 1))   # wharves and estates
+        if k in ('office', 'commercial') or g.area > 1400: return pick((0, .3), (1, .5), (4, .72), (5, .88), (3, 1))
+        return pick((0, .7), (1, .92), (2, .97), (3, 1))                                                                                      # terraces of yellow stock brick
     def material(oid, t, g, h, cx, cz, o, landmark):
         c = colour(t.get('building:colour') or t.get('building:facade:colour') or (o and o[2])); m = (t.get('building:material') or (o and o[3]) or '').split(';')[0]
         r = rnd(oid, 1); k = t.get('building', 'yes')
@@ -221,7 +252,8 @@ def main(osm, ov, docks, outdir):
         if m == 'concrete': return 5, c
         if landmark or k in ('church', 'cathedral', 'chapel', 'castle', 'tower'): return 6, c
         if k in ('palace', 'civic', 'public', 'government', 'museum'): return 3, c
-        if h > 52: return 4, c
+        if h > 52 and PIECE == 'centre': return 4, c
+        if PIECE == 'east': return east(t, g, h, cx, cz, r), c
         city = cx > 1500 and -1500 < cz < 250
         if k in ('office', 'commercial') or g.area > 1400:
             if city: return (4 if r < .48 else 3 if r < .85 else 1), c
@@ -238,6 +270,7 @@ def main(osm, ov, docks, outdir):
         if city: return (3 if r < .5 else 0 if r < .72 else 1 if r < .88 else 4), c
         return (0 if r < .46 else 1 if r < .68 else 2 if r < .84 else 3), c
     def emit(oid, t, g, h, mh, mat, col, roof, rh, rdir, use, name, seed, rcol, landmark):
+        if not mine[0]: return
         for p in polys(g):
             p = shapely.geometry.polygon.orient(p.simplify(.12 if landmark else .22), 1)
             if p.area < 1: continue
@@ -256,6 +289,7 @@ def main(osm, ov, docks, outdir):
     collide = []
     def solidify(oid, t, g, h, mh, *r):
         """cut an archway through a building where a street runs under it"""
+        mine[0] = not (there and g.intersects(there))
         cut = [passages[i] for i in ptr.query(g) if passages[i].intersects(g)] if ptr and mh < 3 and h > 6.5 else []
         if cut:
             lo = g.difference(unary_union(cut).buffer(.4))
@@ -311,7 +345,7 @@ def main(osm, ov, docks, outdir):
         if t.get('natural') == 'water' or t.get('waterway') in ('dock', 'riverbank'):
             g = area_poly(a)
             if not g.is_empty and g.intersects(EDGE) and not tunnel(t):
-                g = g.intersection(AREA.buffer(900)); (thames if g.area > 60000 and (t.get('water') == 'river' or t.get('tidal') == 'yes' or g.area > 250000) else ponds).append(g)
+                g = g.intersection(AREA.buffer(900)); (thames if g.area > 60000 and (t.get('water') == 'river' or t.get('tidal') == 'yes' or g.area > 250000 and PIECE == 'centre') else ponds).append(g)   # the docks of the East lie almost level with their quays
     river = unary_union(thames); pond = unary_union(ponds).difference(river)
     log('thames %.0f m2 ponds %.0f m2' % (river.area, pond.area))
     bridges = []; bridge_lines = []
@@ -319,12 +353,13 @@ def main(osm, ov, docks, outdir):
         if a[2].get('man_made') == 'bridge':
             g = area_poly(a)
             if g.intersects(river) and not any(k in a[2].get('name', '') for k in ('Rail', 'Hungerford')): bridges.append(g.intersection(river.buffer(30)))
+            elif MID and g.intersects(pond) and not any(k in a[2].get('name', '') for k in ('Rail', 'DLR', 'Viaduct')): bridges.append(g.intersection(pond.buffer(12)))
     for w in d['ways']:
         t = w[1]; k = t.get('highway')
         if k and k not in ('proposed', 'construction', 'corridor', 'steps') and t.get('bridge', 'no') != 'no' and len(w[2]) > 1:
             l = LineString(PL(w[2]))
             if l.intersects(river): bridges.append(l.buffer((way_width(t)[0] / 2 + 2.6) if k in ROADW else 2.4, cap_style=2).intersection(river.buffer(12)))
-            elif l.intersects(pond): bridges.append(l.buffer(2.2, cap_style=2))
+            elif l.intersects(pond): bridges.append(l.buffer((way_width(t)[0] / 2 + 2.2) if MID and k in ROADW else 2.2, cap_style=2))
     bridge = unary_union(bridges).buffer(.6, join_style=2).buffer(-.6, join_style=2)
     rail = []
     for w in d['ways']:
@@ -392,6 +427,7 @@ def main(osm, ov, docks, outdir):
         if best is None: return None
         l = dl[best]; s = l.project(q); a, b = l.interpolate(max(0, s - 1.5)), l.interpolate(min(l.length, s + 1.5)); c = l.interpolate(s)
         return best, math.atan2(b.y - a.y, b.x - a.x), c.x, c.y, bd, s
+    fit = {i: mid.fit(l) if l.distance(MID) < 400 else l for i, l in enumerate(dl)} if mid else dict(enumerate(dl)); cut = [i for i in fit if fit[i] is not None and fit[i] is not dl[i]]; log('streets the centre has', sum(q is None for q in fit.values()), 'shortened', len(cut))
     cross, nomark = [], []
     for n in d['nodes']:
         t = n[3]
@@ -404,15 +440,15 @@ def main(osm, ov, docks, outdir):
     for i, p in enumerate(gxy):
         if deg[i] >= 3: nomark.append(Point(p).buffer(7.5))
     centre, ckind = [], []
-    for e, p in zip(edges, epts):
-        if e[4] or e[3] > 5 or e[5] < 62: continue
+    for i, (e, p) in enumerate(zip(edges, epts)):
+        if e[4] or e[3] > 5 or e[5] < 62 or fit[i] is None: continue
         l = LineString(p); a = 7.5 if deg[e[0]] >= 3 else 0; b = 7.5 if deg[e[1]] >= 3 else 0
         if l.length - a - b < 5: continue
         l = shapely.ops.substring(l, a, l.length - b); centre.append(np.asarray(l.coords, np.float32)); ckind.append(1 if e[3] < 3 else 0)
     stops = []
     for i, e in enumerate(edges):
         for end in (0, 1):
-            if deg[e[end]] >= 3 and e[3] <= 5 and (end == 1 or not e[4]) and dl[i].length > 16:
+            if fit[i] is not None and deg[e[end]] >= 3 and e[3] <= 5 and (end == 1 or not e[4]) and dl[i].length > 16:
                 l = dl[i]; s = l.length - 6.4 if end else 6.4; a = l.interpolate(s); b = l.interpolate(s + (.5 if end else -.5)); stops.append((a.x, a.y, math.atan2(b.y - a.y, b.x - a.x), e[5] / 10, e[4]))
     # ---- points: furniture, trees, docks
     KIND = {k: i for i, k in enumerate(['tree', 'lamp', 'phone', 'post', 'bollard', 'busstop', 'bench', 'tube', 'signal', 'dock', 'bin', 'belisha', 'cabinet'])}
@@ -490,6 +526,7 @@ def main(osm, ov, docks, outdir):
     if bad:
         log(len(bad), 'tiles failed'); [print(j, t[-700:]) for j, t in bad[:4]]; sys.exit(1)
     log('tiles done')
+    if mid: cross = [c for c in cross if not len(mid.cross.query(Point(c[:2]).buffer(1.5), 'intersects'))]
     g = Pack(); idx = []; vo = io = 0; V, I = [], []; kerbs, yellows = [], []; keep = {}
     for job, out, kb, yl, pp in sorted(res, key=lambda r: r[0]):
         row = [*job]
@@ -507,13 +544,19 @@ def main(osm, ov, docks, outdir):
             a, b, c = vv[ii[:, 0]], vv[ii[:, 1]], vv[ii[:, 2]]; cr = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]); ii[cr > 0] = ii[cr > 0][:, ::-1]
             v.append(vv); t.append(ii.ravel() + n); n += len(vv)
         return (np.concatenate(v).astype(np.float32).ravel(), np.concatenate(t).astype(np.uint32)) if v else (np.zeros(0, np.float32), np.zeros(0, np.uint32))
-    for k, gm in dict(river=river.simplify(.3), pond=pond.simplify(.2), bridge=bridge.simplify(.15), rail=rail).items():
+    less = lambda g, *q: polys_only(g.difference(unary_union(q))) if mid else g
+    if mid: log('water at another level in the centre: %.0f m2' % (river.intersection(mid.pond).area + pond.intersection(mid.river).area))
+    wet = (mid.river, mid.pond) if mid else ()
+    for k, gm in dict(river=less(river.simplify(.3), *wet), pond=less(pond.simplify(.2), *wet), bridge=less(bridge.simplify(.15), mid and mid.bridge), rail=less(rail, mid and mid.rail)).items():
         a, b = mesh(gm); g.add(k + '.v', a); g.add(k + '.i', b)
     inb = AREA.buffer(-1)
+    if mid: inb = inb.union(AREA.buffer(1.5).intersection(MID.buffer(1.5))).difference(MID.buffer(-1))   # up to where the centre's walls stop
     bank = [np.asarray(l.simplify(.15).coords, np.float32) for l in lines(river.boundary.intersection(inb).difference(bridge.buffer(.05))) if l.length > 1]
-    para = [np.asarray(l.simplify(.15).coords, np.float32) for l in lines(bridge.boundary.intersection(water.buffer(-.05))) if l.length > 1]
-    pb = [np.asarray(l.simplify(.2).coords, np.float32) for l in lines(pond.boundary.intersection(inb).difference(bridge.buffer(.05))) if l.length > 1]
-    rl = [np.asarray(l.coords, np.float32) for p in polys(rail) for l in [p.exterior, *p.interiors]]
+    para = [np.asarray(l.simplify(.15).coords, np.float32) for l in lines(bridge.boundary.intersection(water.buffer(-.05)).difference(mid.parapet if mid else Point())) if l.length > 1]
+    if mid:   # no railing and no dock edge across a street, where a bridge is drawn a little shorter than the water is wide
+        way = unary_union([LineString(p).buffer(max(1.6, e[5] / 20)) for e, p in zip(edges, epts) if e[3] <= 6]); para = [np.asarray(l.coords, np.float32) for q in para for l in lines(LineString(q).difference(way)) if l.length > 1]
+    pb = [np.asarray(l.simplify(.2).coords, np.float32) for l in lines(pond.boundary.intersection(inb).difference(unary_union([bridge.buffer(.05), way]) if mid else bridge.buffer(.05))) if l.length > 1]
+    rl = [np.asarray(l.coords, np.float32) for p in polys(rail) for r in [p.exterior, *p.interiors] for l in (lines(r.difference(mid.rail.buffer(.3))) if mid else [r])]
     g.polylines('bank', bank); g.polylines('parapet', para); g.polylines('pondedge', pb); g.polylines('railedge', rl)
     g.save(outdir + '/ground.json', dict(tile=TILE, tiles=idx, bounds=[X0, Z0, X1, Z1], area=[[round(a, 2), round(b, 2)] for a, b in AREA.exterior.coords[:-1]]))
     # ---- buildings
@@ -523,11 +566,26 @@ def main(osm, ov, docks, outdir):
         b.add(k, np.array([r[i] for r in R]).astype(dt))
     b.save(outdir + '/buildings.json')
     # ---- streets and points
-    s = Pack(); s.add('nodes', np.array(gxy, np.float32).ravel()); s.add('edges', np.array(edges, np.int32).ravel()); s.polylines('edge', epts)
+    was = {}; join = []   # street number here -> in the file
+    if mid:
+        E2, P2, N2, at = [], [], [], {}
+        def corner(k, p):
+            if k not in at:
+                at[k] = len(N2); N2.append(p); c = mid.corner(p)
+                if c >= 0: join.append((at[k], c))
+            return at[k]
+        for i, e in enumerate(edges):
+            if fit[i] is None: continue
+            q = np.asarray(fit[i].coords, np.float32); a, b = (tuple(q[0]), tuple(q[-1])) if i in cut else e[:2]
+            if i in cut: a, b = (e[0] if math.dist(gxy[e[0]], a) < .01 else a), (e[1] if math.dist(gxy[e[1]], b) < .01 else b)
+            was[i] = len(E2); E2.append((corner(a, tuple(q[0])), corner(b, tuple(q[-1])), *e[2:])); P2.append(q)
+        log('streets', len(E2), 'corners shared with the centre', len(join))
+    else: was = {i: i for i in range(len(edges))}; N2, E2, P2 = gxy, edges, epts
+    s = Pack(); s.add('nodes', np.array(N2, np.float32).ravel()); s.add('edges', np.array(E2, np.int32).ravel()); s.polylines('edge', P2)
     s.polylines('walk', [np.asarray(PL(w[2]), np.float32) for w in walkw]); s.add('walkname', np.array([nm(w[1]['name']) for w in walkw], np.uint32))
     q = [(p[0], *keep[i], *p[3:]) for i, p in enumerate(pts) if i in keep]
     s.add('pts', np.array([(a, x, z, y, n, v) for a, x, z, y, n, v in q], np.float32).ravel()); log('kept points', Counter(p[0] for p in q))
-    sig = [(x, z, r[1], r[0]) for n in d['nodes'] if n[3].get('highway') == 'traffic_signals' for x, z in [P(n[1], n[2])] for r in [road_at(x, z, 1.5, 6)] if r]
+    sig = [(x, z, r[1], was[r[0]]) for n in d['nodes'] if n[3].get('highway') == 'traffic_signals' for x, z in [P(n[1], n[2])] for r in [road_at(x, z, 1.5, 6)] if r and r[0] in was]
     s.add('signals', np.array(sig, np.float32).ravel())
-    s.save(outdir + '/streets.json', dict(names=names, hoods=[[round(p[0]), round(p[1]), n] for p, n in hoods], kinds=list(KIND)))
-if __name__ == '__main__': main(*sys.argv[1:5])
+    s.save(outdir + '/streets.json', dict(names=names, hoods=[[round(p[0]), round(p[1]), n] for p, n in hoods], kinds=list(KIND), **(dict(join=[k for q in join for k in q]) if mid else {})))
+if __name__ == '__main__': main(*sys.argv[1:6])

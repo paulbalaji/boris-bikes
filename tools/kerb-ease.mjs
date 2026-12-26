@@ -1,8 +1,8 @@
 // Where a street changes its width the map makes the kerb jump sideways in one step. This eases every such step into a taper of about 1 in 4, as kerbs are really laid,
 // in the road, the paving, the kerb line and the yellow lines alike, by moving points that are already there. Run it once after tools/build_map.py:
-//   node tools/kerb-ease.mjs [--dry]      changes public/data/ground.json in place. Running it again finds next to nothing left to do
-import fs from 'node:fs'; import path from 'node:path'; import { ROOT } from './serve.mjs';
-const file = path.join(ROOT, 'public/data/ground.json'), parts = JSON.parse(fs.readFileSync(file)).map(s => Buffer.from(s, 'base64')), sizes = parts.map(p => p.length), all = Buffer.concat(parts), B = all.buffer.slice(all.byteOffset, all.byteOffset + all.length), hl = new DataView(B).getUint32(4, true), head = JSON.parse(Buffer.from(B, 8, hl).toString());
+//   node tools/kerb-ease.mjs [--dry]      changes public/data/ground.json in place (with PIECE=east the one of that piece). Running it again finds next to nothing left to do
+import fs from 'node:fs'; import path from 'node:path'; import { ROOT } from './serve.mjs'; import { data, PIECE } from './piece.mjs';
+const file = data('ground.json'), parts = JSON.parse(fs.readFileSync(file)).map(s => Buffer.from(s, 'base64')), sizes = parts.map(p => p.length), all = Buffer.concat(parts), B = all.buffer.slice(all.byteOffset, all.byteOffset + all.length), hl = new DataView(B).getUint32(4, true), head = JSON.parse(Buffer.from(B, 8, hl).toString());
 const TY = { uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, float32: Float32Array }, get = k => { const [t, o, n] = head.sections[k]; return new TY[t](B, 8 + hl + o, n); }, V = get('v'), I = get('i'), KA = get('kerb.at'), KX = get('kerb.xy'), YA = get('yellow.at'), YX = get('yellow.xy'), W = x => Math.atan2(Math.sin(x), Math.cos(x)), T = head.tile;
 
 /** Steps in one line: long piece a, a few short ones, long piece b that runs the same way a little to the side. */
@@ -28,5 +28,5 @@ for (const t of head.tiles) {
   }
 }
 for (let l = 0; l + 1 < YA.length; l++) for (const s of steps(YX, YA[l], YA[l + 1], 1.2)) { const x = (YX[s.p * 2] + YX[s.q * 2]) / 2, z = (YX[s.p * 2 + 1] + YX[s.q * 2 + 1]) / 2; let r = null, bd = 1.8; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of cell.get(Math.floor(x / 8 + i) + ',' + Math.floor(z / 8 + j)) || []) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; r = q; } } if (!r) continue; const same = r.d[0] * s.A[0] + r.d[1] * s.A[1] > 0, P = ease(YX, s, Math.min(same ? r.ea : r.eb, s.la * .9), Math.min(same ? r.eb : r.ea, s.lb * .9)); P.forEach(([a, b], i) => { YX[(s.p + i) * 2] = a; YX[(s.p + i) * 2 + 1] = b; }); yellow++; }
-console.log(`${found} steps in the kerbs, ${done} eased, ${yellow} in the yellow lines. Left alone:`, no); fs.writeFileSync(path.join(ROOT, 'work/eased.json'), JSON.stringify(made.map(r => [+r.x.toFixed(1), +r.z.toFixed(1)])));
+console.log(`${found} steps in the kerbs, ${done} eased, ${yellow} in the yellow lines. Left alone:`, no); fs.writeFileSync(path.join(ROOT, `work/eased${PIECE}.json`), JSON.stringify(made.map(r => [+r.x.toFixed(1), +r.z.toFixed(1)])));
 if (!process.argv.includes('--dry')) { const out = []; let o = 0; for (const n of sizes) { out.push(Buffer.from(B, o, n).toString('base64')); o += n; } fs.writeFileSync(file, JSON.stringify(out)); }

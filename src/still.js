@@ -23,7 +23,7 @@ export class Still extends Fleet {
     this.a = new Crowd(this.scene, a, maxNear); this.b = maxFar ? new Crowd(this.scene, b || a, maxFar) : null; if (this.o.shadow === false) for (const m of this.a.meshes) m.castShadow = false;
     if (this.b) { let one = !this.o.farShadow; for (const m of this.b.meshes) { if (one) m.castShadow = false; else if (m.castShadow) one = true; } } // far off, one part is enough to throw the shadow
     for (const c of [this.a, this.b]) for (const m of c?.meshes || []) if (m.tinted) m.setColorAt(0, col.set(0xffffff)); // so that the coloured shader is ready before the ride
-    this.moving = this.moves = false; return this;
+    this.moving = this.moves = false; return this; /* place() asks the grid; join() in props.js adds to it */
   }
   place(x, z, high = false) {
     const { near, far, maxNear, maxFar } = this.o, n = [], f = []; if (!high) for (const q of this.grid.near(x, z, far)) { if (q.gone) continue; const dx = q.x - x, dz = q.z - z, d = q.d = Math.hypot(dx, dz); if (d > far || (d > 17 && dx * VIEW.x + dz * VIEW.z < d * .2)) continue; (d < near ? n : f).push(q); }

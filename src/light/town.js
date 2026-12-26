@@ -9,11 +9,13 @@ const COL = { 0: [174, 148, 106], 1: [146, 74, 56], 2: [226, 220, 206], 3: [200,
 
 export class Town {
   /** pack: buildings.json. lamps, trees: [{x, z, tall}]. bounds: [x0, z0, x1, z1] */
-  constructor(r, pack, bounds, lamps, trees, streets) {
-    this.r = r; const [x0, z0, x1, z1] = bounds, W = this.W = Math.ceil((x1 - x0) / RES), H = this.H = Math.ceil((z1 - z0) / RES); this.x0 = x0; this.z0 = z0; L.lMap.value.set(x0, z0, 1 / (W * RES), 1 / (H * RES));
+  constructor(r, pack, bounds, lamps, trees, streets, later) {
+    this.r = r; const [x0, z0, x1, z1] = bounds, W = this.W = Math.ceil((x1 - x0) / RES), H = this.H = Math.ceil((z1 - z0) / RES); this.x0 = x0; this.z0 = z0;
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.tri = new THREE.BufferGeometry(); this.tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.mesh = new THREE.Mesh(this.tri); this.mesh.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.mesh);
-    this.rt = new THREE.WebGLArrayRenderTarget(W, H, 5, { depthBuffer: false, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.keep(() => this.make(pack, lamps, trees, streets)); L.lTown.value = this.rt.texture; this.job = null;
+    this.rt = new THREE.WebGLArrayRenderTarget(W, H, 5, { depthBuffer: false, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.keep(() => this.make(pack, lamps, trees, streets)); this.job = null; if (!later) this.use();
   }
+  /** The town is lit by this map from now on. */
+  use() { L.lTown.value = this.rt.texture; L.lMap.value.set(this.x0, this.z0, 1 / (this.W * RES), 1 / (this.H * RES)); }
   keep(f) { const r = this.r, t = r.getRenderTarget(), a = r.autoClear, c = r.getClearColor(new THREE.Color()), k = r.getClearAlpha(), s = r.shadowMap.autoUpdate; r.autoClear = false; r.shadowMap.autoUpdate = false; try { f(); } finally { r.setRenderTarget(t); r.autoClear = a; r.setClearColor(c, k); r.shadowMap.autoUpdate = s; } }
   pass(mat, to, layer = 0, y0 = 0, y1 = this.H) { this.mesh.material = mat; to.scissorTest = true; to.scissor.set(0, y0, this.W, y1 - y0); this.r.setRenderTarget(to, layer); this.r.render(this.sc, this.cam); }
   mat(uniforms, body, head = '') { return new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: VS, fragmentShader: `varying vec2 u; uniform vec2 sz; ${head}\n${body}` }); }
