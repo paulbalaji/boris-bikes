@@ -81,7 +81,7 @@ export class Traffic {
   }
   sit(v) { const p = this.at; v.fx = p.fx; v.fz = p.fz; v.rx = p.rx; v.rz = p.rz; v.x = p.x; v.z = p.z; v.yaw = p.yaw; }
   box(v) { const T = this.types[v.t]; return [v.x, v.z, Math.sin(v.yaw), -Math.cos(v.yaw), T.L / 2, T.w]; }
-  unseen(v, B) { const x = v.x - B.x, z = v.z - B.z, d = Math.hypot(x, z); return d > 95 || (d > 12 && this.bf && x * this.bf[0] + z * this.bf[1] < -.35 * d); }
+  unseen(v, B) { const x = v.x - B.x, z = v.z - B.z, d = Math.hypot(x, z), f = this.bf, g = this.look /* where the camera looks (main.js): not always ahead */; return d > 95 || (d > 12 && f && x * f[0] + z * f[1] < -.35 * d && !(g && x * g[0] + z * g[1] >= -.35 * d)); }
   /** Is v in a ring of drivers who all wait for one another? */
   ring(v) { let o = v; for (let i = 0; i < 12; i++) { o = o.stay; if (!o || o.gone || o.v > .3) return false; if (o === v) return true; } return false; }
   /** Shift v by (dx, dz) unless something is there. */
