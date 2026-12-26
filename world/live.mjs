@@ -1,7 +1,7 @@
 // What London is like at this moment. From TfL's open data: which streets are closed, where there are road works, and how many bikes stand at each hire dock. From the airports' weather reports: rain, cloud, fog, wind and warmth.
 // Asked for only when a game wants it, and then at most every few minutes, however many are playing. Nothing about the players is sent. See docs/LIVE.md.
 // Powered by TfL Open Data. The weather reports are read from the Aviation Weather Center of the US National Weather Service, which gives them to everybody.
-const BOX = { w: -.186, e: -.067, s: 51.478, n: 51.525 }; // the map, with a little to spare
+const BOX = { w: -.186, e: -.004, s: 51.478, n: 51.541 }; // all pieces of the map (tools/pieces.py), with a little to spare
 const ROADS = 180e3, DOCKS = 60e3, SKY = 300e3, WAIT = 12e3; // how long an answer is good for; how long TfL may take
 const STALE = 30 * 60e3; // when TfL does not answer, its last word counts this long and is then forgotten
 const DAY = 86400e3;
@@ -41,7 +41,7 @@ const HOLD = { minimal: .8, moderate: .6, serious: .4, severe: .3 };
 /** Trouble that does not close the street: [{ id, name, why, at: [lon, lat], slow }]. slow: how fast cars still get through, 1 is as ever. */
 export function troubles(raw, shut = [], now = Date.now()) {
   const closed = new Set(shut.map(c => c.id)), L = []; for (const q of list(raw)) { const at = line(q?.point)[0], slow = HOLD[String(q?.severity).toLowerCase()]; if (!at || !inside(at) || !slow || closed.has(q.id) || !now_(q, now) || !onNow(q, now)) continue; L.push({ id: words(q.id, 40), name: street(q.location), why: why(q.comments), works: /\bworks\b/i.test(q.category || ''), at, slow }); }
-  return L.slice(0, 60);
+  return L.slice(0, 100);
 }
 /** The hire docks: { "Name, Area": [bikes, of them electric, free spaces] }. */
 export function docks(raw) {

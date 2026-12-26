@@ -1,6 +1,6 @@
 # Real places that dress the streets: which phone boxes are K2 or modern, royal cyphers, pubs, cafes, florists, newsagents, markets, plaques.
-import json
-L = json.load(open('work/features.json')); p = lambda x: [round(x['lat'], 6), round(x['lon'], 6)]; o = {k: [] for k in ('k2', 'modern', 'edward', 'pub', 'cafe', 'florist', 'news', 'fruit', 'market', 'plaque', 'rank')}
+import json, sys
+L = json.load(open(sys.argv[1] if len(sys.argv) > 1 else 'work/features.json')); p = lambda x: [round(x['lat'], 6), round(x['lon'], 6)]; o = {k: [] for k in ('k2', 'modern', 'edward', 'pub', 'cafe', 'florist', 'news', 'fruit', 'market', 'plaque', 'rank')}
 for x in L:
     a, s = x.get('amenity'), x.get('shop')
     if a == 'telephone' or x.get('man_made') == 'telephone_box':
@@ -16,4 +16,4 @@ for x in L:
     if a == 'marketplace': o['market'].append(p(x))
     if a == 'taxi': o['rank'].append(p(x))
     if x.get('memorial') in ('plaque', 'blue_plaque') and x.get('name') and len(x['name']) < 40: o['plaque'].append(p(x) + [x['name'], (x.get('inscription') or '')[:170]])
-json.dump(o, open('public/data/extras.json', 'w'), ensure_ascii=False, separators=(',', ':')); print({k: len(v) for k, v in o.items()})
+json.dump(o, open(sys.argv[2] if len(sys.argv) > 2 else 'public/data/extras.json', 'w'), ensure_ascii=False, separators=(',', ':')); print({k: len(v) for k, v in o.items()})

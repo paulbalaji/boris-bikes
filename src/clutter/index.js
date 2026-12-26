@@ -30,7 +30,7 @@ export class Clutter {
   constructor(scene) { this.scene = scene; this.grid = new Grid(24); this.lists = new Map(); this.level = 2; this.last = [1e9, 1e9]; this.dirty = true; this.farthest = 0; }
   /** Copies of one kind: [{x, y, z, yaw}]. */
   add(id, list) {
-    const K = KINDS[id], P = K.place; let s = 0; for (const c of id) s = s * 31 + c.charCodeAt(0) & 65535; this.lists.set(id, list); this.farthest = Math.max(this.farthest, P.far);
+    const K = KINDS[id], P = K.place; let s = 0; for (const c of id) s = s * 31 + c.charCodeAt(0) & 65535; this.lists.set(id, [...(this.lists.get(id) || []), ...list]); this.dirty = true; this.farthest = Math.max(this.farthest, P.far);
     list.forEach((q, i) => { q.K = K; q.v = Math.floor((P.same ? hash(Math.floor(q.x / 14) + s, Math.floor(q.z / 14)) : hash(i, s)) * K.n) % K.n; if (P.rare?.[q.v] !== undefined && hash(i, s + 9) > P.rare[q.v]) q.v = (q.v + 1 + Math.floor(hash(i, s + 10) * (K.n - 1))) % K.n; if (P.colors) q.color = P.colors[Math.floor(hash(i, s + 1) * P.colors.length)];
       const g = (a, b) => (hash(i, s + a) + hash(i, s + b) - 1), l = P.up > .01 || Array.isArray(P.up) || P.flat ? 0 : P.maxLean ?? .014; q.lx = g(2, 3) * l; q.lz = g(4, 5) * l; this.grid.add(q, q.x, q.z, q.x, q.z); });
   }

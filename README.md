@@ -1,11 +1,12 @@
 # Boris Bikes: a ride through London
 
-A 3D cycling game set in central London, in the browser. Take a hire bike from one of 303 real docking stations and ride from Chelsea to the Tower.
+A 3D cycling game set in London, in the browser. Take a hire bike from one of 407 real docking stations and ride from Chelsea to Canary Wharf.
 
 - Real streets, buildings, trees, docks and plaques, with modelled landmarks
 - Deliveries, a photo album of London symbols, golden bells and a tour of startup offices
 - Other people riding the same streets, if you run the shared London
 - London's real hour, sunlight and weather, every time you open it: see [docs/LIVE.md](docs/LIVE.md)
+- East London, from Shoreditch to Canary Wharf, which loads as you ride towards it: see [docs/PIECES.md](docs/PIECES.md)
 - Today's real road closures, road works and queues, and the bikes really at each dock: see [docs/LIVE.md](docs/LIVE.md)
 - Morning, noon, golden hour and night, dry or in the rain
 - Pedal for real with a smart trainer, smart bike or power meter, see your heart rate, steer with Zwift Play and keep the ride as a .fit file: see [docs/DEVICES.md](docs/DEVICES.md)

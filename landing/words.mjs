@@ -18,18 +18,18 @@ export const STOPS = [
   { id: 'tower', name: 'Tower Bridge', says: 'Opened in 1894. The bascules still lift for tall ships.' },
 ];
 export const SHOTS = [
-  { id: 'sights', title: 'See the sights from the saddle', says: 'There are 56 to ride past, from the Natural History Museum to Tower Bridge. Stop for a photograph and it goes in your album.', alt: 'Pigeons take off in Trafalgar Square, then Big Ben in the evening sun and the London Eye lit up at dusk' },
+  { id: 'sights', title: 'See the sights from the saddle', says: 'There are 66 to ride past, from the Natural History Museum to Canary Wharf. Stop for a photograph and it goes in your album.', alt: 'Pigeons take off in Trafalgar Square, then Big Ben in the evening sun and the London Eye lit up at dusk' },
   { id: 'jobs', title: 'Deliver something odd', says: 'Fifteen jobs send you across town against the clock: tea for a guard, cream tea for a judge, one lost corgi. If it’s raining in London, you get wet.', alt: 'Riding down Cheapside past a red bus, then through Soho at night in the rain' },
   { id: 'wander', title: 'Or go nowhere in particular', says: 'Find the 30 golden bells hidden in mews and alleys, or follow the tour of 21 startup offices. With a smart trainer or a power meter you pedal for real.', alt: 'A wheelie in Covent Garden while people cheer, then a ride past Battersea Power Station in the evening' },
 ];
 export const FAQ = [
-  ['What is Boris Bikes?', 'Boris Bikes is a free 3D cycling game set in central London. You take a hire bike from one of 303 real docking stations and ride real streets in your web browser, past 56 landmarks, with deliveries to make and golden bells to find.'],
+  ['What is Boris Bikes?', 'Boris Bikes is a free 3D cycling game set in central London. You take a hire bike from one of 407 real docking stations and ride real streets in your web browser, past 66 landmarks, with deliveries to make and golden bells to find.'],
   ['Is Boris Bikes free?', 'Yes. It is a free browser game with no account, no download and no purchases. The code is open source under the MIT licence.'],
   ['What do I need to play it?', 'A laptop or desktop computer with an up-to-date browser. The first visit loads about 50 MB, so give it a moment on a slow connection.'],
   ['Does it work on a phone?', 'It is made for a computer for now. It has touch controls and you can try it, but the city needs more memory than many phones have.'],
-  ['Which part of London can I ride in?', 'About 8 by 5 kilometres of central London: from Chelsea and South Kensington in the west, through Westminster, Soho and the City, to Tower Bridge in the east.'],
+  ['Which part of London can I ride in?', 'About 50 square kilometres: from Chelsea and South Kensington in the west, through Westminster, Soho and the City, to Shoreditch, Limehouse and Canary Wharf in the east. East London loads as you ride towards it.'],
   ['Are the streets real?', 'Yes. Streets, buildings and trees come from OpenStreetMap and Overture Maps, and the docks from Transport for London’s open data.'],
-  ['What is there to do?', 'Ride where you like, or take on 15 timed deliveries, photograph 56 sights for your album, find 30 golden bells and follow a tour of 21 real startup offices. The game opens at London’s real time and in its real weather, and you can change both in the menu for that visit.'],
+  ['What is there to do?', 'Ride where you like, or take on 15 timed deliveries, photograph 66 sights for your album, find 30 golden bells and follow a tour of 21 real startup offices. The game opens at London’s real time and in its real weather, and you can change both in the menu for that visit.'],
   ['Is it the real time and weather in London?', 'Yes. Each ride opens at the hour it is in London, with the sun where it really stands and the weather from the latest airport report. You can choose another time or weather in the menu for that visit.'],
   ['How do I steer?', 'W pedals, A and D steer, S brakes and Shift sprints. M opens the map. The arrow keys work too.'],
   ['Can I choose who rides?', 'Not yet. You ride as Rosie, a Londoner in a mustard jacket. The other riders on this page were filmed in the game and are people you pass in its streets.'],

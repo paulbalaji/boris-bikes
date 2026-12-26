@@ -1,7 +1,9 @@
 // Looks at the map from above: which walls face a street, which face a yard, which are shared with next door. Used once, while loading.
 const S = 1; // metres per cell
 export class Survey {
-  constructor(pack, sp) {
+  /** H: the height of every building, where a tower should look over its low neighbours. */
+  constructor(pack, sp, H = null) {
+    this.H = H;
     const ring = pack.lines('ring'), rings = pack.get('rings'), mh = pack.get('mh'), N = rings.length - 1, xy = ring.xy; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < xy.length; i += 2) { const x = xy[i], z = xy[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     this.x = x0 -= 30; this.z = z0 -= 30; const w = this.w = Math.ceil((x1 - x0 + 30) / S), h = this.h = Math.ceil((z1 - z0 + 30) / S), b = this.b = new Uint16Array(w * h), r = this.r = new Uint16Array(w * h), X = new Float64Array(64);
     this.host = new Uint16Array(65536); const own = this.own = new Uint32Array(N + 1), over = this.over = new Map(); // cells of each footprint, and how many two of them share
@@ -25,8 +27,8 @@ export class Survey {
   }
   /** One wall from (x1,z1) to (x2,z2) of building i, outside on its right. k: 0 shared with next door, 1 yard or alley, 2 street. e: street edge, pave: metres to the carriageway. */
   wall(i, x1, z1, x2, z2) {
-    const o = this.o, dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz) || 1e-6, nx = dz / L, nz = -dx / L, n = L > 14 ? 5 : L > 4 ? 3 : 1, { w, h, b, r } = this, mine = this.host[i + 1] || -1; let party = 0, best = 99, e = -1, open = 0;
-    for (let q = 0; q < n; q++) { const t = (q + .5) / n, px = x1 + dx * t - this.x, pz = z1 + dz * t - this.z; let d = .9, hit = 0; for (; d < 23; d += d < 6 ? .8 : 1.1) { const u = Math.floor((px + nx * d) / S), v = Math.floor((pz + nz * d) / S); if (u < 0 || v < 0 || u >= w || v >= h) break; const a = v * w + u, c = b[a]; if (c && c !== mine && !(c === i + 1 && d < 2.6)) { hit = 1; break; } if (r[a]) { hit = 2; if (d < best) { best = d; e = r[a] - 1; } break; } } if (hit === 1 && d < 1.75) party++; else if (hit !== 2 && d > 13) open++; }
+    const o = this.o, dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz) || 1e-6, nx = dz / L, nz = -dx / L, n = L > 14 ? 5 : L > 4 ? 3 : 1, { w, h, b, r } = this, mine = this.host[i + 1] || -1, tall = this.H && this.H[i] > 30; let party = 0, best = 99, e = -1, open = 0;
+    for (let q = 0; q < n; q++) { const t = (q + .5) / n, px = x1 + dx * t - this.x, pz = z1 + dz * t - this.z; let d = .9, hit = 0; for (; d < 23; d += d < 6 ? .8 : 1.1) { const u = Math.floor((px + nx * d) / S), v = Math.floor((pz + nz * d) / S); if (u < 0 || v < 0 || u >= w || v >= h) break; const a = v * w + u, c = b[a]; if (c && c !== mine && !(c === i + 1 && d < 2.6) && !(tall && this.H[c - 1] < this.H[i] * .6)) { hit = 1; break; } if (r[a]) { hit = 2; if (d < best) { best = d; e = r[a] - 1; } break; } } if (hit === 1 && d < 1.75) party++; else if (hit !== 2 && d > 13) open++; }
     o.e = e; o.pave = best; o.k = party * 2 > n ? 0 : e >= 0 ? 2 : open * 2 > n ? 2 : 1; return o;
   }
   street(e) { return e >= 0 && this.E[e * 8 + 2] ? this.names[this.E[e * 8 + 2] - 1] : ''; }

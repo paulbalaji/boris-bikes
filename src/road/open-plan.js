@@ -28,7 +28,7 @@ function outline(M, nu, nv, tol) {
 const area2 = p => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return a / 2; };
 
 export async function plan(LDN, say = () => {}, only) {
-  const { streets: S, props, world, life, game } = LDN, [gp, bp] = await Promise.all(['ground', 'buildings'].map(n => loadPack(`./data/${n}.json`))), T = survey(gp, bp), { W, H, G, U, x0, z0 } = T; say('surveyed');
+  const { streets: S, props, world, life, game } = LDN, [gp, bp] = await Promise.all(['ground', 'buildings'].map(n => loadPack(`./data/${LDN.id ? LDN.id + "/" : ""}${n}.json`))), T = survey(gp, bp), { W, H, G, U, x0, z0 } = T; say('surveyed');
   const out = { fields: [], lawns: [], gravel: [], beds: [], trees: [], plants: [], things: {} }, thing = (k, x, z, yaw) => (out.things[k] ??= []).push([cm(x), cm(z), cm(yaw)]), plant = (k, x, z, y, yaw, s, t = hash(x * 7 | 0, z * 7 | 0)) => out.plants.push([k, cm(x), cm(z), cm(y), cm(yaw), cm(s), cm(t)]);
   // ---- what is there already, and must stay free: circles [x, z, r, soft]. soft: grass may lie there, solid things may not
   const taken = new Map(), put = (x, z, r, soft = 0) => { for (let i = Math.floor((x - r) / 16); i <= (x + r) / 16; i++) for (let j = Math.floor((z - r) / 16); j <= (z + r) / 16; j++) { const k = i + ',' + j; if (!taken.has(k)) taken.set(k, []); taken.get(k).push([x, z, r, soft]); } }, line = (x, z, X, Z, r) => { const n = Math.ceil(Math.hypot(X - x, Z - z) / r); for (let i = 0; i <= n; i++) put(x + (X - x) * i / n, z + (Z - z) * i / n, r); };

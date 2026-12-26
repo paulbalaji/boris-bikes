@@ -1,7 +1,7 @@
 """Cut the ride area out of a Geofabrik OSM extract -> pickle of plain python lists."""
 import sys, pickle, time, osmium
 src, out = sys.argv[1:3]
-BOXES=((51.4930,-0.1560,51.5240,-0.0680),(51.4795,-0.1850,51.5035,-0.1555),(51.4795,-0.1850,51.4935,-0.1225))   # the first ride area, then Chelsea and South Kensington, then Pimlico
+from pieces import BOXES
 M=0.004
 t=time.time()
 def inside(lon,lat,m=0): return any(W-m<=lon<=E+m and S-m<=lat<=N+m for S,W,N,E in BOXES)

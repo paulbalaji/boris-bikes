@@ -123,7 +123,7 @@ export async function zip(dir) {
     for (const name of files) {
       const file = path.join(dir, name), raw = fs.readFileSync(file);
       const parts = raw[0] === 91 ? JSON.parse(raw) : [];
-      const map = name === 'green.json' ? greenery(JSON.parse(raw)) : typeof parts[0] === 'string' && pack(parts);
+      const map = path.basename(name) === 'green.json' ? greenery(JSON.parse(raw)) : typeof parts[0] === 'string' && pack(parts);
       const out = await gz(map || raw, { level: map ? 6 : 9 });
       before += raw.length;
       after += out.length;

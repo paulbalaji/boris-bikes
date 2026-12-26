@@ -111,10 +111,10 @@ for (const k in PAL) PAL[k] = PAL[k].map(h => parseInt(h.slice(1), 16));
 function roadGrid(sp) { // centrelines, so walls that stand across a street can be opened into archways
   const g = new Grid(), E = sp.get('edges'), L = sp.lines('edge'), segs = []; for (let e = 0; e < L.n; e++) { const p = L.of(e); for (let k = 0; k < p.length / 2 - 1; k++) { const x1 = p[k * 2], z1 = p[k * 2 + 1], dx = p[k * 2 + 2] - x1, dz = p[k * 2 + 3] - z1, l = Math.hypot(dx, dz); if (l < 1e-3) continue; g.add(segs.length, x1, z1, x1 + dx, z1 + dz); segs.push([e, x1, z1, dx, dz, l, E[e * 8 + 5] / 10]); } } return { g, segs };
 }
-export function buildBuildings(pack, sp, T, signs, scene, tick, skip) { T.wall ??= wallSurface(); let undo = null;
+export function buildBuildings(pack, sp, T, signs, scene, tick, skip, over = false) { T.wall ??= wallSurface(); let undo = null;
   const streets = sp.head; let roads = roadGrid(sp);
   const ring = pack.lines('ring'), rings = pack.get('rings'), G = Object.fromEntries(['h', 'mh', 'rh', 'rdir', 'mat', 'col', 'rcol', 'roof', 'use', 'name', 'seed', 'lm'].map(k => [k, pack.get(k)]));
-  const N = G.h.length, tiles = new Map(), frontTex = { value: null }, faces = new Faces(), mat = wallMat(T, signs.tex, frontTex, faces.uniform), group = new THREE.Group(); scene.add(group); const survey = new Survey(pack, sp), twice = survey.hidden(G.h, G.mh, i => !skip?.has(i) && !G.lm[i] && G.mh[i] < 1 && G.mat[i] < 6), records = new Records(), relief = new Relief(scene, T, signs.tex); let plots = 0, styled = {};
+  const N = G.h.length, tiles = new Map(), frontTex = { value: null }, faces = new Faces(), mat = wallMat(T, signs.tex, frontTex, faces.uniform), group = new THREE.Group(); scene.add(group); const survey = new Survey(pack, sp, over ? G.h : null), twice = survey.hidden(G.h, G.mh, i => !skip?.has(i) && !G.lm[i] && G.mh[i] < 1 && G.mat[i] < 6), records = new Records(), relief = new Relief(scene, T, signs.tex); let plots = 0, styled = {};
   const B = { W: 0, H: 0, y0: 0, mat: 0, use: 0, lm: 0, gf: 0, sign: 0, seed: 0, r: 0, g: 0, b: 0 }, rgb = c => { let r = c >> 16, g = c >> 8 & 255, b = c & 255; const l = r * .3 + g * .59 + b * .11, mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0, k = sat > .42 ? .42 / sat : 1; B.r = l + (r - l) * k; B.g = l + (g - l) * k; B.b = l + (b - l) * k; };
   const walls = []; // for collision: x1,z1,x2,z2
   const wall = (o, x1, z1, x2, z2, y0, y1a, y1b) => { // from point 1 to point 2; outside is on its right in x,z
