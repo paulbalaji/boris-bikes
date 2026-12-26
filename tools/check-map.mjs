@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zip } from './zip.mjs';
 import { gunzipSync } from 'node:zlib';
-import { readPack } from '../src/data.js';
+import { readPack, readRows } from '../src/data.js';
 import { Streets } from '../src/streets.js';
 import { pack } from './pack.mjs';
 import { openLists } from '../src/road/open.js';
@@ -66,6 +66,15 @@ for (const at of ['', ...pieces]) {
   }
 }
 console.log('greenery rows match');
+
+// The lists of what stands in the streets are packed like the map.
+for (const name of ['', ...pieces].flatMap(at => [at + 'layout', at + 'open'])) {
+  const path = `dist/${dirs[0]}/${name}.z`, built = readRows(new Uint8Array(gunzipSync(fs.readFileSync(path))), path);
+  let lists = 0;
+  const text = JSON.stringify(built, (k, v) => v instanceof Uint8Array ? (lists++, bytes(v).toString('base64')) : v);
+  assert.ok(lists > 2 && text === JSON.stringify(JSON.parse(fs.readFileSync(`public/data/${name}.json`))), name);
+}
+console.log('lists match');
 
 // What stands in the streets: reading a layout and packing it again gives the same
 // file, and nothing lies further from the streets of its piece than a dead end does.

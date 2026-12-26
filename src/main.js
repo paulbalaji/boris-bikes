@@ -1,7 +1,7 @@
 import { ahead, json, rest as wait, twice } from './net.js';
 import FIRST from './first.js';
 import * as THREE from 'three';
-import { loadPack, U, project, clamp, lerp } from './data.js';
+import { loadPack, loadRows, U, project, clamp, lerp } from './data.js';
 import { makeTextures, makeSigns } from './textures.js';
 import { buildGround } from './ground.js';
 import { dressRoads } from './road/index.js';
@@ -130,7 +130,7 @@ async function boot() {
   const map = Promise.all([
     ...['ground', 'buildings', 'streets'].map(n => twice(() => loadPack(`./data/${n}.json`, on))),
     json('./data/extras.json'),
-    /[?&]bake/.test(location.search) ? null : json('./data/layout.json').catch(() => null),
+    /[?&]bake/.test(location.search) ? null : loadRows('./data/layout.json').catch(() => null),
     loadOpen(),
   ]);
   ahead('./data/', FIRST, map).then(rooms); // the shop windows' sheet comes last, and still in time to be on the card before the ride starts

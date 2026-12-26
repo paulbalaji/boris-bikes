@@ -1,4 +1,4 @@
-import { rest } from './net.js';
+import { fromBase64, rest } from './net.js';
 // Everything that stands on the pavement: phone boxes, lamps, stalls, pubs, trees, and the hire docks.
 import * as THREE from 'three';
 import { U, hash, project } from './data.js';
@@ -149,5 +149,5 @@ const X0 = 4800, Z0 = 3000; let AT = [-X0, -Z0]; const b64 = a => { let s = ''; 
 // Places in whole centimetres from AT, 20 bits each, so they come round again after 10,486 m: 10 km forwards from AT, the rest backwards. Nothing at all is all ones.
 const cm = v => { v = Math.round(v * 100); if (!(v >= -48576 && v < 1e6)) throw new Error(`props.js: ${v / 100} m from the corner does not fit`); return v & 1048575; }, back = v => (v < 1e6 ? v : v - 1048576) / 100;
 function squeeze(L) { const a = new Uint8Array(L.length * 7), ys = L.map(q => q?.top ?? q?.y ?? KERB), odd = ys.some(y => Math.abs(y - KERB) > .001); L.forEach((q, i) => { if (!q) return a.fill(255, i * 7, i * 7 + 7); const x = cm(q.x - AT[0]), z = cm(q.z - AT[1]), y = Math.round(q.yaw / 6.283185 * 65536) & 65535; a.set([x & 255, x >> 8 & 255, x >> 16 & 15 | (z & 15) << 4, z >> 4 & 255, z >> 12 & 255, y & 255, y >> 8], i * 7); }); return odd ? [b64(a), ys.every(y => y === ys[0]) ? ys[0] : ys.map(y => Math.round(y * 100) / 100)] : b64(a); }
-function loosen(p) { const [t, ys] = Array.isArray(p) ? p : [p, KERB], s = atob(t), n = s.length / 7, c = i => s.charCodeAt(i), out = new Array(n); for (let i = 0, o = 0; i < n; i++, o += 7) { const x = c(o) | c(o + 1) << 8 | (c(o + 2) & 15) << 16, z = c(o + 2) >> 4 | c(o + 3) << 4 | c(o + 4) << 12; out[i] = x === 1048575 && z === x ? null : { x: back(x) + AT[0], y: Array.isArray(ys) ? ys[i] : ys, z: back(z) + AT[1], yaw: (c(o + 5) | c(o + 6) << 8) / 65536 * 6.283185, id: i, state: {} }; } return out; }
+function loosen(p) { const [t, ys] = Array.isArray(p) ? p : [p, KERB], s = fromBase64(t), n = s.length / 7, c = i => s[i], out = new Array(n); for (let i = 0, o = 0; i < n; i++, o += 7) { const x = c(o) | c(o + 1) << 8 | (c(o + 2) & 15) << 16, z = c(o + 2) >> 4 | c(o + 3) << 4 | c(o + 4) << 12; out[i] = x === 1048575 && z === x ? null : { x: back(x) + AT[0], y: Array.isArray(ys) ? ys[i] : ys, z: back(z) + AT[1], yaw: (c(o + 5) | c(o + 6) << 8) / 65536 * 6.283185, id: i, state: {} }; } return out; }
 function gridOf(list) { const g = new Grid(48); for (const o of list) g.add(o, o.x, o.z, o.x, o.z); return g; }

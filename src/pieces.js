@@ -1,7 +1,7 @@
 // The map comes in pieces. The centre is there from the start; the others, listed here, are fetched and built while you ride towards them, a few milliseconds at a time.
 // A piece shares no ground, house or street with the centre. Its files lie in public/data/<id>, made by the same tools (outline.json has the outlines). See docs/PIECES.md
 import * as THREE from 'three';
-import { fetchPack, readPack, project } from './data.js';
+import { fetchPack, readPack, loadRows, project } from './data.js';
 import { json, rest, twice } from './net.js';
 import { eased } from './step.js';
 import { groundSteps } from './ground.js';
@@ -57,7 +57,7 @@ export class Pieces {
     const breath = async force => { if (!force && performance.now() - t < (this.quick ? 60 : 7)) return; await (this.quick ? rest() : picture()); t = performance.now(); };
     const scene = new THREE.Group(); scene.visible = false; g.scene.add(scene);
     try {
-      const pack = n => twice(() => fetchPack(`./data/${id}/${n}.json`)), [g0, b0, s0, extras, layout, open] = await Promise.all([pack('ground'), pack('buildings'), pack('streets'), json(`./data/${id}/extras.json`), MAKE === 'layout' ? null : json(`./data/${id}/layout.json`), MAKE ? null : loadOpen(id)]); await breath(true); const gp0 = readPack(g0, id); await breath(true); const bp = readPack(b0, id); await breath(true); const sp = readPack(s0, id); mark('fetched'); await breath(true);
+      const pack = n => twice(() => fetchPack(`./data/${id}/${n}.json`)), [g0, b0, s0, extras, layout, open] = await Promise.all([pack('ground'), pack('buildings'), pack('streets'), json(`./data/${id}/extras.json`), MAKE === 'layout' ? null : loadRows(`./data/${id}/layout.json`), MAKE ? null : loadOpen(id)]); await breath(true); const gp0 = readPack(g0, id); await breath(true); const bp = readPack(b0, id); await breath(true); const sp = readPack(s0, id); mark('fetched'); await breath(true);
       const plan = survey(bp, sp, replaced(id)); plan.catch(() => {}); // asked for again below
       const gp = await eased(landSteps(await eased(baySteps(gp0, sp, layout?.rows), breath), open), breath); mark('lawns'); await breath(true);
       const land = await eased(groundSteps(gp, g.T, scene, true), breath); mark('ground'); await breath(true);
