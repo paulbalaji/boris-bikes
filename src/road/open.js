@@ -6,7 +6,7 @@ import { shed } from '../lean.js';
 import { KERB } from '../ground.js';
 import { groundMat } from '../ground.js';
 
-export const loadOpen = (id = '') => /[?&](bake|noopen)/.test(location.search) ? null : json(`./data/${id ? id + '/' : ''}open.json`).then(unpack).catch(() => null);
+export const loadOpen = (id = '') => /[?&](bake|noopen)/.test(location.search) ? null : json(`./data/${id ? id + '/' : ''}open.json`).then(unpack).catch(e => { if (id) throw e; return null; });
 // what a list holds: numbers of so many bytes, each stored as (value - low) * steps
 const TURN = 40.58, FORM = { trees: [[2, -4100, 7.8], [2, -2100, 10], 'kinds', [1, 0, 100], [1, 0, 1]], plants: ['kinds', [2, -4100, 7.8], [2, -2100, 10], [1, 0, 100], [1, 0, TURN], [1, 0, 100], [1, 0, 200]], beds: [[2, -4100, 7.8], [2, -2100, 10], [1, -1, 100], [1, 0, 10], [1, 0, 10], [1, 0, 100], [1, 0, 1]], thing: [[2, -4100, 7.8], [2, -2100, 10], [1, 0, TURN]] };
 const b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); };

@@ -81,7 +81,7 @@ export class LiveRoads {
     this.works = this.works.filter(q => this.wait.delete(q.key) || (q.posts.forEach(i => S.unpost(i)), false)); this.show(S.postData.length);
   }
   /** Another piece of the map is there: closures and queues that were off its edge now count, and its docks fill up. works: the road works that always stand there. */
-  widen(works) { if (this.base) this.base = [...this.base, ...works]; this.last = null; this.apply(); }
+  widen(works) { if (this.base) this.base = [...this.base, ...works]; this.last = null; this.fresh = true; }
   raise(key, b) {
     const S = this.L.streets, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
     this.works.push({ ...b, y: b.y ?? S.height(b.x, b.z), key, id: this.n++, state: {}, posts: [0, -1.3, 1.3].map(a => S.post(b.x + c * a, b.z + s * a, 1.15)) }); // the middle one first: it turns back whoever got in between the others

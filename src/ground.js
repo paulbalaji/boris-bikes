@@ -110,7 +110,7 @@ function groundLayer(material, tiles) {
 /** beside: another piece of the map, next to one that lies there already. It brings no land beyond the edge of its own. */
 export const buildGround = (...a) => whole(groundSteps(...a));
 export function* groundSteps(pack, T, scene, beside) {
-  const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); group.visible = !beside; scene.add(group);
+  const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); scene.add(group);
   const mats = [
     roadMat(T), paveMat(T),
     groundMat(T.grass, 2, { noise: T.noise, key: 'grass', rough: 1, puddle: '0.', vary: '.6 + .9 * n1.r' }),

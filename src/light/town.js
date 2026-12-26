@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { shed, phone, plainColour } from '../lean.js';
 import { hash } from '../data.js';
+import { whole } from '../step.js';
 import { L, WALL_H } from './chunks.js';
 export const RES = 2.5, SUN_H = 80;
 const COL = { 0: [174, 148, 106], 1: [146, 74, 56], 2: [226, 220, 206], 3: [200, 192, 176], 4: [112, 132, 144], 5: [160, 156, 146], 6: [200, 190, 164], 7: [184, 190, 194], 8: [127, 139, 140] }, VS = 'varying vec2 u; void main() { u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -12,18 +13,21 @@ export class Town {
   constructor(r, pack, bounds, lamps, trees, streets, later) {
     this.r = r; const [x0, z0, x1, z1] = bounds, W = this.W = Math.ceil((x1 - x0) / RES), H = this.H = Math.ceil((z1 - z0) / RES); this.x0 = x0; this.z0 = z0;
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.tri = new THREE.BufferGeometry(); this.tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.mesh = new THREE.Mesh(this.tri); this.mesh.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.mesh);
-    this.rt = new THREE.WebGLArrayRenderTarget(W, H, 5, { depthBuffer: false, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.keep(() => this.make(pack, lamps, trees, streets)); this.job = null; if (!later) this.use();
+    this.rt = new THREE.WebGLArrayRenderTarget(W, H, 5, { depthBuffer: false, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.job = null; this.todo = this.make(pack, lamps, trees, streets); if (!later) { whole(this.steps()); this.use(); }
   }
+  /** Draws the map bit by bit, leaving the renderer as it was at every stop. later in the constructor: the caller does this. */
+  *steps() { for (;;) { let r; this.keep(() => { r = this.todo.next(); }); if (r.done) break; yield r.value; } this.todo = null; }
+  dispose() { for (const t of [this.rt, this.a, this.b, this.walls]) t?.dispose(); }
   /** The town is lit by this map from now on. */
   use() { L.lTown.value = this.rt.texture; L.lMap.value.set(this.x0, this.z0, 1 / (this.W * RES), 1 / (this.H * RES)); }
   keep(f) { const r = this.r, t = r.getRenderTarget(), a = r.autoClear, c = r.getClearColor(new THREE.Color()), k = r.getClearAlpha(), s = r.shadowMap.autoUpdate; r.autoClear = false; r.shadowMap.autoUpdate = false; try { f(); } finally { r.setRenderTarget(t); r.autoClear = a; r.setClearColor(c, k); r.shadowMap.autoUpdate = s; } }
   pass(mat, to, layer = 0, y0 = 0, y1 = this.H) { this.mesh.material = mat; to.scissorTest = true; to.scissor.set(0, y0, this.W, y1 - y0); this.r.setRenderTarget(to, layer); this.r.render(this.sc, this.cam); }
   mat(uniforms, body, head = '') { return new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: VS, fragmentShader: `varying vec2 u; uniform vec2 sz; ${head}\n${body}` }); }
-  make(P, lamps, trees, streets) {
+  *make(P, lamps, trees, streets) {
     const { W, H, x0, z0 } = this, ring = P.lines('ring'), rings = P.get('rings'), h = P.get('h'), mh = P.get('mh'), rh = P.get('rh'), mat = P.get('mat'), col = P.get('col'), use = P.get('use'), order = [...h.keys()].filter(i => mh[i] < 6 && h[i] > 2).sort((a, b) => h[a] - h[b]);
     // heights and wall colours, drawn flat from above, tallest last
-    const draw = f => { const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { alpha: false }); g.fillStyle = f(-1); g.fillRect(0, 0, W, H); for (const i of order) { g.fillStyle = f(i); g.beginPath(); for (let q = rings[i]; q < rings[i + 1]; q++) { const p = ring.of(q); for (let k = 0; k < p.length; k += 2) k ? g.lineTo((p[k] - x0) / RES, (p[k + 1] - z0) / RES) : g.moveTo((p[0] - x0) / RES, (p[1] - z0) / RES); g.closePath(); } g.fill('evenodd'); } const t = new THREE.CanvasTexture(c); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
-    const tH = draw(i => { const v = i < 0 ? 0 : Math.round(Math.sqrt(Math.min(1, (h[i] - rh[i] * .4) / WALL_H)) * 255); return `rgb(${v},${v},${v})`; }), tC = draw(i => { if (i < 0) return 'rgb(92,91,90)'; const c = col[i], q = c >= 0 ? [c >> 16, c >> 8 & 255, c & 255] : COL[mat[i]] || COL[3]; return `rgb(${q.join()})`; });
+    const draw = function* (f) { let n = 0; const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { alpha: false }); g.fillStyle = f(-1); g.fillRect(0, 0, W, H); for (const i of order) { if (++n % 1000 === 0) yield; g.fillStyle = f(i); g.beginPath(); for (let q = rings[i]; q < rings[i + 1]; q++) { const p = ring.of(q); for (let k = 0; k < p.length; k += 2) k ? g.lineTo((p[k] - x0) / RES, (p[k + 1] - z0) / RES) : g.moveTo((p[0] - x0) / RES, (p[1] - z0) / RES); g.closePath(); } g.fill('evenodd'); } const t = new THREE.CanvasTexture(c); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
+    const tH = yield* draw(i => { const v = i < 0 ? 0 : Math.round(Math.sqrt(Math.min(1, (h[i] - rh[i] * .4) / WALL_H)) * 255); return `rgb(${v},${v},${v})`; }), tC = yield* draw(i => { if (i < 0) return 'rgb(92,91,90)'; const c = col[i], q = c >= 0 ? [c >> 16, c >> 8 & 255, c & 255] : COL[mat[i]] || COL[3]; return `rgb(${q.join()})`; });
     // Read walls from layer 4 while drawing sky and sunlight into separate targets.
     const sz = { value: new THREE.Vector2(W, H) };
     const A = this.a = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
@@ -34,13 +38,13 @@ export class Town {
       vec2 way(vec2 q) { if (hh(q) < 2.5) return q; float b = 9.; vec2 o = q; for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) { vec2 e = vec2(i, j); float l = length(e); if (l < b && hh(q + e / sz) < 2.5) { b = l; o = q + e / sz; } } return o; }`; // a spot inside a building borrows the nearest open ground
     const sky = this.mat({ sz, tW, eye: { value: 1.5 } }, `uniform float eye; void main() { vec2 q = way(u); float own = hh(q), y = max(eye, own + .5); float up = 0., side = 0.; vec2 dir = vec2(0.); for (int k = 0; k < 16; k++) { float an = (float(k) + .5) / 16. * 6.2831853; vec2 d = vec2(cos(an), sin(an)); float t = 0., l = 2.2; for (int i = 0; i < 13; i++) { t = max(t, (hh(q + d * l / ${RES.toFixed(1)} / sz) - y) / l); l *= 1.37; }
         float el = atan(t), s = sin(el), b = 1. - (el + s * cos(el)) / 1.5707963; up += 1. - s * s; side += b; dir += d * b; } gl_FragColor = vec4(up / 16., side / 16., dir / 16. * .5 + .5); }`, HH);
-    this.pass(sky, A); this.canopy(A, trees); this.put(A, 0); sky.uniforms.eye.value = 14; this.pass(sky, A); this.put(A, 1);
+    yield true; this.pass(sky, A); this.canopy(A, trees); this.put(A, 0); yield true; sky.uniforms.eye.value = 14; this.pass(sky, A); this.put(A, 1); yield true;
     // where the sun gets to: for each spot, the height below which the walls are in shade
     this.mSun = this.mat({ sz, tW, sun: { value: new THREE.Vector4() } }, `uniform vec4 sun; void main() { vec2 q = way(u); float s = 0., l = 1.5; for (int i = 0; i < 48; i++) { s = max(s, hh(q + sun.xz * l / ${RES.toFixed(1)} / sz) - l * sun.w); l += 2.2 + l * .012; } gl_FragColor = vec4(1. - smoothstep(.3, 2.5, s), s / ${SUN_H}., 0., 1.); }`, HH);
     // light thrown back by sunny walls and paving
     this.mBounce = this.mat({ sz, tW, tS: { value: B.texture }, sun: this.mSun.uniforms.sun }, `uniform vec4 sun; uniform sampler2D tS; void main() { vec2 q = way(u); vec3 c = vec3(0.); vec4 me = texture2D(tS, q); float g = me.r, gw = 1.; for (int k = 0; k < 12; k++) { float an = (float(k) + .5) / 12. * 6.2831853, l = 2.6, face; vec2 d = vec2(cos(an), sin(an)), p = q; face = max(dot(-d, sun.xz), 0.); for (int i = 0; i < 9; i++) { vec2 o = p; p = q + d * l / ${RES.toFixed(1)} / sz; float h = hh(p); if (h > 3.) { float s = texture2D(tS, o).g * ${SUN_H}., lit = clamp((min(h, 26.) - s) / max(l * 1.1, 6.), 0., 1.); vec3 a = texture(tW, vec3(p, 4.)).rgb; c += a * a * face * lit * .62; break; } g += texture2D(tS, p).r / (1. + l * .1); gw += 1. / (1. + l * .1); l *= 1.45; } }
       c = c / 12. * 1.9 + vec3(.20, .19, .175) * g / gw * max(sun.y, 0.) * .85; gl_FragColor = vec4(sqrt(clamp(c, 0., 1.)), me.g); }`, HH);
-    this.lampLight(lamps, order, ring, rings, use, streets); for (const t of [tH, tC]) { t.dispose(); t.image.width = t.image.height = 0; } // the drawings are on the card now; an emptied canvas gives its memory back at once
+    this.lampLight(lamps, order, ring, rings, use, streets); for (const t of [tH, tC]) { t.dispose(); t.image.width = t.image.height = 0; } yield; // the drawings are on the card now; an emptied canvas gives its memory back at once
     if (phone) return; // its shadow map is never fine enough for the far shadows to be read
     // plain walls of every building, for the far shadows
     let m = 0; for (const i of order) for (let q = rings[i]; q < rings[i + 1]; q++) m += ring.of(q).length / 2; const p = new Float32Array(m * 6), ix = new Uint32Array(m * 6); let v = 0, t = 0; for (const i of order) for (let q = rings[i]; q < rings[i + 1]; q++) { const a = ring.of(q), N = a.length / 2, y = h[i] - rh[i] * .4, b = v; for (let k = 0; k < N; k++) { p.set([a[k * 2], mh[i], a[k * 2 + 1], a[k * 2], y, a[k * 2 + 1]], v * 3); const e = b + (k + 1) % N * 2; ix.set([v, e, v + 1, v + 1, e, e + 1], t); v += 2; t += 6; } }

@@ -1,9 +1,10 @@
 // Reads the game's packed map files from node.
 import fs from 'node:fs'; import path from 'node:path'; import { ROOT } from './serve.mjs';
 import { readPack } from '../src/data.js';
+import { BOXES } from '../src/outline.js';
 export { project, place as unproject } from '../src/data.js';
 /** Which piece x, z lies in: '' for the centre. */
-export const pieceAt = (x, z) => { for (const m of fs.readFileSync(path.join(ROOT, 'src/pieces.js'), 'utf8').matchAll(/id: '(\w+)'.*?boxes: (\[\[.*?\]\])/g)) if (JSON.parse(m[2]).some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])) return m[1] + '/'; return ''; };
+export const pieceAt = (x, z) => { for (const [id, L] of Object.entries(BOXES)) if (L.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])) return id + '/'; return ''; };
 export function pack(n) {
   const file = path.join(ROOT, `public/data/${n}.json`);
   const parts = JSON.parse(fs.readFileSync(file, 'utf8'));

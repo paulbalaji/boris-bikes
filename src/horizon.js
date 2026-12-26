@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { drop, lean, phone, plainColour, releaseArray, shed } from './lean.js';
 import { U, clamp, lerp } from './data.js';
 import { marks } from './horizon-marks.js';
-import { RIDE, CUTS, MORE, rimAt } from './outline.js';
+import { RIDE, CUTS, MORE, cover, rimAt } from './outline.js';
 
 // ---- two small additions to every lit surface in the game, both switched off at street level (uHz = 0): cloud shadows and haze that turns blue with distance
 // x cloud strength, y aerial haze, z cloud drift in metres, w lamps on
@@ -31,7 +31,8 @@ const WARM = 'vec3 warm(float k) { return k < 2.5 ? vec3(1., .46, .12) : k < 5.5
 function half(a, w, h, n) { const W = w >> 1, H = h >> 1, o = new Uint8Array(W * H * n), r = w * n; for (let y = 0; y < H; y++) for (let x = 0, i = y * 2 * r, j = y * W * n; x < W; x++, i += n) for (let k = 0; k < n; k++, i++, j++) o[j] = a[i] + a[i + n] + a[i + r] + a[i + r + n] + 2 >> 2; return o; }
 
 export class Horizon {
-  constructor(scene, sky, { renderer, ground, base = './data/' } = {}) {
+  constructor(scene, sky, { renderer, ground, roofs = [], base = './data/' } = {}) {
+    this.roofs = roofs;
     this.scene = scene; this.sky = sky; this.r = renderer; this.base = base; this.queue = []; this.fresh = []; this.tiles = []; this.done = false; this.loaded = new Promise(r => this.ok = r); this.group = new THREE.Group(); this.group.name = 'horizon'; this.air = new THREE.Group(); this.air.visible = false; this.group.add(this.air); scene.add(this.group); scene.userData.horizon = this;
     const tex = (w, h, f, c) => { if (phone) { w >>= 1; h >>= 1; } const t = new THREE.DataTexture(null, w, h, f, THREE.UnsignedByteType); t.colorSpace = c || THREE.NoColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.source.dataReady = false; t.needsUpdate = true; renderer?.initTexture(t); return t; };
     const fh = Math.round((FINE[3] - FINE[1]) / ((FINE[2] - FINE[0]) / FW)), ch = Math.round((BOX[3] - BOX[1]) * 4096 / (BOX[2] - BOX[0])); this.tex = { fine: tex(FW, fh, THREE.RGBAFormat), coarse: tex(4096, ch, THREE.RGBAFormat, THREE.SRGBColorSpace), light: tex(4096, ch, THREE.RedFormat) };
@@ -166,10 +167,7 @@ export class Horizon {
         this.ok(false);
         return;
       }
-      if (m.kind === 'done') {
-        for (const r of this.scene.userData.roofs || []) this.queue.push({ kind: 'bits', ...r });
-        if (lean) this.scene.userData.roofs = null;
-      }
+      if (m.kind === 'done') { this.bits(this.roofs); this.roofs = null; }
       this.queue.push(m);
     };
     const alone = () => { if (own || heard) return; own = true; this.worker?.terminate(); this.worker = null; import('./horizon-worker.js').then(m => m.here(base, get)).catch(e => { console.warn('horizon: ' + e.message); this.ok(false); }); }; // no workers here: the page does it itself
@@ -197,7 +195,9 @@ export class Horizon {
       const n = q.data.length / (q.w * q.h), dst = this.tex[q.kind], rows = Math.min(q.h - (q.y ||= 0), n === 1 ? 480 : 120), all = q.data.subarray(q.y * q.w * n, (q.y + rows) * q.w * n), s = phone ? new THREE.DataTexture(half(all, q.w, rows, n), q.w >> 1, rows >> 1, dst.format, THREE.UnsignedByteType) : new THREE.DataTexture(all, q.w, rows, dst.format, THREE.UnsignedByteType); s.unpackAlignment = 1; dst.unpackAlignment = 1; dst.generateMipmaps = q.y + rows >= q.h; if (s.image.height) this.r.copyTextureToTexture(s, dst, null, new THREE.Vector2(0, phone ? q.y >> 1 : q.y)); s.dispose(); q.y += rows; if (q.y < q.h) return 'more'; q.data = null; }
   }
   /** A piece of the map now stands where the plain houses were. */
-  widen() { this.u.uMore.value = MORE.flat(); this.shotKey = null; this.low = 'new'; }
+  widen(boxes, roofs) { cover(boxes); this.bits(roofs); this.u.uMore.value = MORE.flat(); this.shotKey = null; this.low = 'new'; }
+  /** What stands on the roofs (buildings.js). */
+  bits(roofs) { for (const r of roofs) this.queue.push({ kind: 'bits', ...r }); }
   /** Photographs the ring from the sun. */
   shoot() {
     const d = this.sky.dir, c = this.scam, x = (FINE[0] + FINE[2]) / 2, z = (FINE[1] + FINE[3]) / 2; c.position.set(x + d.x * 16000, d.y * 16000, z + d.z * 16000); c.up.set(0, 1, 0); c.lookAt(x, 0, z); c.updateMatrixWorld(true); let a = [1e9, 1e9, -1e9, -1e9]; const v = new THREE.Vector3(); for (const X of [FINE[0], FINE[2]]) for (const Z of [FINE[1], FINE[3]]) for (const y of [0, 60]) { v.set(X, y, Z).applyMatrix4(c.matrixWorldInverse); a = [Math.min(a[0], v.x), Math.min(a[1], v.y), Math.max(a[2], v.x), Math.max(a[3], v.y)]; }

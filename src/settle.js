@@ -51,8 +51,8 @@ export function settleDown(scene, ground, groups, see = still) {
   };
   for (const g of [ground, ...groups]) placed(g);
 }
-/** Another piece of the map has been built. */
-export function settleMore(ground, groups) { for (const g of [ground, ...groups]) g.updateMatrixWorld(true); cells.push(...squares(ground)); last = null; for (const g of [ground, ...groups]) placed(g); }
+/** Another piece of the map has been built: settles it, and gives back what puts it with the rest. */
+export function settleMore(ground, groups) { const all = [ground, ...groups]; for (const g of all) g.updateMatrixWorld(true); const own = squares(ground); for (const g of all) placed(g); return () => { cells.push(...own); last = null; }; }
 /** What is added later is placed once. */
 function placed(g) { g.matrixAutoUpdate = false; g.updateMatrixWorld = still; const add = g.add; g.add = function (...L) { add.apply(this, L); for (const o of L) o.updateMatrixWorld(true); return this; }; }
 export function look(x, y, z, low) {
