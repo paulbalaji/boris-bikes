@@ -1,5 +1,6 @@
 // London's real roads, right now: closed streets are closed to cars here too, queues are queues, road works stand where they are being dug, and the hire docks hold as many bikes as they do. The shared London's server asks TfL (world/live.mjs); without it none of this runs. See docs/LIVE.md.
 import { project, clamp, lerp, hash } from './data.js';
+import { KERB } from './ground.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname), ASK = new URLSearchParams(location.search);
 /** Beside the shared London, wherever that is; while developing also from the page's own server. */
@@ -34,7 +35,7 @@ function fits(S, q, closed, cross) {
   if (q.half && (S.parking?.drive(q.e, q.s, -q.d, .95) ?? 9) < 3.3 - w / 4) return false; // cars parked over there leave them only this side
   for (const k of cross?.near(q.x, q.z, 14) || []) if (P.some(p => Math.abs((p.x - k.x) * k.c + (p.z - k.z) * k.s) < 1.7 && Math.abs((p.z - k.z) * k.c - (p.x - k.x) * k.s) < k.w / 2)) return false;
   for (const i of S.grid.near(q.x, q.z, 14)) { const g = S.segs[i], e = g[0], dx = (g[3] - g[1]) / g[5], dz = (g[4] - g[2]) / g[5]; if (S.rank[e] <= 6 && !closed.has(e * 2) && !closed.has(e * 2 + 1) && P.some(p => { const x = p.x - g[1], z = p.z - g[2], t = x * dx + z * dz; return t > 0 && t < g[5] && Math.abs(z * dx - x * dz) < S.w[e] / 2 - .5; })) return false; }
-  return [-3, 3].some(a => [-1.6, 0, 1.6].every(b => { const p = at(a, b); return !S.resolve(p, .42) && !S.bumpPosts(p, .3); }));
+  return [-3, 3].some(a => [-2.4, -1.6, -.8, 0, .8, 1.6, 2.4].every(b => { const p = at(a, b); return !S.resolve(p, .42) && !S.bumpPosts(p, .3); }));
 }
 /** Where barriers go: a little way in, at every place where cars could turn into the closed part. */
 export function barriers(S, shut, closed, cross) {
@@ -49,7 +50,7 @@ export function barriers(S, shut, closed, cross) {
 }
 
 export class LiveRoads {
-  constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.told = new Set(); this.works = []; this.posts = []; this.todo = new Set(); this.x = this.z = 1e9; if (this.there) this.ask(); }
+  constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.told = new Set(); this.works = []; this.wait = new Map(); this.todo = new Set(); this.n = 900; this.x = this.z = 1e9; if (this.there) this.ask(); }
   async ask() {
     this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.ok) j = await r.json(); } catch {}
     if (j?.usual) { this.data = j; this.heard = Date.now(); this.fresh = true; } else if (this.data && Date.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
@@ -59,26 +60,42 @@ export class LiveRoads {
   begin(L, on) { this.L = L; this.on = on; this.apply(); for (const d of this.todo) this.fill(d); this.todo.clear(); if (this.there) setInterval(() => { if (!document.hidden && Date.now() > this.due) this.ask(); }, 15e3); } // a tab that was hidden for hours asks soon after somebody looks at it again
   /** Every frame, with the rider's place: a new answer, and what waits until nobody is looking. */
   tick(x, z) {
-    if (this.fresh) this.apply(); const { traffic, game, props } = this.L, here = { x, z }, jump = Math.hypot(x - this.x, z - this.z) > 60; this.x = x; this.z = z;
-    for (const d of this.todo) if (game.docked?.d !== d && (jump || traffic.unseen(d, here))) { this.todo.delete(d); this.fill(d); if (props.dockBikes) props.dockBikes.dirty = true; }
+    if (this.fresh) this.apply(); const { traffic, game, props } = this.L, here = { x, z }, jump = Math.hypot(x - this.x, z - this.z) > 60, unseen = q => jump || traffic.unseen(q, here); this.x = x; this.z = z;
+    const first = this.L.streets.postData.length; for (const [k, q] of this.wait) if (Math.abs(q.x - x) < 330 && Math.abs(q.z - z) < 330 && unseen(q)) { this.wait.delete(k); this.raise(k, q); } // only where the rider is: to find the kerb takes a picture of the ground there, 3 ms for each piece of the map
+    if (this.L.streets.postData.length > first) this.show(first);
+    for (const d of this.todo) if (game.docked?.d !== d && unseen(d)) { this.todo.delete(d); this.fill(d); if (props.dockBikes) props.dockBikes.dirty = true; }
   }
   follow(on) { this.on = on; this.apply(); }
   apply() {
-    if (!this.L) return; this.fresh = false; const { traffic, streets: S, props } = this.L, D = this.on ? this.data : null, M = this.M = D ? match(S, D) : { closed: new Set(), slow: new Map(), spots: [] }, u = D?.usual;
-    traffic.follow({ closed: M.closed, slow: M.slow, pace: u ? lerp(1, .62, u.busy) : 1, flow: u ? .45 + .75 * u.busy : 1, buses: u?.buses ?? true }); this.dig(M); for (const d of props.docks) { d.real = D?.docks?.[d.name.replace(/\s+,/g, ',')]; this.todo.add(d); }
+    if (!this.L) return; this.fresh = false; const { traffic, streets: S, props } = this.L, D = this.on ? this.data : null, u = D?.usual, word = JSON.stringify([D?.closed, D?.slow]);
+    if (word !== this.last) { this.last = word; this.M = match(S, D || {}); this.dig(this.M); } const M = this.M; // mostly nothing has changed
+    traffic.follow({ closed: M.closed, slow: M.slow, pace: u ? lerp(1, .62, u.busy) : 1, flow: u ? .45 + .75 * u.busy : 1, buses: u?.buses ?? true }); for (const d of props.docks) { d.real = D?.docks?.[d.name.replace(/\s+,/g, ',')]; this.todo.add(d); }
   }
-  /** Puts up barriers and road works, and takes away those that are done. */
+  /** What stands where: takes away barriers and road works that are done, leaves alone those that stay, and notes the new ones for tick(). */
   dig(M) {
-    const { streets: S, world, traffic } = this.L, fleet = world.fleets.find(f => f.id === 'road_works'), want = JSON.stringify(M.spots, (k, v) => v instanceof Set ? [...v] : v); if (!fleet || want === this.laid) return; this.laid = want; this.base ??= fleet.list; for (const i of this.posts) S.unpost(i); this.posts = []; const first = S.postData.length;
-    const L = [], put = (q, y) => { L.push({ ...q, y, id: 900 + L.length, state: {} }); const c = Math.cos(q.yaw), s = Math.sin(q.yaw); for (const a of [-1.3, 1.3]) this.posts.push(S.post(q.x + c * a, q.z + s * a, 1.15)); };
-    for (const q of M.spots) { if (q.shut) for (const b of barriers(S, q.shut, M.closed)) put(b, S.height(b.x, b.z)); else if (q.works) { const b = this.kerb(...q.at[0]); if (b) put(b, S.height(b.x, b.z)); } }
-    traffic.people.falls?.relay(first); this.works = L; fleet.list = L.length ? [...this.base, ...L] : this.base; fleet.regrid(); fleet.dirty = true;
+    const { streets: S, traffic } = this.L; this.wait.clear(); for (const q of M.spots) if (q.shut) for (const b of barriers(S, q.shut, M.closed, traffic.people.cross)) this.wait.set(`${b.x.toFixed()} ${b.z.toFixed()} ${b.yaw.toFixed(1)}`, b); else if (q.works) this.wait.set('' + q.at[0], { x: q.at[0][0], z: q.at[0][1], side: true });
+    this.works = this.works.filter(q => this.wait.delete(q.key) || (q.posts.forEach(i => S.unpost(i)), false)); this.show(S.postData.length);
   }
   /** Another piece of the map is there: closures and queues that were off its edge now count, and its docks fill up. works: the road works that always stand there. */
-  widen(works) { const f = this.L?.world.fleets.find(f => f.id === 'road_works'); if (this.base && this.base !== f?.list) this.base = [...this.base, ...works]; this.apply(); }
-  /** Room on the pavement for road works near a place. */
+  widen(works) { if (this.base) this.base = [...this.base, ...works]; this.last = null; this.apply(); }
+  raise(key, q) {
+    const S = this.L.streets, b = q.side ? this.kerb(q.x, q.z) : { ...q, y: S.height(q.x, q.z) }; if (!b) return; const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+    this.works.push({ ...b, key, id: this.n++, state: {}, posts: [-1.3, 1.3].map(a => S.post(b.x + c * a, b.z + s * a, 1.15)) });
+  }
+  /** Lets the drawing and the physics know: the posts from number first on are new. */
+  show(first) { this.L.traffic.people.falls?.relay(first); const f = this.L.world.fleets.find(f => f.id === 'road_works'); if (!f) return; this.base ??= f.list; f.list = [...this.base, ...this.works]; f.regrid(); f.dirty = true; }
+  /** Room on the pavement for road works near a place: clear of walls, posts, crossings, bus stops and docks. */
   kerb(x, z) {
-    const S = this.L.streets, g = S.nearest(x, z, 60, 6); if (!g) return null; for (let i = 0; i < 24; i++) { const a = g.s + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * 3; if (a < 4 || a > S.len[g.e] - 4) continue; const o = S.at(g.e, a), d = S.w[g.e] / 2 + 2; for (const k of [1, -1]) { const px = o.x - o.dz * d * k, pz = o.z + o.dx * d * k; if ([[0, 0], [2, 0], [-2, 0], [0, 1.2], [0, -1.2]].every(([u, v]) => { const p = { x: px + o.dx * u - o.dz * v, z: pz + o.dz * u + o.dx * v }; return S.surface(p.x, p.z) >= 1 && !S.resolve(p, .5); }) && !S.posts.near(px, pz, 3).some(i => Math.hypot(S.postData[i] - px, S.postData[i + 1] - pz) < 2.6 + S.postData[i + 2])) return { x: px, z: pz, yaw: Math.atan2(o.dz, o.dx), e: g.e }; } } return null;
+    const { streets: S, traffic, world } = this.L, g = S.nearest(x, z, 60, 6), keep = world.fleets.filter(f => f.id === 'bus_stop' || f.id === 'dock_point'); if (!g) return null;
+    for (let i = 0; i < 24; i++) {
+      const a = g.s + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * 3; if (a < 4 || a > S.len[g.e] - 4) continue; const o = S.at(g.e, a), d = S.w[g.e] / 2 + 2;
+      for (const k of [1, -1]) {
+        const px = o.x - o.dz * d * k, pz = o.z + o.dx * d * k, from = q => Math.hypot(q.x - px, q.z - pz);
+        if (S.posts.near(px, pz, 4).some(i => from({ x: S.postData[i], z: S.postData[i + 1] }) < 2.9 + S.postData[i + 2]) || keep.some(f => f.grid.near(px, pz, 4.5).some(q => from(q) < 4.5))) continue;
+        if (traffic.people.cross.near(px, pz, 16).some(q => Math.abs((px - q.x) * q.c + (pz - q.z) * q.s) < 4.5 && Math.abs((pz - q.z) * q.c - (px - q.x) * q.s) < q.w / 2 + 4)) continue;
+        if ([[0, 0], [2, 0], [-2, 0], [0, 1.2], [0, -1.2]].every(([u, v]) => { const p = { x: px + o.dx * u - o.dz * v, z: pz + o.dz * u + o.dx * v }; return !S.resolve(p, .5) && S.surface(p.x, p.z) >= 1; })) return { x: px, y: KERB, z: pz, yaw: Math.atan2(o.dz, o.dx), e: g.e };
+      }
+    } return null;
   }
   /** As many bikes at a dock as there are, in proportion: ours are often shorter. One space always stays free, so that every ride can end. */
   fill(d) {
