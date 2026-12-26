@@ -86,7 +86,7 @@ export class Live {
   /** Everything a game needs. A part that nobody would tell is null, and the game then goes without it. */
   async now(t = Date.now()) {
     const L = this.feeds.map(f => f.ask(t)).filter(Boolean); if (L.length) { let late; await Promise.race([Promise.all(L), new Promise(k => { late = setTimeout(k, PATIENCE); })]); clearTimeout(late); }
-    const [closed, slow, docks, weather] = this.feeds.map(f => f.last(t)), shut = new Set(closed?.map(c => c.id)); return { time: t, usual: usual(new Date(t)), closed, slow: slow && slow.filter(q => !shut.has(q.id)).slice(0, 60), docks, weather }; // a closed street is not slow as well
+    const [closed, slow, docks, weather] = this.feeds.map(f => f.last(t)), shut = new Set(closed?.map(c => c.id)); return { time: t, usual: usual(new Date(t)), closed, slow: slow && slow.filter(q => !shut.has(q.id)).slice(0, 100), docks, weather }; // a closed street is not slow as well
   }
   /** Answers GET /live. */
   async answer(q, r) {
