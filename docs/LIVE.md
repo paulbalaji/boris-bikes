@@ -1,6 +1,6 @@
 # London as it is now
 
-If the game has a server (`world/`), its roads follow the real ones. Closed streets have no cars and a barrier at each way in, road works stand near where TfL reports them, cars queue where TfL reports queues, and the hire docks hold about as many bikes as they really do. Riders are never held up: a bike gets past every barrier.
+If the game has a server (`world/`), its roads follow the real ones. Closed streets have no cars, and a barrier at each way in where there is room for one. Road works stand on the pavement near where TfL reports them, cars queue where TfL reports queues, and the hire docks hold about as many bikes as they really do. Barriers and road works are solid, but there is a way round each for a bike.
 
 The sky is London's too. Every visit begins at London's hour, with the sun where it really stands, in the weather London has.
 
@@ -20,8 +20,11 @@ The sky is London's too. Every visit begins at London's hour, with the sun where
 
 **How it behaves**
 
-- TfL is asked only when somebody plays: at most every three minutes for roads and every minute for docks, however many are riding. Games ask the server every five minutes or so.
-- If TfL does not answer, its last word counts for half an hour. After that the game goes without that part. Without a server nothing changes at all.
+- TfL is asked only when somebody plays: at most every three minutes for roads and every minute for docks, however many are riding, and again after 30 seconds if it did not answer. Games ask the server every five minutes or so, and after a minute if something was missing.
+- Nobody waits for TfL: the ride starts without it, and the server answers after three seconds at most, with TfL's last word or without that part. If TfL does not answer, its last word counts for half an hour. If the server does not, neither does its last answer count for longer. Without a server nothing changes at all.
+- No barrier stands on a crossing, in a parked car, in the mouth of a street that is still open or where oncoming cars need the room. It then stands a little further in, or not at all.
+- Barriers, road works and bikes at the docks come and go only where the rider does not see it, unless the rider has just arrived.
+- Cars that are inside a street when it closes drive out of it. No others go in.
 - Everybody sees the same closures, but the single cars are still each player's own.
 - Under Menu, Traffic, "As in London now" switches it on or off. Whoever had chosen less traffic before keeps that.
 
@@ -39,4 +42,4 @@ The sky is London's too. Every visit begins at London's hour, with the sun where
 
 **Settings of the server.** `TFL_KEY`: a free app key from https://api-portal.tfl.gov.uk, for more questions a minute. It works without one. `LIVE=off` switches it all off. `LIVE_FROM` is another address than TfL's, for tests.
 
-**Trying it.** `npm run dev` asks TfL by itself. `?live=off` in the address leaves it out. In the console, `LDN.real.data` is the last answer; change it and call `LDN.real.apply()`.
+**Trying it.** `npm run dev` asks TfL by itself. `?live=off` in the address leaves it out. In the console, `LDN.real.data` is the last answer; change it and call `LDN.real.apply()`. `node tools/test.mjs roads` checks all this with pretended closures.
