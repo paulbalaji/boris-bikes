@@ -2,7 +2,7 @@
 export const ACTIONS = { // held: acts for as long as the button is held; the others act once
   none: { name: 'Nothing' }, left: { name: 'Steer left', held: true }, right: { name: 'Steer right', held: true }, brake: { name: 'Brake', held: true },
   up: { name: 'Look up', held: true }, down: { name: 'Look down', held: true }, back: { name: 'Look behind', held: true }, skid: { name: 'Skid', held: true },
-  hop: { name: 'Hop' }, bell: { name: 'Bell' }, view: { name: 'Change view' }, use: { name: 'Dock or hire' }, map: { name: 'City map' }, recover: { name: 'Back to the street' }, time: { name: 'Next time of day' },
+  hop: { name: 'Hop' }, bell: { name: 'Bell' }, sorry: { name: 'Say sorry' }, view: { name: 'Change view' }, use: { name: 'Dock or hire' }, map: { name: 'City map' }, recover: { name: 'Back to the street' }, time: { name: 'Next time of day' },
 };
 /** Every button that can be changed: [its id in Devices, name, press, long press]. The Kickr's gear levers are left out: they change the bike's own gears. */
 export const SETS = [

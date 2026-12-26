@@ -17,6 +17,7 @@ export class Sound {
   ping(...a) { this.m?.ping(...a); }
   one(name, gain, o = {}) { this.m?.shot(name, { gain, bus: this.m.bike, ...o }); }
   bell() { this.one('bell', .34, { send: .35 }); }
+  sorry() { this.one('sorry0', .5, { rate: .98 + Math.random() * .04, send: .3 }); }
   /** What a fox has instead of a bell. */
   scream() { this.one('vixen' + (this.cry = ((this.cry ?? -1) + 1) % 3), .62, { rate: .97 + Math.random() * .06, send: .6 }); }
   munch() { this.one('munch', .4, { send: .05 }); }
