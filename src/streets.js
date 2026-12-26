@@ -4,6 +4,7 @@ import { KERB } from './ground.js';
 const C = 24, key = (i, j) => i * 73856 + j;
 class Grid { constructor(c = C) { this.c = c; this.m = new Map(); } cell(x, z) { return this.m.get(key(Math.floor(x / this.c), Math.floor(z / this.c))); }
   add(v, x1, z1, x2, z2) { const c = this.c; for (let i = Math.floor(Math.min(x1, x2) / c); i <= Math.floor(Math.max(x1, x2) / c); i++) for (let j = Math.floor(Math.min(z1, z2) / c); j <= Math.floor(Math.max(z1, z2) / c); j++) { const k = key(i, j); let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push(v); } }
+  drop(v, x1, z1, x2, z2) { const c = this.c; for (let i = Math.floor(x1 / c); i <= Math.floor(x2 / c); i++) for (let j = Math.floor(z1 / c); j <= Math.floor(z2 / c); j++) { const a = this.m.get(key(i, j)), k = a ? a.indexOf(v) : -1; if (k >= 0) a.splice(k, 1); } }
   tight() { for (const [k, a] of this.m) this.m.set(k, a.slice()); }
   near(x, z, r) { const c = this.c, L = [], i1 = Math.floor((x + r) / c), j0 = Math.floor((z - r) / c), j1 = Math.floor((z + r) / c); for (let i = Math.floor((x - r) / c); i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = this.m.get(key(i, j)); if (a) for (let k = 0; k < a.length; k++) L.push(a[k]); } return L; } }
 export { Grid };
@@ -79,10 +80,15 @@ export class Streets {
     let h = '', hd = 1e9; for (const q of this.hoods) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < hd) { hd = d; h = q[2]; } } return { street: nm ? this.names[nm - 1] : '', cross: cross ? this.names[cross - 1] : '', hood: h };
   }
   touches(e, nm) { for (const v of [this.a[e], this.b[e]]) for (const q of this.adj[v]) if (this.name[q] === nm) return true; return false; }
+  /** Something slim to run into. Returns its number, for unpost(). */
   post(x, z, r) {
-    this.posts.add(this.postData.length, x - r, z - r, x + r, z + r);
+    const i = this.postData.length;
+    this.posts.add(i, x - r, z - r, x + r, z + r);
     this.postData.push(x, z, r);
+    return i;
   }
+  /** Takes it away again. Its number is not given to another. */
+  unpost(i) { const [x, z, r] = this.postData.slice(i, i + 3); this.posts.drop(i, x - r, z - r, x + r, z + r); }
   /** One wall, as [x, z, x, z]. */
   side(i) { const w = this.sw, o = i * 4; return [w[o], w[o + 1], w[o + 2], w[o + 3]]; }
   /** Everything is in place: the lists give back the room they kept for growing. */
