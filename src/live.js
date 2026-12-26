@@ -49,7 +49,7 @@ export class LiveRoads {
   /** Puts up barriers and road works, and takes away those that are done. */
   dig(M) {
     const { streets: S, world, traffic } = this.L, fleet = world.fleets.find(f => f.id === 'road_works'), want = JSON.stringify(M.spots, (k, v) => v instanceof Set ? [...v] : v); if (!fleet || want === this.laid) return; this.laid = want; this.base ??= fleet.list; for (const i of this.posts) S.unpost(i); this.posts = []; const first = S.postData.length;
-    const L = [], put = (q, y) => { L.push({ ...q, y, id: 900 + L.length, state: {} }); const c = Math.cos(q.yaw), s = Math.sin(q.yaw); for (const a of [-1.3, 1.3]) this.posts.push(S.post(q.x + c * a, q.z + s * a, 1.15)); };
+    const L = [], put = (q, y) => { L.push({ ...q, y, id: 900 + L.length, state: {} }); const c = Math.cos(q.yaw), s = Math.sin(q.yaw); for (const a of [-1.3, 0, 1.3]) this.posts.push(S.post(q.x + c * a, q.z + s * a, 1.15)); }; // three, because a bike that came at the very middle of two slipped between them
     for (const q of M.spots) { if (q.shut) for (const b of barriers(S, q.shut, M.closed)) put(b, S.height(b.x, b.z)); else if (q.works) { const b = this.kerb(...q.at[0]); if (b) put(b, S.height(b.x, b.z)); } }
     traffic.people.falls?.relay(first); this.works = L; fleet.list = L.length ? [...this.base, ...L] : this.base; fleet.regrid(); fleet.dirty = true;
   }
