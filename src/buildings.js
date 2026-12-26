@@ -3,7 +3,7 @@
 import { wallSurface } from './facade/surface.js';
 import * as THREE from 'three';
 import { hash, clamp } from './data.js';
-import { SIGN } from './textures.js';
+import { SIGN, makeSigns } from './textures.js';
 import { wallMat } from './facade/shader.js';
 import { surveyed } from './facade/survey.js';
 import { district, material, era, grand, MATS } from './facade/place.js';
@@ -111,6 +111,8 @@ for (const k in PAL) PAL[k] = PAL[k].map(h => parseInt(h.slice(1), 16));
 function roadGrid(sp) { // centrelines, so walls that stand across a street can be opened into archways
   const g = new Grid(), E = sp.get('edges'), L = sp.lines('edge'), segs = []; for (let e = 0; e < L.n; e++) { const p = L.of(e); for (let k = 0; k < p.length / 2 - 1; k++) { const x1 = p[k * 2], z1 = p[k * 2 + 1], dx = p[k * 2 + 2] - x1, dz = p[k * 2 + 3] - z1, l = Math.hypot(dx, dz); if (l < 1e-3) continue; g.add(segs.length, x1, z1, x1 + dx, z1 + dz); segs.push([e, x1, z1, dx, dz, l, E[e * 8 + 5] / 10]); } } return { g, segs };
 }
+/** Pubs and theatres carry their own names; every piece of the map has a sheet of its own for them. */
+export const signsOf = (bp, sp) => { const use = bp.get('use'), nm = bp.get('name'); return makeSigns([...new Set([...use].map((u, i) => u >= 2 && nm[i] ? sp.head.names[nm[i] - 1] : null).filter(Boolean))]); };
 export function buildBuildings(pack, sp, T, signs, scene, tick, skip, plan) { T.wall ??= wallSurface(); let undo = null;
   const streets = sp.head; let roads = roadGrid(sp);
   const ring = pack.lines('ring'), rings = pack.get('rings'), G = Object.fromEntries(['h', 'mh', 'rh', 'rdir', 'mat', 'col', 'rcol', 'roof', 'use', 'name', 'seed', 'lm'].map(k => [k, pack.get(k)]));

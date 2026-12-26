@@ -5,7 +5,7 @@ import { fetchPack, readPack, loadRows, project } from './data.js';
 import { json, rest, twice } from './net.js';
 import { eased } from './step.js';
 import { groundSteps } from './ground.js';
-import { buildBuildings } from './buildings.js';
+import { buildBuildings, signsOf } from './buildings.js';
 import { Streets } from './streets.js';
 import { settleMore } from './settle.js';
 import { BOXES, pieceAt } from './outline.js';
@@ -30,7 +30,7 @@ const picture = () => new Promise(r => { const ok = () => { cancelAnimationFrame
 const gap = (b, x, z) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
 
 export class Pieces {
-  /** g: what main.js has built: { renderer, scene, camera, ground, cities, streets, sky, horizon, T, signs, ... } */
+  /** g: what main.js has built: { renderer, scene, camera, ground, cities, streets, sky, horizon, T, ... } */
   constructor(g) { this.g = g; this.next = 0; this.last = null; this.list = PIECES.map(p => ({ ...p, boxes: BOXES[p.id], state: 'far' })); }
   /** Metres to a piece, 0 inside it. */
   far(p, x, z) { return Math.min(...p.boxes.map(b => gap(b, x, z))); }
@@ -61,7 +61,7 @@ export class Pieces {
       const plan = survey(bp, sp, replaced(id)); plan.catch(() => {}); // asked for again below
       const gp = await eased(landSteps(await eased(baySteps(gp0, sp, layout?.rows), breath), open), breath); mark('lawns'); await breath(true);
       const land = await eased(groundSteps(gp, g.T, scene, true), breath); mark('ground'); await breath(true);
-      city = buildBuildings(bp, sp, g.T, g.signs, scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 7)) await breath(true); mark('buildings');
+      city = buildBuildings(bp, sp, g.T, signsOf(bp, sp), scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 7)) await breath(true); mark('buildings');
       const S = new Streets(sp, land, city.walls, gp); city.walls.length = 0; mark('streets'); await breath(true);
       const world = await new World(scene, S).build(breath, id); mark('landmarks'); await breath(true);
       const P = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.fresh = MAKE === 'layout' || MAKE === 'green'; /* its trees are to be placed anew */ P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }

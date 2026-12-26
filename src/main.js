@@ -2,11 +2,11 @@ import { ahead, json, rest as wait, twice } from './net.js';
 import FIRST from './first.js';
 import * as THREE from 'three';
 import { loadPack, loadRows, U, project, clamp, lerp } from './data.js';
-import { makeTextures, makeSigns } from './textures.js';
+import { makeTextures } from './textures.js';
 import { buildGround } from './ground.js';
 import { dressRoads } from './road/index.js';
 import { loadOpen, openLand, openThings } from './road/open.js';
-import { buildBuildings } from './buildings.js';
+import { buildBuildings, signsOf } from './buildings.js';
 import { Sky, Finish, TIMES } from './sky.js';
 import { Streets, lightState } from './streets.js';
 import { Plaques } from './plaques.js';
@@ -137,12 +137,10 @@ async function boot() {
   const T = makeTextures(); T.wall = wallSurface(); setNoise(T.noise); early();
   const [gp, bp, sp, extras, baked, open] = await map;
   ui.progress(.62, 'Mixing brick, stone and tarmac'); await wait(); ui.progress(.72); await wait(); sky = new Sky(renderer, scene, T.noise);
-  const use = bp.get('use'), nm = bp.get('name'), pubs = [...new Set([...use].map((u, i) => u >= 2 && nm[i] ? sp.head.names[nm[i] - 1] : null).filter(Boolean))];
   ground = buildGround(openLand(openBays(gp, sp, baked?.rows), open), T, scene);
   ui.progress(.76, 'Laying bricks');
   await wait();
-  const signs = { tex: makeSigns(pubs), pubs };
-  city = buildBuildings(bp, sp, T, signs, scene, f => ui.progress(.76 + f * .06), replaced());
+  city = buildBuildings(bp, sp, T, signsOf(bp, sp), scene, f => ui.progress(.76 + f * .06), replaced());
   while (!city.step(60)) await wait();
   if (lean) {
     send(renderer, scene, camera, [ground.group, city.group]);
@@ -167,7 +165,7 @@ async function boot() {
   world.prepare = async o => { await compile(o); o.traverse(q => { for (const m of matsOf(q)) if (waiting.delete(m)) m.visible = true; }); };
   sky.raise(bp, ground.bounds, props.K.lamp, props.K.tree, streets); sky.cars = traffic;
   ui.progress(.98, 'Polishing the brass'); await world.preload(bike.pos.x, bike.pos.z); window.MARK?.('preloaded'); city.relief.fill(bike.pos.x, bike.pos.z); horizon = new Horizon(scene, sky, { renderer, ground, roofs: city.roofs }); window.MARK?.('horizon'); for (const t = performance.now(); !city.surface.real && performance.now() - t < 3000;) await new Promise(r => setTimeout(r, 30)); window.MARK?.('walls ' + city.surface.real); await warm(); settleDown(scene, ground.group, [city.group, horizon.air], (view, camera) => { world.cull(view); props.shine(camera); });
-  pieces = new Pieces({ renderer, scene, camera, ground, cities, streets, sky, horizon, T, signs, bp, world, props, life, traffic, ui, real, sound, plaques: () => plaques, map: function* (S, gp) { const m = roadMap(S); yield; const w = new Path2D(ui.water); w.addPath(yield* waterPath(gp)); return () => { roads.add(m); ui.water = w; }; } });
+  pieces = new Pieces({ renderer, scene, camera, ground, cities, streets, sky, horizon, T, bp, world, props, life, traffic, ui, real, sound, plaques: () => plaques, map: function* (S, gp) { const m = roadMap(S); yield; const w = new Path2D(ui.water); w.addPath(yield* waterPath(gp)); return () => { roads.add(m); ui.water = w; }; } });
   if (far) { const p = pieces.list.find(p => p.id === far); ui.progress(.99, `Opening ${p.name}`); if (await pieces.load(p, true)) { begin(); await world.preload(bike.pos.x, bike.pos.z); } else setTimeout(() => ui.toast(p.name + ' did not open', 'So you start at ' + s[0] + '.'), 7000); }
   window.LDN = { real, pieces, cities, now, spill, jar, together, warm: allWarm, waiting, get plaques() { return plaques; }, sound, light: lightState, get clock() { return clock; }, set clock(v) { clock = v; }, Props, world, life, game, act, set fly(v) { fly = v; }, get dock() { return dock; }, step: advance, see, hold(v) { frozen = v; }, A, bike, fox, sky, streets, props, traffic, city, ui, camera, scene, renderer, finish, I, K, ground, get mode() { return mode; }, go(lat, lon, yaw) { const [a, b] = project(lat, lon); A.land(a, b, yaw); fly = null; ui.riding(true); }, shot(lat, lon, y, yaw, pitch = 0, fov = 60) { const [a, b] = project(lat, lon); mode = 'still'; camera.position.set(a, y, b); camera.rotation.set(pitch, -yaw * Math.PI / 180, 0, 'YXZ'); camera.fov = fov; camera.updateProjectionMatrix(); }, ride() { mode = 'ride'; } };
   ui.progress(1, 'Ready'); mode = 'ride'; fly = intro(); prev = performance.now(); tick(prev); requestAnimationFrame(() => { ui.ready(); self.COUNT?.('ride'); }); setTimeout(greet, 7000); warmed(); if (fox.saved.unlocked) allWarm.then(() => fox.load()); setTimeout(() => { ui.riding(mode === 'ride'); ui.hint(root.classList.contains('touch') ? 'Hold anywhere to pedal. Slide to steer.' : '<kbd>W</kbd> to pedal, <kbd>Shift</kbd> to sprint, <kbd>A</kbd> <kbd>D</kbd> to steer, <kbd>S</kbd> to brake, <kbd>M</kbd> for the map', 12000); }, 6200);
