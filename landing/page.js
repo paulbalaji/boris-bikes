@@ -14,7 +14,7 @@ self.RIDE = new Promise(ride => {
 
   const tell = () => { from.innerHTML = 'You set off from <b></b>, in London’s real light and weather.'; from.firstElementChild.textContent = chosen ? chosen[0].split(',')[0] : DAY[picked ?? now].place; faces.forEach((b, k) => b.setAttribute('aria-pressed', k === (picked ?? now))); };
   const mark = i => { now = i; faces.forEach((b, k) => b.style.setProperty('--ran', k < i ? 1 : 0)); tell(); };
-  const file = i => src(i) + (DAY[i].fine && av1 && !slim.matches ? '-av1' : '') + '.mp4', playing = () => front.classList.contains('on');
+  const file = i => src(i) + (DAY[i].fine && av1 ? '-av1' : '') + '.mp4', playing = () => front.classList.contains('on');
   /** Gets a film ready behind the one that is playing. Resolves to false if it cannot be had, or if another one is wanted before it is there. */
   const load = i => {
     const v = back; if (v.i === i && v.ready && !v.error) return v.ready; v.end?.(false); v.i = i; v.preload = 'auto';
