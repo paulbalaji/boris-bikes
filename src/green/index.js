@@ -40,7 +40,7 @@ export class Greenery {
   }
   widen(G) { this.forest.widen(G.trees); this.lawn.widen(G.rims); }
   /** The camera, the album and the tests look through world.fleets: give them something that looks like one. */
-  show() { for (const [id, L] of this.forest.by) { const F = this.forest, list = () => [...F.items.filter(o => o.kind.id === id), ...F.plants.flatMap(P => P.of(id))]; if (!list().length) continue; const items = c => L.flatMap(k => k[c].items || []); this.p.w.fleets.push({ id, get list() { return list(); }, green: true, o: { live: true, near: 36, far: 84 }, size: L[0].geo.userData.h, a: { get items() { return items('near'); }, meshes: L.map(k => k.near.m) }, b: { get items() { return items('mid'); }, meshes: L.map(k => k.mid.m) } }); } }
+  show() { for (const [id, L] of this.forest.by) { const F = this.forest, list = () => [...F.items.filter(o => o.kind.id === id), ...F.plants.flatMap(P => P.of(id))]; if (!F.items.some(o => o.kind.id === id) && !F.plants.some(P => P.has(id))) continue; const items = c => L.flatMap(k => k[c].items || []); this.p.w.fleets.push({ id, get list() { return list(); }, green: true, o: { live: true, near: 36, far: 84 }, size: L[0].geo.userData.h, a: { get items() { return items('near'); }, meshes: L.map(k => k.near.m) }, b: { get items() { return items('mid'); }, meshes: L.map(k => k.mid.m) } }); } }
   bake(renderer) { this.forest.bake(renderer); }
   update(x, z, t, high) { this.forest.update(x, z, high); this.lawn.update(x, z, high); }
 }
