@@ -93,6 +93,15 @@ function repeats(head, get) {
   return out;
 }
 
+// What the map tools write and nothing reads: where cars wait at the lights.
+export const UNREAD = ['stops'];
+function without(head, body, name) {
+  const [type, off, len] = head.sections[name], gap = len * bits[type].BYTES_PER_ELEMENT & ~7; // the others stay on whole numbers of eight bytes
+  delete head.sections[name];
+  for (const s of Object.values(head.sections)) if (s[1] > off) s[1] -= gap;
+  return Buffer.concat([body.subarray(0, off), body.subarray(off + gap)]);
+}
+
 // Difference like coordinates and group their low bytes together, then the next bytes, etc.
 // src/data.js reverses this on the raw bits, including those of floating point numbers.
 // The result is read back at once. A section whose points could not be named without
@@ -101,13 +110,16 @@ function pack(parts, plain = []) {
   const file = Buffer.concat(parts.map(s => Buffer.from(s, 'base64')));
   if (file.toString('latin1', 0, 4) !== 'LDN1') return null;
   const start = 8 + file.readUInt32LE(4);
-  const head = JSON.parse(file.toString('utf8', 8, start)), body = file.subarray(start), source = Buffer.from(body);
+  const head = JSON.parse(file.toString('utf8', 8, start));
+  let body = file.subarray(start);
+  for (const name of UNREAD) if (head.sections[name]) body = without(head, body, name);
+  const source = Buffer.from(body);
   const get = k => { const [t, o, n] = head.sections[k]; return new bits[t](body.buffer, body.byteOffset + o, n); };
   const named = head.tiles ? repeats(head, k => k === 'kerb.xy' ? new Float32Array(get(k).buffer, get(k).byteOffset, get(k).length) : get(k)) : {};
   for (const [name, section] of Object.entries(head.sections)) {
     const [type, off, len] = section, step = stride(name);
     if (named[name] && !plain.includes(name)) { named[name][0].copy(body, off); section.push('again', named[name][1]); continue; }
-    const fields = name === 'pts' ? 6 : name === 'edges' ? 8 : name === 'stops' ? 5 : 0;
+    const fields = name === 'pts' ? 6 : name === 'edges' ? 8 : 0;
     if (fields) {
       const width = bits[type].BYTES_PER_ELEMENT;
       rows(body.subarray(off, off + len * width), fields * width).copy(body, off);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { zip } from './zip.mjs';
+import { UNREAD, zip } from './zip.mjs';
 import { gunzipSync } from 'node:zlib';
 import { readPack, readRows } from '../src/data.js';
 import { Streets } from '../src/streets.js';
@@ -23,9 +23,11 @@ assert.ok(pieces.includes('east/'));
 for (const name of ['', ...pieces].flatMap(at => ['ground', 'buildings', 'streets'].map(n => at + n))) {
   const source = pack(name), path = `dist/${dirs[0]}/${name}.z`;
   const built = readPack(gunzipSync(fs.readFileSync(path)), path);
+  for (const key of UNREAD) delete source.head.sections[key];
   for (const [key, section] of Object.entries(built.head.sections)) {
-    section.length = 3; // discard the packing metadata
     assert.ok(bytes(source.get(key)).equals(bytes(built.get(key))), name + ': ' + key);
+    section.length = 3; // discard the packing metadata
+    section[1] = source.head.sections[key][1]; // those after one that was left out have moved up
   }
   assert.deepEqual(built.head, source.head);
   console.log(name, Object.keys(source.head.sections).length, 'sections match');
