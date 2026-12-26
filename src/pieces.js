@@ -64,7 +64,7 @@ export class Pieces {
     if (lean) { send(g.renderer, g.scene, g.camera, [land.group]); await breath(true); send(g.renderer, g.scene, g.camera, [city.group]); city.uploadTextures(g.renderer); } mark('sent'); await breath(true);
     // from here on it can be ridden
     const { e } = await eased(g.streets.extending(S, sp.head.join), breath); await eased(g.streets.tightening(), breath); mark('joined'); await breath(true);
-    await eased(g.props.widen(P, e), breath); mark('props'); await breath(true); g.ground.road.widen({ gp, props: P }, e); mark('roads'); await breath(true); g.traffic.people.town(P.L, gp.get('cross')); await breath(); g.ui.widen(P.docks); await breath(); g.map(S, gp); mark('map'); await breath(true);
+    await eased(g.props.widen(P, e), breath); mark('props'); await breath(true); g.ground.road.widen({ gp, props: P }, e); mark('roads'); await breath(true); g.traffic.people.town(P.whole, gp.get('cross'), P.bare); await breath(); g.ui.widen(P.docks); await breath(); g.map(S, gp); mark('map'); await breath(true);
     g.ground.widen(land); g.cities.push(city); land.group.visible = city.group.visible = true; settleMore(land.group, [city.group]); g.real.widen(P.L.road_works || []); g.plaques()?.widen(P.L.plaque || [], extras?.plaque || [], p.id); await this.moor(p, gp);
     for (const r of g.scene.userData.roofs || []) g.horizon.queue.push({ kind: 'bits', ...r }); if (lean) g.scene.userData.roofs = null; cover(p.boxes); g.horizon.widen(); mark('open'); await breath(true);
     g.sky.widen([bp, g.bp], land.bounds, p.boxes, P.K.lamp, P.K.tree, S); mark('light');
