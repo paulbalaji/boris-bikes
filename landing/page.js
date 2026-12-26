@@ -53,8 +53,9 @@ self.RIDE = new Promise(ride => {
 
   // ---------- across the map. Units are ten metres, as in map.json; the picture is drawn anew for every step of the scroll
   const across = $('.across'), stage = $('.stage'), town = $('.town'), stops = $$('.stops li'), km = $('.km b'), plate = $('.stage .tag'), head = $('.head'), input = $('#dock'), parked = $('.parked'), road = $('.road');
-  let step = () => {}, size = step, again = step, find = step, wait = 0; // these do something once the map is here
-  const drop = () => { chosen = null; input.value = ''; plate.hidden = true; again(); }, ask = () => { wait ||= requestAnimationFrame(scrolled); };
+  let step = () => {}, size = step, again = step, wait = 0; // these do something once the map is here
+  let find = () => { if (!input.value.trim()) return true; input.setCustomValidity('The docks are still on their way. Try again in a moment'); input.reportValidity(); return false; };
+  const valid = () => input.setCustomValidity(''), drop = () => { chosen = null; input.value = ''; valid(); plate.hidden = true; again(); }, ask = () => { wait ||= requestAnimationFrame(scrolled); }; input.oninput = valid;
   const chart = ({ docks: DOCKS, river, route, parks }) => {
     const g = town.getContext('2d'), RIVER = new Path2D(river), PARKS = new Path2D(parks.parks), LAKES = new Path2D(parks.lakes), HYDE = new Path2D('M-213-57L-203-20V42H-425V-31Z') /* the part of the park that lies outside the game */, ROADS = new Path2D(), L = route.line, at = [0];
     for (const c of route.roads) { let x = c[0], y = c[1]; ROADS.moveTo(x, y); for (let i = 2; i < c.length; i += 2) ROADS.lineTo(x += c[i], y += c[i + 1]); } for (let i = 1; i < L.length; i++) at.push(at[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); const LEN = at.at(-1);
@@ -89,11 +90,11 @@ self.RIDE = new Promise(ride => {
     const show = d => { plate.hidden = false; const [a, ...b] = d[0].split(', '); plate.textContent = a; if (b.length) plate.append(Object.assign(document.createElement('small'), { textContent: b.join(', ') })); const x = view.x + d[1] / 10 * view.k, y = view.y + d[2] / 10 * view.k + (still ? town.offsetTop : 0), w = plate.offsetWidth, h = plate.offsetHeight; plate.style.transform = `translate(${clamp(x - w / 2, 10, stage.clientWidth - w - 10)}px, ${y - h - 20 < 10 ? y + 20 : y - h - 20}px)`; };
     const closest = e => { const r = town.getBoundingClientRect(), x = (e.clientX - r.left - view.x) / view.k * 10, y = (e.clientY - r.top - view.y) / view.k * 10; let b = null, bd = 34 / view.k * 10; for (const d of DOCKS) { const q = Math.hypot(d[1] - x, d[2] - y); if (q < bd) { bd = q; b = d; } } return b; }, open = () => still || wide > .9;
     again = () => draw(K, O);
-    const choose = d => { chosen = d; picked = near = null; input.value = d[0]; show(d); again(); tell(); }, LIST = [...DOCKS].sort((a, b) => a[0] < b[0] ? -1 : 1), plain = t => t.toLowerCase().replace(/[.,'’]/g, '').trim(); $('#docks').append(...LIST.map(d => Object.assign(document.createElement('option'), { value: d[0] })));
-    input.oninput = () => { input.setCustomValidity(''); const v = plain(input.value), d = LIST.find(d => plain(d[0]) === v); if (d) choose(d); else if (chosen) { chosen = null; plate.hidden = true; again(); tell(); } };
+    const choose = d => { chosen = d; picked = near = null; input.value = d[0]; valid(); show(d); again(); tell(); }, LIST = [...DOCKS].sort((a, b) => a[0] < b[0] ? -1 : 1), plain = t => t.toLowerCase().replace(/[.,'’]/g, '').trim(); $('#docks').append(...LIST.map(d => Object.assign(document.createElement('option'), { value: d[0] })));
+    input.oninput = () => { valid(); const v = plain(input.value), d = LIST.find(d => plain(d[0]) === v); if (d) choose(d); else if (chosen) { chosen = null; plate.hidden = true; again(); tell(); } };
     find = () => { const v = plain(input.value); if (!v || chosen) return true; const N = LIST.map(d => plain(d[0])), i = N.findIndex(n => n.startsWith(v)), d = LIST[i < 0 ? N.findIndex(n => n.includes(v)) : i]; if (d) choose(d); else { input.setCustomValidity('There is no dock with that name'); input.reportValidity(); } return !!d; }; // part of a name will do
     town.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !open()) return; const d = closest(e); if (d === near) return; near = d; const q = d || chosen; q ? show(q) : plate.hidden = true; again(); }); town.addEventListener('pointerleave', () => { if (!near) return; near = null; chosen ? show(chosen) : plate.hidden = true; again(); }); town.addEventListener('click', e => { const d = open() && closest(e); if (d) choose(d); });
-    $('.pick').addEventListener('focusin', () => { if (!open()) scrollTo(0, scrollY + across.getBoundingClientRect().bottom - innerHeight); }); /* reached with the Tab key: ride on to the whole map */ size(); scrolled();
+    $('.pick').addEventListener('focusin', () => { if (!open()) scrollTo(0, scrollY + across.getBoundingClientRect().bottom - innerHeight); }); /* reached with the Tab key: ride on to the whole map */ size(); scrolled(); input.oninput(); // a name may be there already
   };
 
   // ---------- everything that answers to scrolling
@@ -108,7 +109,7 @@ self.RIDE = new Promise(ride => {
     const q = new URLSearchParams(location.search); q.set('ride', ''); history.pushState({ from: self.FROM }, '', '?' + q.toString().replace(/\bride=(?=&|$)/, 'ride')); // so that a reload goes back to the ride
     for (const v of $$('video')) { v.onerror = null; v.end?.(false); v.pause(); v.removeAttribute('src'); v.load(); } html.classList.remove('land'); land.remove(); scrollTo(0, 0); document.getElementById('view').focus({ preventScroll: true }); ride();
   };
-  for (const b of $$('.ride[type=button]')) b.onclick = start; $('.find').onsubmit = e => { e.preventDefault(); if (find() !== false) start(); }; tell();
+  for (const b of $$('.ride[type=button]')) b.onclick = start; $('.find').onsubmit = e => { e.preventDefault(); if (find()) start(); }; tell();
   if (phone) { // for now the city needs more memory than most phones have
     const link = location.origin + location.pathname, note = $('.note'); note.hidden = false; note.textContent = 'Made for a computer for now. You can try it here, but many phones run out of memory.'; from.hidden = true;
     const b = $('.go .ride'), a = Object.assign(document.createElement('a'), { textContent: 'Try it on this phone', href: '?ride' }); a.onclick = e => { e.preventDefault(); start(); }; $('.go').append(a); b.textContent = 'Send it to my computer'; b.onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Boris Bikes', url: link }); else { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; } } catch (e) { if (e.name !== 'AbortError') note.textContent = 'Open this on a computer: ' + link; } }; for (const q of $$('main .ride')) q.textContent = 'Try it on this phone';
