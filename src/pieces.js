@@ -51,14 +51,14 @@ export class Pieces {
   async build(p) {
     const { g } = this, { id } = p, t0 = performance.now(), log = p.log = [], mark = n => log.push([n, Math.round(performance.now() - t0)]); let t = t0, city, light;
     // hands the computer back to the ride whenever a few milliseconds are used up
-    const breath = async force => { if (!force && performance.now() - t < (this.quick ? 60 : 5)) return; await (this.quick ? rest() : picture()); t = performance.now(); };
+    const breath = async force => { if (!force && performance.now() - t < (this.quick ? 60 : 7)) return; await (this.quick ? rest() : picture()); t = performance.now(); };
     const scene = new THREE.Group(); scene.visible = false; g.scene.add(scene);
     try {
       const pack = n => twice(() => loadPack(`./data/${id}/${n}.json`)), [gp0, bp, sp, extras, layout, open] = await Promise.all([pack('ground'), pack('buildings'), pack('streets'), json(`./data/${id}/extras.json`), MAKE === 'layout' ? null : json(`./data/${id}/layout.json`), MAKE ? null : loadOpen(id)]); mark('fetched');
       const plan = survey(bp, sp, replaced(id)); plan.catch(() => {}); // asked for again below
       const gp = await eased(landSteps(await eased(baySteps(gp0, sp, layout?.rows), breath), open), breath); mark('lawns'); await breath(true);
       const land = await eased(groundSteps(gp, g.T, scene, true), breath); mark('ground'); await breath(true);
-      city = buildBuildings(bp, sp, g.T, g.signs, scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 5)) await breath(true); mark('buildings');
+      city = buildBuildings(bp, sp, g.T, g.signs, scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 7)) await breath(true); mark('buildings');
       const S = new Streets(sp, land, city.walls, gp); city.walls.length = 0; mark('streets'); await breath(true);
       const world = await new World(scene, S).build(breath, id); mark('landmarks'); await breath(true);
       const P = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }
