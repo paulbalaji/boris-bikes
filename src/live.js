@@ -32,7 +32,7 @@ export function match(S, data) {
 /** Is there room for a barrier? Not in a parked car or on a crossing, nor in the mouth of a street that is still open or where cars come the other way, and a bike must get past on one side. */
 function fits(S, q, closed, cross) {
   const c = Math.cos(q.yaw), s = Math.sin(q.yaw), at = (a, b) => ({ x: q.x + c * a - s * b, z: q.z + s * a + c * b }), P = [-2.5, -1.25, 0, 1.25, 2.5].flatMap(a => [at(a, -1.3), at(a, 0), at(a, 1.3)]), w = S.w[q.e];
-  if (q.half && (S.parking?.drive(q.e, q.s, -q.d, .95) ?? 9) < 3.3 - w / 4) return false; // cars parked over there leave them only this side
+  if (q.half && (S.parking?.drive(q.e, q.s, -q.d, .95) ?? clamp(w / 4, 1.3, 2.7)) < 3.4 - w / 4) return false; // where they drive, as in Traffic.lane(): too near this side in a narrow street, or beside cars parked over there
   if (P.some(p => S.parking?.bump({ ...p }, .1))) return false;
   for (const k of cross?.near(q.x, q.z, 14) || []) if (P.some(p => Math.abs((p.x - k.x) * k.c + (p.z - k.z) * k.s) < 1.7 && Math.abs((p.z - k.z) * k.c - (p.x - k.x) * k.s) < k.w / 2)) return false;
   for (const i of S.grid.near(q.x, q.z, 14)) { const g = S.segs[i], e = g[0], dx = (g[3] - g[1]) / g[5], dz = (g[4] - g[2]) / g[5]; if (S.rank[e] <= 6 && !closed.has(e * 2) && !closed.has(e * 2 + 1) && P.some(p => { const x = p.x - g[1], z = p.z - g[2], t = x * dx + z * dz; return t > 0 && t < g[5] && Math.abs(z * dx - x * dz) < S.w[e] / 2 - .5; })) return false; }
