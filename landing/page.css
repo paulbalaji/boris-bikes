@@ -77,3 +77,4 @@ h1 b { display: block } h1 i { display: block; font-size: .36em; line-height: 1.
 }
 @media (max-height: 760px) and (min-width: 861px) { .day .face { width: 46px; height: 46px } .day button::before, .day button::after { left: 46px; top: 22px } .stops img { aspect-ratio: 16 / 8 } }
 @media (max-width: 560px) { .film picture img, .film video { object-position: 50% 78% } #land .head p { max-width: calc(100% - 150px) /* beside the kilometres */ } }
+@media (max-width: 359px) { #land .head h2 { font-size: 30px /* beside the kilometres as well */ } }
