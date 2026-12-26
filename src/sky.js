@@ -84,7 +84,7 @@ export class Sky {
     this.way = { a: from.v, b: this.values(), fade, turn: u.turn.value, d, pa: from.pg, pb: u.pg.value.clone(), lit: fade || from.grey !== this.grey || from.wet !== this.wet ? [.3, .6, 1] : [1] /* when the town's light is taken from the sky anew */ }; this.show = 0; this.step(0);
   }
   step(k) {
-    const { a, b, fade, turn, d, pa, pb, lit } = this.way, u = this.u, A = this.all; for (let i = 0; i < A.length; i++) A[i][0][A[i][1]] = a[i] + (b[i] - a[i]) * k; const s = u.dir.value.normalize(), w = L.lSun.value; w.x = s.x; w.y = s.y; w.z = s.z; this.rain.much(this.pour);
+    const { a, b, fade, turn, d, pa, pb, lit } = this.way, u = this.u, A = this.all; for (let i = 0; i < A.length; i++) A[i][0][A[i][1]] = a[i] + (b[i] - a[i]) * k; const s = u.dir.value.normalize(), w = L.lSun.value; w.x = s.x; w.y = s.y; w.z = s.z; this.rain.much(this.pour); this.rain.visible = this.pour > .1;
     if (fade) u.old.value = 1 - k; else { u.turn.value = turn + d * (k - 1); u.pg.value.lerpVectors(pa, pb, k); } if (k >= lit[0]) { lit.shift(); this.light(); } if (k >= 1) this.end();
   }
   end() { this.way = null; this.u.old.value = 0; this.u.tO.value = this.u.tN.value; /* a photograph that is let go must not stay in a shader */ }
