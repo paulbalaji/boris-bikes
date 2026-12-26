@@ -42,7 +42,7 @@ export class Fox {
   }
   leave() { if (!this.on) return; this.on = this.dash = this.traffic.fox = this.traffic.people.fox = false; const B = this.bike, L = B.lampL; B.afoot = false; B.root.add(L, L.target); this.show(); B.place(B.pos.x, B.pos.z, B.yaw); B.pose(.001); this.ui.save(); }
   show() { const B = this.bike; B.root.visible = !this.on; if (B.hero) B.hero.root.visible = !this.on; if (this.model) { this.model.visible = this.on; if (this.on) this.pose(0); } }
-  reset() { this.turn = this.gallop = this.cry = this.eat = this.howl = this.nod = this.tilt = this.lift = 0; this.back = null; }
+  reset() { this.turn = this.gallop = this.cry = this.eat = this.howl = this.nod = this.tilt = this.lift = 0; this.back = null; this.x0 = this.z0 = 1e9; /* what she rode since is not the fox's */ }
 
   // ---- moving
   update(dt, I, bus) {
