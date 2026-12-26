@@ -11,7 +11,7 @@ import { FEATS, FOUND, done, rummage } from './feats.js';
 
 export const RUN = 12 / 3.6, SPRINT = 35 / 3.6; // m/s
 export const RINGS = 3, WITHIN = 5, OFFER = 'Reject modernity. Return to fox.'; // the way in: ring this often, within this many seconds, by a dock, at night
-const SIZE = 1.12, R = .2, FAR = 1.7, LENS = .82, ASIDE = .3, EYES = .35; // how big; how wide against walls; how far back, how high and how far to the right the camera hangs, so that the fox does not hide what it is after; how high the eyes are
+const SIZE = 1.12, R = .2, FAR = 1.7, LENS = .82, ASIDE = .3, EYES = .35, PAWS = .18; // how big; how wide against walls; how far back, how high and how far to the right the camera hangs, so that the fox does not hide what it is after; how high the eyes are; how far the paws are from the middle, to the front and to the back
 const quiet = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const pick = L => L[Math.floor(Math.random() * L.length)];
 const EMPTY = { unlocked: false, bones: [], scraps: 0, bins: 0, meals: 0, intercepted: 0, screams: 0, overtaken: 0, metres: 0, docks: [], feats: [] };
@@ -41,7 +41,7 @@ export class Fox {
   }
   leave() { if (!this.on) return; this.on = this.dash = this.traffic.fox = this.traffic.people.fox = false; const B = this.bike, L = B.lampL; B.afoot = false; B.root.add(L, L.target); this.show(); B.place(B.pos.x, B.pos.z, B.yaw); B.pose(.001); this.ui.save(); }
   show() { const B = this.bike; B.root.visible = !this.on; if (B.hero) B.hero.root.visible = !this.on; if (this.model) { this.model.visible = this.on; if (this.on) this.pose(0); } }
-  reset() { this.turn = this.gallop = this.cry = this.eat = 0; this.back = null; }
+  reset() { this.turn = this.gallop = this.cry = this.eat = this.howl = this.nod = this.tilt = this.lift = 0; this.back = null; }
 
   // ---- moving
   update(dt, I, bus) {
@@ -53,14 +53,19 @@ export class Fox {
     const x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(Math.abs(B.v) * dt / .12)); for (let i = 0; i < n; i++) { const [fx, fz] = B.fwd(), x = p.x, z = p.z; p.x += fx * B.v * dt / n; p.z += fz * B.v * dt / n; const h = S.resolve(p, R) || S.bumpPosts(p, R * .7); if (!h) continue; if (!S.clear(x, z, p.x, p.z)) { p.x = x; p.z = z; B.v = 0; break; } /* pushed out of one wall and into the next: stay put */ const into = -(fx * h.nx + fz * h.nz) * Math.sign(B.v || 1); if (into > .8) { if (B.v > 5) bus('bump', B.v * .5); B.v *= .1; break; } if (into > 0) B.v *= 1 - into * .25 / n; }
     const went = Math.hypot(p.x - x0, p.z - z0); B.dist += went; if (went < 2) this.saved.metres += went;
     const g = S.height(p.x, p.z); if (I.hop && B.air <= 0) { B.vy = 3.4; B.air = .01; } if (B.air > 0) { B.air += dt; B.vy -= 9.81 * dt; B.y += B.vy * dt; if (B.y <= g && B.vy < 0) { B.y = g; B.air = 0; this.sound.paw(0, 9); } } else B.y = damp(B.y, g, 18, dt);
-    const v = Math.abs(B.v); this.gallop = damp(this.gallop, clamp((v - 4.2) / 2.6, 0, 1), 7, dt); const was = Math.floor(this.stride * 4); if (v > .1 && B.air <= 0) this.stride += strides(v, this.gallop) * dt; const now = Math.floor(this.stride * 4); if (now !== was) this.sound.paw(now, v);
+    const v = Math.abs(B.v); this.gallop = damp(this.gallop, B.air > 0 ? 1 : clamp((v - 4.2) / 2.6, 0, 1), 7, dt); const was = Math.floor(this.stride * 4), k = this.pace(); if (k > .1 && B.air <= 0) this.stride += strides(k, this.gallop) * dt * (B.v < 0 ? -1 : 1); /* backwards, the paws go the other way round */ const now = Math.floor(this.stride * 4); if (now !== was) this.sound.paw(Math.abs(now), v);
     B.mph = Math.round(v * 2.23694); this.overtake(); this.pose(dt); if ((this.tell -= dt) <= 0) { this.tell = 1; this.check(); }
   }
+  /** How fast the paws have to go, by the model's own measure: a larger fox needs fewer strides, and one that turns on the spot still has to step round. */
+  pace() { return (Math.abs(this.bike.v) + Math.abs(this.turn) * PAWS) / SIZE; }
   pose(dt) {
-    const m = this.model, B = this.bike; streetAt(dt, B.pos.x, B.pos.z, this.streets); if (!m) return; const v = Math.abs(B.v); m.position.set(B.pos.x, B.y, B.pos.z); m.rotation.set(B.air > 0 ? clamp(B.vy * .12, -.35, .4) : 0, -B.yaw - this.turn * .05, -this.turn * v * .011);
-    m.tick(this.t, { speed: v, gallop: B.air > 0 ? 1 : this.gallop, stride: this.stride }); const J = m.J; J.tail.rotation.y -= this.turn * .16;
-    if (this.cry > 0) { const k = Math.min(1, this.cry * 5, (1 - this.cry) * 9); J.head.rotation.set(J.head.rotation.x * (1 - k) + (.62 + .03 * Math.sin(this.t * 60)) * k, J.head.rotation.y * (1 - k), J.head.rotation.z * (1 - k)); }
-    if (this.eat > 0) J.head.rotation.set(-.95 + .13 * Math.sin(this.t * 22), .12 * Math.sin(this.t * 5), 0);
+    const m = this.model, B = this.bike, S = this.streets, p = B.pos; streetAt(dt, p.x, p.z, S); if (!m) return; const v = Math.abs(B.v), up = B.air > 0, [fx, fz] = B.fwd();
+    // front and hind paws can stand on different levels: across a kerb the body slopes with them
+    const hf = S.height(p.x + fx * PAWS, p.z + fz * PAWS), hh = S.height(p.x - fx * PAWS, p.z - fz * PAWS); this.tilt = damp(this.tilt, up ? clamp(B.vy * .12, -.35, .4) : Math.atan((hf - hh) / (PAWS * 2)), 22, dt); this.lift = damp(this.lift, up ? 0 : (hf + hh) / 2 - B.y, 22, dt);
+    m.position.set(p.x, B.y + this.lift, p.z); m.rotation.set(this.tilt, -B.yaw - this.turn * .05, -this.turn * v * .011);
+    m.tick(this.t, { speed: this.pace(), gallop: this.gallop, stride: this.stride }); const J = m.J, h = J.head.rotation; J.tail.rotation.y -= this.turn * .16;
+    const k = this.howl = damp(this.howl, this.cry > .15 ? 1 : 0, 12, dt), e = this.nod = damp(this.nod, this.eat > .15 ? 1 : 0, 12, dt); // into a scream or a bin and out again, without a jump
+    if (k > .001) h.set(lerp(h.x, .62 + .03 * Math.sin(this.t * 60), k), h.y * (1 - k), h.z * (1 - k)); if (e > .001) h.set(lerp(h.x, -.95 + .13 * Math.sin(this.t * 22), e), lerp(h.y, .12 * Math.sin(this.t * 5), e), h.z * (1 - e));
   }
   /** V: from behind, or through the fox's own eyes. */
   look() { this.view = this.view ? 0 : 1; }
