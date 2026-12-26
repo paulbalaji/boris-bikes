@@ -117,3 +117,5 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (prefers-reduced-motion: reduce) { .riders span.talk::before, .onair i { animation: none } }
 /* four paws: one more button on a touchscreen */
 .pads .dash { display: none } .fox .pads .dash { display: block } .pads .dash[aria-pressed=true] { background: var(--paper); color: var(--ink) }
+.riders span.sorry::after { content: ': “Sorry!”' }
+.said { position: absolute; left: 50%; bottom: 24%; padding: 9px 18px; border-radius: 18px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 20px; pointer-events: none; animation: said 1.3s both } @keyframes said { 0% { opacity: 0; transform: translate(-50%, 8px) } 12%, 75% { opacity: 1; transform: translate(-50%, 0) } 100% { opacity: 0; transform: translate(-50%, 0) } } .bare .said { display: none }

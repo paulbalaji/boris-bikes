@@ -63,7 +63,7 @@ export class Together {
     if (m.t === 'part') this.forget(m.id);
     if (m.t === 'knock') this.struck(m); if (m.t === 'miss') { const r = this.near.get(m.id); if (r) r.hit = null; } if (m.t === 'tag') this.game(m);
     if (m.t === 'fall') this.shared?.fall(m);
-    if (m.t === 'bell') { const r = this.near.get(m.id), e = this.ear; if (r && !r.gone) this.shared?.P.bell(r.x, r.z); if (r && !r.gone && e) { const dx = r.x - e.x, dz = r.z - e.z, d = Math.hypot(dx, dz); if (d < 120) this.sound.one('bell', .34 / (1 + d / 9), { send: .35, low: clamp(14000 - d * 110, 1500, 14000), pan: d < 1 ? 0 : clamp((dx * e.rx + dz * e.rz) / d, -1, 1) * .8 }); } }
+    if (m.t === 'bell' || m.t === 'sorry') { const r = this.near.get(m.id); if (!r || r.gone) return; this.shared?.P.bell(r.x, r.z); if (m.t === 'bell') this.from(r, 'bell', .34, 120); else { r.sorry = performance.now() + 1600; this.from(r, 'sorry' + (1 + r.id % 3), .5, 60); } }
   }
   see({ online, now, list, safe, it, plays }) {
     this.online = online; this.safe = safe; this.it = it; this.plays = plays; const lag = performance.now() - now; this.clock = this.clock === undefined || Math.abs(lag - this.clock) > 3000 ? lag : lag < this.clock ? lag : this.clock + (lag - this.clock) * .01; // the quickest message says best how the two clocks differ
@@ -77,7 +77,10 @@ export class Together {
   async speak(how) { const p = this.voice.set(how); this.ears(); await p; }
   /** The key to talk goes down or up. The first time, that turns voices on. */
   talk(down) { const v = this.voice; if (!v.among() || !v.can) return; if (down && !v.on) { v.set('hold'); this.ears(); this.ui.save(); } else if (down) { v.open(); v.listen(); } v.hold = down; }
-  bell() { if (this.ws?.readyState === 1 && this.code) this.ws.send('{"t":"bell"}'); }
+  bell() { this.send('{"t":"bell"}'); }
+  sorry() { this.send('{"t":"sorry"}'); }
+  /** A sound that another rider makes, heard from where they are. */
+  from(r, name, gain, far) { const e = this.ear; if (!e) return; const dx = r.x - e.x, dz = r.z - e.z, d = Math.hypot(dx, dz); if (d < far) this.sound.one(name, gain / (1 + d / 9), { send: .35, low: clamp(14000 - d * 110, 1500, 14000), pan: d < 1 ? 0 : clamp((dx * e.rx + dz * e.rz) / d, -1, 1) * .8 }); }
 
   // ---- running into each other (the server has the last word: world/tag.mjs)
   /** Is somebody in the way of the front wheel? Then they come off, at once on this screen and a moment later on theirs. Returns how fast it was, or 0. */
@@ -134,6 +137,6 @@ export class Together {
   label(r, dt, camera, high) {
     const c = camera.position, d = Math.hypot(r.x - c.x, r.z - c.z); let on = !r.gone && !high && d < TAG; if (on && (r.look -= dt) < 0) { r.look = .25; r.open = this.streets.clear(c.x, c.z, r.x, r.z); } on &&= r.open;
     let x, y; if (on) { const v = this.V ??= new THREE.Vector3(); v.set(r.x, r.y + CAPSULE + .22, r.z).project(camera); const [w, h] = this.size ||= [innerWidth, innerHeight]; /* once a frame: on a phone, asking after a name has moved makes the browser work out the page again */ x = (v.x + 1) / 2 * w; y = (1 - v.y) / 2 * h; on = v.z < 1 && x > -60 && x < w + 60 && y > 0 && y < h; }
-    if (!on) { if (r.tag) r.tag.style.display = 'none'; return; } if (!r.tag) { r.tag = document.createElement('span'); r.tag.textContent = r.name; this.tags.append(r.tag); } r.tag.classList.toggle('talk', this.voice.speaking(r.id)); r.tag.classList.toggle('it', !!r.it); const s = r.tag.style; s.display = ''; s.opacity = clamp((TAG - d) / 20, 0, 1).toFixed(2); s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+    if (!on) { if (r.tag) r.tag.style.display = 'none'; return; } if (!r.tag) { r.tag = document.createElement('span'); r.tag.textContent = r.name; this.tags.append(r.tag); } r.tag.classList.toggle('talk', this.voice.speaking(r.id)); r.tag.classList.toggle('it', !!r.it); r.tag.classList.toggle('sorry', r.sorry > performance.now()); const s = r.tag.style; s.display = ''; s.opacity = clamp((TAG - d) / 20, 0, 1).toFixed(2); s.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
   }
 }
