@@ -1,15 +1,16 @@
 // Dresses the bare streets: works out what each one is made of, bakes the stones, paints the lines, sets the ironwork, and gives wet roads their mirror.
+import { eased } from '../step.js';
 import * as THREE from 'three';
 import { KERB, WATER } from '../ground.js';
 import { Grid } from '../streets.js';
 import { R, RoadMap, styles } from './map.js';
 import { bakeStone } from './stone.js';
 import { paintMat } from './shade.js';
-import { markings } from './paint.js';
+import { markings, markingSteps } from './paint.js';
 import { Decals } from './decals.js';
 import { DROP } from './kerb.js';
 import { Banks } from './water.js';
-import { openStone } from './open.js';
+import { openStone, stoneSteps } from './open.js';
 
 export async function dressRoads(ground, { renderer, camera, finish, streets: S, props, gp, sp, T, scene }) {
   R.tN.value = T.noise; bakeStone(renderer); const style = styles(S), cross = new Grid(32); for (const c of ground.cross) cross.add(c, c.x, c.z, c.x, c.z);
@@ -28,9 +29,9 @@ export async function dressRoads(ground, { renderer, camera, finish, streets: S,
   // Last frame's picture and depth are the mirror. While a frame is drawn with several samples a pixel they are not being written, so reading them is safe; the low setting goes without.
   const eye = new THREE.Matrix4(), was = scene.onAfterRender; scene.onAfterRender = function (r, s, cam) { was?.apply(this, arguments); if (cam === camera) { R.uPV.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); R.uLens.value.set(finish.rt?.samples > 0 ? 1 : 0, cam.near, cam.far); } };
   /** Dresses another piece of the map: its ground G, streets SE and props P, before the streets are joined on. */
-  const paintOn = paint[0]?.material, more = ({ ground: G, streets: SE, props: P, gp, sp }) => {
+  const paintOn = paint[0]?.material, more = async ({ ground: G, streets: SE, props: P, gp, sp }, pause) => {
     const own = P.style = styles(SE), at = P.L.bus_stop.filter(q => !q.gone).map(q => ({ x: q.x, z: q.z })); for (const c of G.cross) cross.add(c, c.x, c.z, c.x, c.z); for (const t of P.K.tree) tg.add(t, t.x, t.z, t.x, t.z); for (const b of at) sg.add(b, b.x, b.z, b.x, b.z);
-    const M = markings({ S: SE, gp, sp, setts: own.road, cross: G.cross, stops: at, say: (k, x, z, yaw, o) => decals.add(k, x, z, yaw, o) }); paint.push(...M.paint.build(paintOn || paintMat(T), G.group)); blister(G.cross); masonry.push(openStone(G, P.open, G.stones, T)); if (P.open?.fields) map.fields = [...(map.fields || []), ...P.open.fields];
+    const M = await eased(markingSteps({ S: SE, gp, sp, setts: own.road, cross: G.cross, stops: at, say: (k, x, z, yaw, o) => decals.add(k, x, z, yaw, o) }), pause); await pause(true); paint.push(...M.paint.build(paintOn || paintMat(T), G.group)); await pause(true); blister(G.cross); await pause(); masonry.push(await eased(stoneSteps(G, P.open, G.stones, T), pause)); if (P.open?.fields) map.fields = [...(map.fields || []), ...P.open.fields];
   };
   /** After streets.extend(): e0 is the number of the piece's first street. */
   const widen = ({ gp, props: P }, e0) => { for (const k of ['pave', 'road', 'tone']) { const a = new Uint8Array(S.n); a.set(style[k]); a.set(P.style[k], e0); style[k] = a; } map.widen(gp); decals.widen(gp, P.K.tree, e0); banks.widen(gp); };

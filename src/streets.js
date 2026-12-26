@@ -1,4 +1,5 @@
 // The street network: where you are, what it is called, what is solid, and what surface is under the wheel.
+import { whole } from './step.js';
 import { KERB } from './ground.js';
 const C = 24, key = (i, j) => i * 73856 + j;
 class Grid { constructor(c = C) { this.c = c; this.m = new Map(); } cell(x, z) { return this.m.get(key(Math.floor(x / this.c), Math.floor(z / this.c))); }
@@ -45,13 +46,14 @@ export class Streets {
   /** The ground of the first piece. */
   get g() { return this.grounds[0]; }
   /** Takes in the streets of another piece of the map, given as Streets of their own. joins: [its corner, our corner, ...] where the two meet. Streets, corners and names of the piece are numbered on from ours, by the numbers this gives back. */
-  extend(o, joins = []) {
+  extend(o, joins) { return whole(this.extending(o, joins)); }
+  *extending(o, joins = []) {
     const e0 = this.n, v0 = this.nodes.length / 2, s0 = this.segs.length, w0 = this.wsegs.length, p0 = this.postData.length, xy0 = this.pts.xy.length / 2, had = new Map(this.names.map((q, i) => [q, i + 1])), names = this.names.slice(), nm = o.names.map(q => { let i = had.get(q); if (!i) had.set(q, i = names.push(q)); return i; }), name = i => i ? nm[i - 1] : 0, to = new Map(); for (let i = 0; i < joins.length; i += 2) to.set(joins[i], joins[i + 1]); const node = v => to.get(v) ?? v + v0;
     this.names = names; this.hoods = this.hoods.concat(o.hoods); this.nodes = join(this.nodes, o.nodes); this.a = join(this.a, o.a.map(node)); this.b = join(this.b, o.b.map(node)); this.name = join(this.name, o.name.map(name)); for (const k of ['rank', 'one', 'w', 'len', 'speed', 'segmentLength']) this[k] = join(this[k], o[k]);
     const at = join(this.pts.at, o.pts.at.subarray(1).map(i => i + xy0)), xy = join(this.pts.xy, o.pts.xy); this.pts = { n: at.length - 1, at, xy, of: i => xy.subarray(at[i] * 2, at[i + 1] * 2) };
-    o.adj.forEach((L, v) => { const q = L.map(e => e + e0); if (to.has(v)) { this.adj.push([]); this.adj[to.get(v)].push(...q); } else this.adj.push(q); }); this.n += o.n;
-    for (const [e, ...q] of o.segs) { this.grid.add(this.segs.length, q[0], q[1], q[2], q[3]); this.segs.push([e + e0, ...q]); } for (const [q, ...p] of o.wsegs) { this.wgrid.add(this.wsegs.length, ...p); this.wsegs.push([name(q), ...p]); }
-    for (let i = 0; i < o.ns; i++) this.wall(...o.side(i)); for (let i = 0; i < o.postData.length; i += 3) this.post(o.postData[i], o.postData[i + 1], o.postData[i + 2]); for (const [e, L] of o.sig) this.sig.set(e + e0, L);
+    o.adj.forEach((L, v) => { const q = L.map(e => e + e0); if (to.has(v)) { this.adj.push([]); this.adj[to.get(v)].push(...q); } else this.adj.push(q); }); this.n += o.n; yield; let n = 0;
+    for (const [e, ...q] of o.segs) { if (++n % 1500 === 0) yield; this.grid.add(this.segs.length, q[0], q[1], q[2], q[3]); this.segs.push([e + e0, ...q]); } for (const [q, ...p] of o.wsegs) { if (++n % 1500 === 0) yield; this.wgrid.add(this.wsegs.length, ...p); this.wsegs.push([name(q), ...p]); }
+    for (let i = 0; i < o.ns; i++) { if (i % 3000 === 0) yield; this.wall(...o.side(i)); } for (let i = 0; i < o.postData.length; i += 3) { if (i % 9000 === 0) yield; this.post(o.postData[i], o.postData[i + 1], o.postData[i + 2]); } for (const [e, L] of o.sig) this.sig.set(e + e0, L);
     this.grounds.push(...o.grounds); this.rasters.clear(); return { e: e0, v: v0, seg: s0, wseg: w0, post: p0, name };
   }
   along(e, x, z) { const p = this.pts.of(e); let s = 0, best = 0, bd = 1e9; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, L = this.segmentLength[this.pts.at[e] - e + k] || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = s + t * L; } s += L; } return best; }
@@ -84,7 +86,8 @@ export class Streets {
   /** One wall, as [x, z, x, z]. */
   side(i) { const w = this.sw, o = i * 4; return [w[o], w[o + 1], w[o + 2], w[o + 3]]; }
   /** Everything is in place: the lists give back the room they kept for growing. */
-  tight() { this.sw = this.sw.slice(0, this.ns * 4 + 4000); for (const g of [this.grid, this.wgrid, this.solid, this.posts]) g.tight(); }
+  tight() { whole(this.tightening()); }
+  *tightening() { this.sw = this.sw.slice(0, this.ns * 4 + 4000); for (const g of [this.grid, this.wgrid, this.solid, this.posts]) { yield; g.tight(); } }
   /** Slim round things (posts, trees, stalls): pushes p out and says where it touched. */
   bumpPosts(p, r) {
     const data = this.postData;

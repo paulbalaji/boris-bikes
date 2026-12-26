@@ -1,4 +1,5 @@
 // The town's greenery, started by props.js: loads the leaf pictures, grows every kind of tree and plant, and puts them where place.js decided.
+import { eased } from '../step.js';
 import { json, fromBase64, rest } from '../net.js';
 import { hash, loadPack } from '../data.js';
 import { KERB } from '../ground.js';
@@ -34,7 +35,7 @@ export class Greenery {
     const plant = (k, x, z, y, yaw, s, tint) => { const K = more[k], hedge = K.id === 'hedge'; all.push({ x, y: KERB + y + (/hedge|shrub|bed/.test(K.id) ? .01 : 0), z, yaw: hedge && tint > .5 ? yaw + Math.PI : yaw, sx: s, sy: hedge ? .95 + tint * .1 : s, tint: hedge ? .4 + tint * .2 : tint, phase: tint, kind: K }); if (/box_ball|planter/.test(K.id)) this.s.post(x, z, .3); else if (hedge && K.v) this.s.post(x, z, .75); };
     P.unpackPlants(L.plants, plant);
     for (const [kind, x, z, y, yaw, s, tint] of this.p.greenExtra || []) plant(P.PLANTS.indexOf(kind), x, z, y, yaw, s, tint);
-    if (main) { await pause?.(); F.more(all); main.lawn.more(this.s.g); return this; }
+    if (main) { await eased(F.more(all), pause); await eased(main.lawn.steps(this.s.g), pause); return this; }
     F.plant(all); this.lawn = new Lawn(this.s, (geo, max, name) => { const c = new Copies(this.scene, geo, geo.userData.a, max, name); c.m.castShadow = false; return c; }); this.show(); return this;
   }
   /** The camera, the album and the tests look through world.fleets: give them something that looks like one. */

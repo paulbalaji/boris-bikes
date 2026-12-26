@@ -1,4 +1,5 @@
 // Grass round the rider: real tufts, daisies and fallen leaves within a few metres, an uneven fringe along every edge of every lawn, and mown stripes, clover, dry patches, trodden lines and worn earth painted into the lawns.
+import { whole } from '../step.js';
 import { hash } from '../data.js';
 import { KERB } from '../ground.js'; import { G } from './mat.js';
 import { Green, noise, TILE } from './grow.js';
@@ -20,11 +21,12 @@ function patch(v) {
 export class Lawn {
   constructor(streets, copies) { this.s = streets; this.kinds = [0, 1, 2, 3, 4].map(v => copies(patch(v), [1100, 500, 300, 500, 420][v], 'lawn' + v)); this.last = null; this.rimsets = []; this.more(streets.g); }
   /** The lawns of one piece of the map. */
-  more(g) { this.rims(g); this.paint(g); this.last = null; }
+  more(g) { whole(this.steps(g)); }
+  *steps(g) { yield* this.rims(g); this.paint(g); this.last = null; }
   /** Every outer edge of every lawn, from the shapes themselves: one place for a fringe about each metre. */
-  rims(g) {
+  *rims(g) {
     const { tiles, tile: T, V, I } = g, seen = new Map(), A = [], C = 12, cells = new Map();
-    for (const t of tiles.values()) { const [vo, , io, n] = t.layers[2]; if (!n) continue; seen.clear(); for (let i = io; i < io + n; i += 3) for (let k = 0; k < 3; k++) { const p = I[i + k], q = I[i + (k + 1) % 3], key = p < q ? p * 65536 + q : q * 65536 + p; seen.set(key, seen.has(key) ? -1 : (i - io + k)); }
+    for (const t of tiles.values()) { yield; const [vo, , io, n] = t.layers[2]; if (!n) continue; seen.clear(); for (let i = io; i < io + n; i += 3) for (let k = 0; k < 3; k++) { const p = I[i + k], q = I[i + (k + 1) % 3], key = p < q ? p * 65536 + q : q * 65536 + p; seen.set(key, seen.has(key) ? -1 : (i - io + k)); }
       const X = i => (V[(vo + i) * 2] - 2000) / 100, Z = i => (V[(vo + i) * 2 + 1] - 2000) / 100, rim = v => v < .06 || v > T - .06, ox = t.tx * T, oz = t.tz * T;
       for (const e of seen.values()) { if (e < 0) continue; const k = e % 3, i = io + e - k, p = I[i + k], q = I[i + (k + 1) % 3], r = I[i + (k + 2) % 3], x = X(p), z = Z(p), x2 = X(q), z2 = Z(q); if ((rim(x) && Math.abs(x - x2) < .05) || (rim(z) && Math.abs(z - z2) < .05)) continue; const L = Math.hypot(x2 - x, z2 - z); if (L < .12) continue; const dx = (x2 - x) / L, dz = (z2 - z) / L; let nx = -dz, nz = dx; if ((X(r) - x) * nx + (Z(r) - z) * nz < 0) { nx = -nx; nz = -nz; } const m = Math.max(1, Math.round(L)), yaw = Math.atan2(-nx, nz); for (let j = 0; j < m; j++) { const u = (j + .5) / m * L; A.push(x + dx * u + ox, z + dz * u + oz, yaw, L / m); } } }
     // sorted by square of 12 m, all in one plain list: there are 400 km of edge

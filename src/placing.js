@@ -49,7 +49,7 @@ export class Placer {
 
   // ---- house fronts: every outside wall that looks at a street, with its bays and railings (the same sums as src/buildings.js)
   fronts(bp) {
-    const S = this.s, ring = bp.lines('ring'), rings = bp.get('rings'), G = Object.fromEntries(['h', 'mh', 'mat', 'use', 'lm'].map(k => [k, bp.get(k)])), skip = this.p.id ? new Set() : replaced(), F = this.F = []; this.fg = new Grid(16); this.rails = new Grid(12);
+    const S = this.s, ring = bp.lines('ring'), rings = bp.get('rings'), G = Object.fromEntries(['h', 'mh', 'mat', 'use', 'lm'].map(k => [k, bp.get(k)])), skip = replaced(this.p.id), F = this.F = []; this.fg = new Grid(16); this.rails = new Grid(12);
     for (let i = 0; i < G.h.length; i++) {
       if (G.mh[i] >= 1 || G.h[i] < 5 || skip.has(i)) continue; const P = ring.of(rings[i]), n = P.length / 2, m = G.mat[i], h = G.h[i], use = G.use[i]; let A = 0; for (let j = 0; j < n; j++) { const q = (j + 1) % n; A += P[j * 2] * P[q * 2 + 1] - P[q * 2] * P[j * 2 + 1]; } const railed = use === 0 && (m === 0 || m === 2) && !G.lm[i] && h > 8.5 && h < 21 && Math.abs(A) / 2 < 420;
       for (let j = 0; j < n; j++) {

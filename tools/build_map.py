@@ -553,7 +553,9 @@ def main(osm, ov, docks, outdir, centre=None):
     if mid: inb = inb.union(AREA.buffer(1.5).intersection(MID.buffer(1.5))).difference(MID.buffer(-1))   # up to where the centre's walls stop
     bank = [np.asarray(l.simplify(.15).coords, np.float32) for l in lines(river.boundary.intersection(inb).difference(bridge.buffer(.05))) if l.length > 1]
     para = [np.asarray(l.simplify(.15).coords, np.float32) for l in lines(bridge.boundary.intersection(water.buffer(-.05)).difference(mid.parapet if mid else Point())) if l.length > 1]
-    pb = [np.asarray(l.simplify(.2).coords, np.float32) for l in lines(pond.boundary.intersection(inb).difference(bridge.buffer(.05))) if l.length > 1]
+    if mid:   # no railing and no dock edge across a street, where a bridge is drawn a little shorter than the water is wide
+        way = unary_union([LineString(p).buffer(max(1.6, e[5] / 20)) for e, p in zip(edges, epts) if e[3] <= 6]); para = [np.asarray(l.coords, np.float32) for q in para for l in lines(LineString(q).difference(way)) if l.length > 1]
+    pb = [np.asarray(l.simplify(.2).coords, np.float32) for l in lines(pond.boundary.intersection(inb).difference(unary_union([bridge.buffer(.05), way]) if mid else bridge.buffer(.05))) if l.length > 1]
     rl = [np.asarray(l.coords, np.float32) for p in polys(rail) for r in [p.exterior, *p.interiors] for l in (lines(r.difference(mid.rail.buffer(.3))) if mid else [r])]
     g.polylines('bank', bank); g.polylines('parapet', para); g.polylines('pondedge', pb); g.polylines('railedge', rl)
     g.save(outdir + '/ground.json', dict(tile=TILE, tiles=idx, bounds=[X0, Z0, X1, Z1], area=[[round(a, 2), round(b, 2)] for a, b in AREA.exterior.coords[:-1]]))
