@@ -98,12 +98,14 @@ export class Sky {
     const { a, b, fade, turn, d, pa, pb, lit } = this.way, u = this.u, A = this.all; for (let i = 0; i < A.length; i++) A[i][0][A[i][1]] = a[i] + (b[i] - a[i]) * k; const s = u.dir.value.normalize(), w = L.lSun.value; w.x = s.x; w.y = s.y; w.z = s.z; this.rain.much(this.pour); this.rain.visible = this.pour > .1;
     if (fade) u.old.value = 1 - k; else { u.turn.value = turn + d * (k - 1); u.pg.value.lerpVectors(pa, pb, k); } if (k >= lit[0]) { lit.shift(); this.light(); } if (k >= 1) this.end();
   }
-  end() { this.way = null; this.u.old.value = 0; this.u.tO.value = this.u.tN.value; /* a photograph that is let go must not stay in a shader */ }
+  end() { this.way = null; this.u.old.value = 0; this.u.tO.value = this.u.tN.value; /* a photograph that is let go must not stay in a shader */ this.spare(); }
   load() { const id = this.id; this.asked = true; this.ready(id).then(t => { if (this.id === id && this.u.tP.value !== t) this.hang(t, 0); }, () => {}); }
-  /** Fetches a photograph, once however many ask for it. One that is no longer wanted when it comes goes with the next that is hung. */
-  async ready(id) { if (!this.pics.has(id)) this.pics.set(id, picture(id).then(t => { this.r.initTexture(t); this.pics.set(id, t); return t; }).catch(e => { this.pics.delete(id); throw e; })); return this.pics.get(id); }
+  /** Fetches a photograph, once however many ask for it. */
+  async ready(id) { const p = this.pics.get(id) || picture(id).then(t => { this.r.initTexture(t); this.pics.set(id, t); this.spare(); return t; }).catch(e => { this.pics.delete(id); throw e; }); this.pics.delete(id); this.pics.set(id, p); return p; }
+  /** Two photographs stay: those on show, or the one on show and the one asked for last. The others go, also when they come late. */
+  spare() { const L = [...this.pics].filter(([, q]) => q.isTexture), last = [...this.pics.keys()].pop(); let n = L.length; for (const [i, q] of L) if (n > 2 && i !== this.id && i !== last && q !== this.u.tP.value && q !== this.u.tO.value) { q.dispose(); q.image.close?.(); this.pics.delete(i); n--; } }
   hang(t, k, lit = true) { // light the town by the picture, then fade it in
-    this.pics.delete(this.id); this.pics.set(this.id, t); for (const [i, q] of this.pics) if (this.pics.size > 2 && q.isTexture && i !== this.id && q !== this.u.tP.value) { q.dispose(); q.image.close?.(); this.pics.delete(i); }
+    this.pics.delete(this.id); this.pics.set(this.id, t); this.spare();
     this.hung = true; this.u.tP.value = t; this.u.pic.value = 1; this.measure(t); this.tint(); if (lit) this.light(); this.u.pic.value = k; this.show = k; this.at = performance.now(); this.asked = true;
   }
   /** The sky's mean colour lights whatever cannot see the sky, after a bounce or two off the walls. */
