@@ -20,7 +20,7 @@ export class Fox {
   /** o: { scene, bike, streets, props, traffic, sound, ui, lean, prepare } */
   constructor(o) {
     Object.assign(this, o); this.on = false; this.view = 0; this.t = 0; this.stride = 0; this.turn = 0; this.gallop = 0; this.cry = 0; this.eat = 0; this.dash = false; this.back = null; this.x0 = this.z0 = 1e9; this.rings = []; this.until = 0; this.emptied = new Set(); this.ahead = new WeakSet(); this.tell = 0;
-    this.saved = this.ui.saved.fox = { ...structuredClone(EMPTY), ...this.ui.saved.fox }; const L = this.props.L; this.bins = new Grid(16); for (const b of [...L.litter_bin || [], ...L.things?.wheelie_bin || [], ...L.things?.trade_bin || []]) this.bins.add(b, b.x, b.z, b.x, b.z);
+    this.saved = this.ui.saved.fox = { ...structuredClone(EMPTY), ...this.ui.saved.fox };
   }
   get all() { return { docks: this.props.docks.length }; }
 
@@ -83,7 +83,7 @@ export class Fox {
   // ---- what foxes do
   scream() { if (this.cry > .45) return; this.cry = 1; this.saved.screams++; const p = this.bike.pos; this.sound.scream(); this.traffic.people.bell(p.x, p.z); this.check(); }
   munch() { this.eat = 1.1; this.bike.v = 0; this.sound.munch(); }
-  bin(x, z) { let b = null, bd = 2.4; for (const q of this.bins.near(x, z, bd)) { if (this.emptied.has(q)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b; }
+  bin(x, z) { if (!this.bins) { /* 14,221 of them: 1 MB that riders do without */ const L = this.props.L; this.bins = new Grid(16); for (const b of [...L.litter_bin || [], ...L.things?.wheelie_bin || [], ...L.things?.trade_bin || []]) this.bins.add(b, b.x, b.z, b.x, b.z); } let b = null, bd = 2.4; for (const q of this.bins.near(x, z, bd)) { if (this.emptied.has(q)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b; }
   /** Heads into the bin. r decides what is there. A bin stays empty until the next visit to London. */
   scavenge(b, r = Math.random()) { const s = this.saved, what = rummage(r), [name, line] = pick(FOUND[what]); this.emptied.add(b); s.bins++; if (what === 'bone') s.scraps++; if (what === 'food') s.meals++; this.munch(); this.ui.save(); this.ui.toast(name, line, `${s.bins} ${s.bins === 1 ? 'bin' : 'bins'} scavenged`, 3200); this.check(); return what; }
   /** Passing a dock is enough. Nothing is hired, returned or paid. */
