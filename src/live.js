@@ -48,14 +48,14 @@ export class LiveRoads {
   }
   /** Puts up barriers and road works, and takes away those that are done. */
   dig(M) {
-    const { streets: S, world } = this.L, fleet = world.fleets.find(f => f.id === 'road_works'); if (!fleet) return; this.base ??= fleet.list; for (const p of this.posts) p[0] = p[1] = 1e9; this.posts = []; // a post far away stops nobody
-    const L = [], put = (q, y) => { L.push({ ...q, y, id: 900 + L.length, state: {} }); const c = Math.cos(q.yaw), s = Math.sin(q.yaw); for (const a of [-1.3, 1.3]) { const p = [q.x + c * a, q.z + s * a, 1.15]; this.posts.push(p); S.posts.add(p, p[0] - 1.15, p[1] - 1.15, p[0] + 1.15, p[1] + 1.15); } };
+    const { streets: S, world, traffic } = this.L, fleet = world.fleets.find(f => f.id === 'road_works'), want = JSON.stringify(M.spots, (k, v) => v instanceof Set ? [...v] : v); if (!fleet || want === this.laid) return; this.laid = want; this.base ??= fleet.list; for (const i of this.posts) S.unpost(i); this.posts = []; const first = S.postData.length;
+    const L = [], put = (q, y) => { L.push({ ...q, y, id: 900 + L.length, state: {} }); const c = Math.cos(q.yaw), s = Math.sin(q.yaw); for (const a of [-1.3, 1.3]) this.posts.push(S.post(q.x + c * a, q.z + s * a, 1.15)); };
     for (const q of M.spots) { if (q.shut) for (const b of barriers(S, q.shut, M.closed)) put(b, S.height(b.x, b.z)); else if (q.works) { const b = this.kerb(...q.at[0]); if (b) put(b, S.height(b.x, b.z)); } }
-    this.works = L; fleet.list = L.length ? [...this.base, ...L] : this.base; fleet.regrid(); fleet.dirty = true;
+    traffic.people.falls?.relay(first); this.works = L; fleet.list = L.length ? [...this.base, ...L] : this.base; fleet.regrid(); fleet.dirty = true;
   }
   /** Room on the pavement for road works near a place. */
   kerb(x, z) {
-    const S = this.L.streets, g = S.nearest(x, z, 60, 6); if (!g) return null; for (let i = 0; i < 24; i++) { const a = g.s + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * 3; if (a < 4 || a > S.len[g.e] - 4) continue; const o = S.at(g.e, a), d = S.w[g.e] / 2 + 2; for (const k of [1, -1]) { const px = o.x - o.dz * d * k, pz = o.z + o.dx * d * k; if ([[0, 0], [2, 0], [-2, 0], [0, 1.2], [0, -1.2]].every(([u, v]) => { const p = { x: px + o.dx * u - o.dz * v, z: pz + o.dz * u + o.dx * v }; return S.surface(p.x, p.z) >= 1 && !S.resolve(p, .5); }) && !S.posts.near(px, pz, 3).some(p => Math.hypot(p[0] - px, p[1] - pz) < 2.6 + p[2])) return { x: px, z: pz, yaw: Math.atan2(o.dz, o.dx), e: g.e }; } } return null;
+    const S = this.L.streets, g = S.nearest(x, z, 60, 6); if (!g) return null; for (let i = 0; i < 24; i++) { const a = g.s + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * 3; if (a < 4 || a > S.len[g.e] - 4) continue; const o = S.at(g.e, a), d = S.w[g.e] / 2 + 2; for (const k of [1, -1]) { const px = o.x - o.dz * d * k, pz = o.z + o.dx * d * k; if ([[0, 0], [2, 0], [-2, 0], [0, 1.2], [0, -1.2]].every(([u, v]) => { const p = { x: px + o.dx * u - o.dz * v, z: pz + o.dz * u + o.dx * v }; return S.surface(p.x, p.z) >= 1 && !S.resolve(p, .5); }) && !S.posts.near(px, pz, 3).some(i => Math.hypot(S.postData[i] - px, S.postData[i + 1] - pz) < 2.6 + S.postData[i + 2])) return { x: px, z: pz, yaw: Math.atan2(o.dz, o.dx), e: g.e }; } } return null;
   }
   /** As many bikes at each dock as there are, in proportion: ours are often shorter. One space always stays free, so that every ride can end. */
   fill(props, docks) {

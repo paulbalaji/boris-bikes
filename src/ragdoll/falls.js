@@ -56,6 +56,7 @@ export class Falls {
     this.left = 0;
     this.tiles = new Map();
     this.sides = new Map();
+    this.young = Infinity;
     this.movers = new Map();
     this.floor = null;
     this.things = [];
@@ -339,10 +340,22 @@ export class Falls {
     const posts = S.postData; // x, z, radius
     for (const i of S.posts.near(ox + mx, oz + mz, r)) {
       if (this.sides.has(~i)) continue; // walls and posts are both numbered from 0
+      if (i >= this.young && this.lying.some(([x, z]) => Math.hypot(posts[i] - x, posts[i + 1] - z) < posts[i + 2] + 1)) continue; // it would press them into the road
       this.sides.set(~i, 1);
       B.push(this.w.add({ shape: { type: 'cylinder', h: 0.6, r: Math.max(0.04, posts[i + 2]) }, pos: [posts[i] - ox, 0.6, posts[i + 1] - oz], motion: 'static', friction: 0.6 }));
     }
     return B;
+  }
+  /** Posts came, numbered from young on, or went (live.js), perhaps beside somebody who is down: the ground there is laid afresh before the next step, and what sleeps on it wakes. */
+  relay(young) {
+    if (!this.floor) return;
+    this.young = young;
+    this.lying = [...this.L.map(F => F.d.com), ...this.things.map(T => T.b.p)].map(p => [p[0] + this.o[0], p[2] + this.o[1]]);
+    for (const L of this.tiles.values()) for (const b of L) this.w.remove(b);
+    this.tiles.clear();
+    this.sides.clear();
+    this.here = null;
+    for (const b of [...this.things.map(T => T.b), ...this.L.flatMap(F => F.d.b)]) this.w.bi.ActivateBody(b.id);
   }
   /** Nobody is down: the ground goes, and the next fall may be anywhere. */
   sweep() {
@@ -355,6 +368,7 @@ export class Falls {
     this.sides.clear();
     this.movers.clear();
     this.floor = this.here = null;
+    this.young = Infinity;
     this.left = 0;
   }
   clear() {
