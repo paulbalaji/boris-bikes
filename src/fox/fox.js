@@ -34,8 +34,8 @@ export class Fox {
   // ---- turning into a fox and back
   /** The rider rang at x, z. True once the bargain is on offer. */
   rung(t, night, dock) { if (!night || !dock) { this.rings.length = 0; return false; } this.rings = [...this.rings.filter(q => t - q <= WITHIN), t]; if (this.rings.length < RINGS) return false; this.rings.length = 0; this.until = t + 15; this.by = dock; this.load(); return true; }
-  /** Only by the dock where she rang: riding on declines it. */
-  offered(t, dock) { return !this.on && t < this.until && dock === this.by; }
+  /** Only by the dock where she rang: riding on declines it, for good. */
+  offered(t, dock) { if (dock !== this.by) this.until = 0; return !this.on && t < this.until; }
   async become() {
     if (this.on) return; this.until = 0; this.on = this.traffic.fox = this.traffic.people.fox = true; const B = this.bike, L = B.lampL; B.afoot = true; B.v = B.lean = 0; /* the other riders are told how far she leans */ B.air = B.vy = 0; this.reset(); this.saved.unlocked = true;
     this.scene.add(L, L.target); L.intensity = 0; /* the lamp goes dark but stays in the scene: one light fewer would rebuild every shader */ this.show(); this.check(); this.ui.save(); await this.load(); this.show();
