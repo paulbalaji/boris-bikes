@@ -1,7 +1,7 @@
 // The map comes in pieces. The centre is there from the start; the others, listed here, are fetched and built while you ride towards them, a few milliseconds at a time.
 // A piece shares no ground, house or street with the centre. Its files lie in public/data/<id>, made by the same tools (tools/pieces.py has the outlines). See docs/PIECES.md
 import * as THREE from 'three';
-import { loadPack, project } from './data.js';
+import { fetchPack, readPack, project } from './data.js';
 import { json, rest, twice } from './net.js';
 import { eased } from './step.js';
 import { groundSteps } from './ground.js';
@@ -42,7 +42,7 @@ export class Pieces {
   update(x, z, ahead = AHEAD) { const t = performance.now(); if (t < this.next) return; this.next = t + 500; for (const p of this.list) if (p.state === 'far' && this.far(p, x, z) <= ahead) this.load(p); }
   /** Fetches and builds a piece, one after the other. hurry: behind a curtain, so without pauses for smooth riding; calm() ends that. */
   load(p, hurry) {
-    if (typeof p === 'string') p = this.list.find(q => q.id === p); if (!p.done) { p.state = 'coming'; p.done = this.last = Promise.resolve(this.last).then(() => this.build(p)).then(() => { p.state = 'here'; return p; }, e => { console.warn(`${p.name}: ${e.stack || e}`); p.state = 'lost'; p.done = null; /* the edge stays where it was; another try in a minute */ setTimeout(() => { if (p.state === 'lost') p.state = 'far'; }, 60000); return null; }); }
+    if (typeof p === 'string') p = this.list.find(q => q.id === p); if (!p.done) { p.state = 'coming'; p.done = this.last = Promise.resolve(this.last).then(() => this.build(p)).then(() => { p.state = 'here'; return p; }, e => { console[p.joined ? 'error' : 'warn'](`${p.name}: ${e.stack || e}`); if (p.joined) { p.state = 'here'; return p; } p.state = 'lost'; p.done = null; /* the edge stays where it was; another try in a minute */ setTimeout(() => { if (p.state === 'lost') p.state = 'far'; }, 60000); return null; }); }
     if (hurry) this.wanted = p; return p.done;
   }
   calm() { this.wanted = null; }
@@ -54,7 +54,7 @@ export class Pieces {
     const breath = async force => { if (!force && performance.now() - t < (this.quick ? 60 : 7)) return; await (this.quick ? rest() : picture()); t = performance.now(); };
     const scene = new THREE.Group(); scene.visible = false; g.scene.add(scene);
     try {
-      const pack = n => twice(() => loadPack(`./data/${id}/${n}.json`)), [gp0, bp, sp, extras, layout, open] = await Promise.all([pack('ground'), pack('buildings'), pack('streets'), json(`./data/${id}/extras.json`), MAKE === 'layout' ? null : json(`./data/${id}/layout.json`), MAKE ? null : loadOpen(id)]); mark('fetched');
+      const pack = n => twice(() => fetchPack(`./data/${id}/${n}.json`)), [g0, b0, s0, extras, layout, open] = await Promise.all([pack('ground'), pack('buildings'), pack('streets'), json(`./data/${id}/extras.json`), MAKE === 'layout' ? null : json(`./data/${id}/layout.json`), MAKE ? null : loadOpen(id)]); await breath(true); const gp0 = readPack(g0, id); await breath(true); const bp = readPack(b0, id); await breath(true); const sp = readPack(s0, id); mark('fetched'); await breath(true);
       const plan = survey(bp, sp, replaced(id)); plan.catch(() => {}); // asked for again below
       const gp = await eased(landSteps(await eased(baySteps(gp0, sp, layout?.rows), breath), open), breath); mark('lawns'); await breath(true);
       const land = await eased(groundSteps(gp, g.T, scene, true), breath); mark('ground'); await breath(true);
@@ -65,15 +65,17 @@ export class Pieces {
       openThings(P, open); await P.build(breath, layout); const boats = moored(id, gp); if (boats.length) await world.add('narrowboat', boats, { near: 90, far: 700, maxNear: 3, maxFar: 14 }); mark('things'); await breath(true);
       const road = await g.ground.road.more({ ground: land, streets: S, props: P, gp, sp }, breath); mark('paint'); await breath(true);
       const map = await eased(g.map(S, gp), breath), settled = settleMore(land.group, [city.group]); mark('map'); await breath(true);
-      const heard = await Ears.survey({ props: P, gp, bp, bounds: land.bounds, boxes: p.boxes }, () => breath(true)); mark('ears'); await breath(true);
+      const heard = await Ears.survey({ props: P, gp, bp, bounds: land.bounds, boxes: p.boxes }, () => breath(true)); mark('ears'); await breath(true); const town = g.traffic.people.town(P.whole, gp.get('cross'), P.bare, S); await breath(true);
       light = await eased(g.sky.apart([bp, g.bp], land.bounds, p.boxes, P.K.lamp, P.K.tree, S), breath); mark('light'); await breath(true);
       await eased(S.tightening(), breath); P.parking.only(0); mark('tight'); await breath(true);
-      if (lean) { await eased(sending(g.renderer, g.scene, g.camera, scene), breath); city.uploadTextures(g.renderer); } mark('sent'); await breath(true); await eased(g.streets.ready(S), breath); mark('ready'); await breath(true);
-      // it is ready: from here to the end nothing waits and nothing can fail
-      const { e } = g.streets.extend(S, sp.head.join); P.s = g.streets; scene.removeFromParent(); for (const o of [...scene.children]) g.scene.add(o); g.cities.push(city); settled();
-      g.world.widen(world); g.props.widen(P, e); g.ground.widen(land); g.ground.road.widen(road, e); g.traffic.people.town(P.whole, gp.get('cross'), P.bare); map(); g.ui.widen(P.docks); g.plaques()?.widen(P.L.plaque || [], extras.plaque || [], id); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); mark('joined'); if (MAKE) Object.assign(p, { ground: land, props: P }); // for the tools
-    } catch (e) { scene.removeFromParent(); scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); light?.town.dispose(); forget(); /* its models have let go of their shapes */ throw e; }
-    await breath(true); const { parking } = g.props; parking.way = await eased(parking.ways(), breath); mark('ways');
+      if (lean) { await eased(sending(g.renderer, g.scene, g.camera, scene), breath); city.uploadTextures(g.renderer); } mark('sent'); await breath(true); await eased(g.streets.ready(S), breath); mark('ready');
+      // It is ready. The join waits for nothing, and starts after a picture, so as not to make that one late as well. From here on the piece belongs to the city, whatever happens
+      await breath(true); await rest(); const { e } = g.streets.extend(S, sp.head.join); p.joined = true; P.s = g.streets; scene.removeFromParent(); for (const o of [...scene.children]) g.scene.add(o); g.cities.push(city); settled();
+      g.world.widen(world); g.props.widen(P, e); g.ground.widen(land); g.ground.road.widen(road, e); g.traffic.people.widen(town); map(); g.ui.widen(P.docks); g.plaques()?.widen(P.L.plaque || [], extras.plaque || [], id); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); if (MAKE) Object.assign(p, { ground: land, props: P }); /* for the tools */ mark('joined'); await breath(true);
+      const { parking } = g.props; parking.way = await eased(parking.ways(), breath); mark('ways');
+    } catch (e) {
+      if (!p.joined) { scene.removeFromParent(); scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); light?.town.dispose(); forget(); /* its models have let go of their shapes */ } throw e;
+    }
   }
 }
 /** surveyed() in a worker, or here where there are none. */

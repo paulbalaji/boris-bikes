@@ -2,7 +2,9 @@
 import { asset, fromBase64 } from './net.js';
 const TYPES = { float32: Float32Array, uint32: Uint32Array, int32: Int32Array, uint16: Uint16Array, int16: Int16Array, uint8: Uint8Array };
 
-export async function loadPack(url, onBytes) {
+export const loadPack = async (url, onBytes) => readPack(await fetchPack(url, onBytes), url);
+/** The bytes of a pack, for readPack(), which takes some 20 ms for a big one. */
+export async function fetchPack(url, onBytes) {
   const res = await asset(url);
   const chunks = [];
   const rd = res.body.getReader();
@@ -11,7 +13,7 @@ export async function loadPack(url, onBytes) {
   const parts = chunks[0]?.[0] === 76 ? chunks : JSON.parse(await new Blob(chunks).text()).map(fromBase64);
   const buf = new Uint8Array(parts.reduce((t, p) => t + p.length, 0)); let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
-  return readPack(buf, url);
+  return buf;
 }
 
 export function readPack(buf, url) {

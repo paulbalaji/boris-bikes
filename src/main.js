@@ -43,7 +43,7 @@ const I = { steer: 0, go: false, brake: false, brakeHeld: 0, sprint: false, skid
 let going = 0; const stay = () => { pieces?.calm(); return ++going; };
 const A = {
   map() { mode === 'aloft' ? A.resume() : mode === 'ride' && rise(); }, pause(tab) { if (mode === 'photo') photo(false); if (mode === 'ride' || mode === 'docked') { back = mode; mode = 'pause'; settled = 0; ui.riding(false); ui.receipt(null); root.classList.remove('bare'); ui.open(typeof tab === 'string' ? tab : undefined); } }, resume() { stay(); if (mode === 'pause') { mode = back; ui.close(); if (back === 'docked') ui.receipt(game.receipt); else ui.riding(true); canvas.focus(); } else if (mode === 'aloft') descend(); },
-  land(x, z, yaw) { const n = stay(), far = pieces?.at(x, z); if (far && far.state !== 'here') { ui.toast('Opening ' + far.name, 'One moment, please.', '', 6000); return pieces.load(far, true).then(p => { if (n !== going) return; if (p) A.land(x, z, yaw); else ui.toast(far.name + ' did not open', 'Check your connection, then choose it again.'); }); } const g = (yaw !== undefined && streets.nearest(x, z, 70, 5, yaw * Math.PI / 180)) || streets.nearest(x, z, 260, 6) || streets.nearest(x, z, 600, 7); if (!g) return; put(g, yaw); descend(); }, weather() { settled = 0; now.apply(true); }, sky: () => now, traffic(k) { settled = 0; real.follow(k === 'live'); traffic.density = (k === 'live' ? 1 : +k) * q.cars; if (!traffic.density) traffic.clear(); }, roads: () => real,
+  async land(x, z, yaw) { const n = stay(), far = pieces?.at(x, z); if (far && far.state !== 'here') { ui.toast('Opening ' + far.name, 'One moment, please.', '', 6000); const p = await pieces.load(far, true); if (n !== going) return; if (!p) return ui.toast(far.name + ' did not open', 'Check your connection, then choose it again.'); } const g = (yaw !== undefined && streets.nearest(x, z, 70, 5, yaw * Math.PI / 180)) || streets.nearest(x, z, 260, 6) || streets.nearest(x, z, 600, 7); if (!g) return; put(g, yaw); descend(); }, weather() { settled = 0; now.apply(true); }, sky: () => now, traffic(k) { settled = 0; real.follow(k === 'live'); traffic.density = (k === 'live' ? 1 : +k) * q.cars; if (!traffic.density) traffic.clear(); }, roads: () => real,
   quality(k) {
     auto = k === 'auto';
     quality(auto ? (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high') : k);
@@ -268,7 +268,7 @@ function render(raw, dt) {
   jar.draw(camera, () => finish.render(scene, camera, sky.exposure * (horizon?.lift || 1)));
   if (want) { want = false; ui.snapped(game.snap(camera, canvas)); }
   // step down if this machine cannot keep up
-  if (mode === 'ride' && !document.hidden) { frames++; const d = auto ? pace.frame(raw * 1000, finish.level, !waiting.size && !world.busy) : 0; if (d) quality(['low', 'medium', 'high'][finish.level + d]); }
+  if (mode === 'ride' && !document.hidden) { frames++; const d = auto ? pace.frame(raw * 1000, finish.level, !waiting.size && !world.busy && !pieces?.busy) : 0; if (d) quality(['low', 'medium', 'high'][finish.level + d]); }
 }
 function see() {
   const p = bike.pos; for (const s of SIGHTS) if (!ui.saved.found.includes(s[0])) { const [x, z] = project(s[1], s[2]); if (Math.hypot(x - p.x, z - p.z) < s[3]) { ui.saved.found.push(s[0]); ui.save(); game.unlocks(); ui.marks(); sound.found(); if (s[0] === 'Elizabeth Tower') setTimeout(() => sound.chime(), 700); ui.toast(s[0], s[4], `${ui.saved.found.length} of ${SIGHTS.length} sights`); break; } }

@@ -64,7 +64,7 @@ export class Streets {
     o.adj.forEach((L, v) => { for (let i = 0; i < L.length; i++) L[i] += e0; if (to.has(v)) { this.adj.push([]); this.adj[to.get(v)].push(...L); } else this.adj.push(L); }); this.n += o.n;
     for (const g of o.segs) { g[0] += e0; this.segs.push(g); } this.grid.join(o.grid); for (const g of o.wsegs) { g[0] = name(g[0]); this.wsegs.push(g); } this.wgrid.join(o.wgrid);
     [this.sw, this.postData] = o.both; this.ns += o.ns; this.solid.join(o.solid); this.posts.join(o.posts); for (const [e, L] of o.sig) this.sig.set(e + e0, L);
-    this.grounds.push(...o.grounds); this.rasters.clear(); return { e: e0, v: v0, seg: s0, wseg: w0, post: p0 };
+    this.grounds.push(...o.grounds); for (const k of this.rasters.keys()) if (o.grounds.some(q => q.tiles.has(k))) this.rasters.delete(k); return { e: e0, v: v0, seg: s0, wseg: w0, post: p0 };
   }
   along(e, x, z) { const p = this.pts.of(e); let s = 0, best = 0, bd = 1e9; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, L = this.segmentLength[this.pts.at[e] - e + k] || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = s + t * L; } s += L; } return best; }
   at(e, s, o = {}) {
