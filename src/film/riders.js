@@ -5,8 +5,8 @@ const road = (P, o) => P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[
 export const FRAME = { p: [-2.0, 1.02, 3.9], look: [1.3, 1.62, .55], mm: 23 };
 const key = (k, c) => ({ p: [-2.6, 2.1, 3.2], k, c, at: 1.35, angle: .5 });
 /** 60 pictures a second, shadows that begin at the tyres, no red glow by day, and a camera that rides along rather than being bolted on. way: a different drift for each rider; all begin and end near FRAME. */
-const cam = (way = 0) => { const [a, b] = [[[-2.25, .92, 3.62], [-1.75, 1.14, 3.95]], [[-1.78, 1.12, 3.92], [-2.22, .95, 3.66]], [[-2.12, 1.14, 3.6], [-1.84, .94, 3.92]]][way]; return { hand: .8, ends: [1, 1], keys: [{ t: 0, on: 'lead', ...FRAME, focus: 4.1 }, { t: 2.6, on: 'lead', ...FRAME, p: a, look: [way === 1 ? 1.36 : 1.2, 1.6, .5], focus: 4 }, { t: 5.6, on: 'lead', ...FRAME, p: b, look: [way === 1 ? 1.2 : 1.36, 1.6, .6], focus: 4.1 }, { t: 8.4, on: 'lead', ...FRAME, p: [-2.05, 1.04, 3.75], focus: 4 }] }; };
-const shot = (id, o) => ({ id, file: '../riders', beats: 14, at: 0, take: 1, f: 4, gap: 30, fps: 60, fine: true, shadow: 80, snug: .1, halo: 0, cam: cam(o.way), ...o });
+const cam = (way = 0) => { const [a, b] = [[[-2.25, .92, 3.62], [-1.75, 1.14, 3.95]], [[-1.78, 1.12, 3.92], [-2.22, .95, 3.66]], [[-2.12, 1.14, 3.6], [-1.84, .94, 3.92]]][way]; return { hand: .8, ends: [1, 1], keys: [{ t: 0, on: 'lead', ...FRAME }, { t: 2.6, on: 'lead', ...FRAME, p: a, look: [way === 1 ? 1.36 : 1.2, 1.6, .5] }, { t: 5.6, on: 'lead', ...FRAME, p: b, look: [way === 1 ? 1.2 : 1.36, 1.6, .6] }, { t: 8.4, on: 'lead', ...FRAME, p: [-2.05, 1.04, 3.75] }] }; };
+const shot = (id, o) => ({ id, beats: 14, at: 0, take: 1, gap: 30, shadow: 80, snug: .1, halo: 0, cam: cam(o.way), ...o });
 const nod = [[0, .08], [2.2, .06], [3, .02], [4.4, .1], [6, .06], [8.4, .08]];
 export const RIDERS = [ // one day in London, from morning to a wet night. look: where each of them glances, left is below 0; gear: how fast they pedal for their speed
   shot('r-westminster', { shadow: 60, time: [[0, 'morning']], key: key(2, 0xfff0dd), lead: { who: { who: 'mum', pal: 1 }, gear: 1.2, ride: { pts: road([[290, 787.4], [400, 794.2], [520, 801.7]], -2.4), speed: 6, start: 62 }, acts: [[0, 'ride', { nod, look: [[0, 0], [1.5, .02], [2.1, -.42], [3.5, -.38], [4.2, .04], [5.6, .02], [6.3, .34], [7.3, .3], [8, 0]] }]] } }),
@@ -18,7 +18,7 @@ export const RIDERS = [ // one day in London, from morning to a wet night. look:
   shot('r-soho', { way: 2, halo: .3, time: [[0, 'blue']], wet: .85, ev: .9, key: key(12, 0xffe2c0), build: [['shine', -390, -320, 130, .022, .8]], lead: { who: { who: 'student_m', pal: 1, seed: 11 }, gear: 1.25, ride: { pts: road([[-443, -240], [-427, -256], [-413, -287], [-394, -321], [-343, -389], [-300, -424], [-235, -468]], -1.8), speed: 5.4, start: 34 }, acts: [[0, 'ride', { swing: 1.6, nod: t => .09 + .055 * (.5 - .5 * Math.cos(t * Math.PI * 2 * 1.7)) ** 1.6, look: [[0, 0], [2.8, .02], [3.5, .34], [4.6, .3], [5.3, -.03], [6.2, -.3], [7.3, -.26], [8.1, 0]] }]] } }),
 ];
 /** Pictures of the places the ride across the map passes, in the light of that part of the day. */
-const place = (id, time, p, look, mm, o) => ({ id: 's-' + id, file: '../riders', beats: 5, at: 0, take: 1, time: [[0, time]], ...o, cam: { hand: 0, keys: [{ t: 0, p, look, mm }] } });
+const place = (id, time, p, look, mm, o) => ({ id: 's-' + id, beats: 5, at: 0, take: 1, time: [[0, time]], ...o, cam: { hand: 0, keys: [{ t: 0, p, look, mm }] } });
 export const PLACES = [
   place('albert', 'morning', [-2560, 26, 2790], [-2672, 9, 2872], 26),
   place('mall', 'two', [-815, 27, 605], [-960, 12, 730], 26),
