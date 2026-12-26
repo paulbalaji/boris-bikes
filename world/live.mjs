@@ -28,17 +28,18 @@ const inside = ([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x > BOX.w
 const line = s => { try { const L = typeof s === 'string' ? JSON.parse(s) : s; return Array.isArray(L) ? (Array.isArray(L[0]) ? L : [L]).filter(p => Array.isArray(p) && p.length >= 2).map(p => [+p[0], +p[1]]) : []; } catch { return []; } };
 const list = v => Array.isArray(v) ? v : [];
 /** When something counts: from, to, and the hours, as some works only count at certain ones and outside them the street is open. */
-const when = (q, now) => { const L = list(q.recurringSchedules).map(s => [Date.parse(s?.startTime), Date.parse(s?.endTime)]); return { from: Date.parse(q.startDateTime), to: Date.parse(q.endDateTime), hours: L.length ? L.filter(p => !(p[1] < now)).slice(0, 60) : null }; };
+const when = (q, now) => { const L = list(q.recurringSchedules).map(s => [Date.parse(s?.startTime), Date.parse(s?.endTime)]); return { from: Date.parse(q.startDateTime), to: Date.parse(q.endDateTime), hours: L.length ? L.filter(p => p[1] >= now && p[0] <= p[1]).sort((a, b) => a[0] - b[0]).slice(0, 60) : null }; };
+const over = (w, now) => w.to < now || w.hours?.length === 0;
 const counts = (w, now) => !(w.from > now) && !(w.to < now) && (!w.hours || w.hours.some(([a, b]) => a <= now && b >= now));
 const MANY = 1000; // rows of an answer that are kept: far more than there are in the middle of London
 
 /** What is kept of TfL's closures: those in our part of London, whether they count at this moment or only later. That is judged for each answer, as one may end while TfL is silent. */
-const shut = (raw, now) => list(raw).flatMap(q => { const L = /^closed$/i.test(q?.closure || '') ? line(q.lineString) : []; return L.length < 2 || !L.some(inside) ? [] : [{ id: words(q.disruptionId, 40), name: street(q.streetName), dir: /^(north|south|east|west)bound$/i.test(q.directions || '') ? q.directions[0].toUpperCase() : '', why: why(q.comments), line: L.slice(0, 200), when: when(q, now) }]; }).filter(q => !(q.when.to < now)).slice(0, MANY);
+const shut = (raw, now) => list(raw).flatMap(q => { const L = /^closed$/i.test(q?.closure || '') ? line(q.lineString) : []; return L.length < 2 || !L.some(inside) ? [] : [{ id: words(q.disruptionId, 40), name: street(q.streetName), dir: /^(north|south|east|west)bound$/i.test(q.directions || '') ? q.directions[0].toUpperCase() : '', why: why(q.comments), line: L.slice(0, 200), when: when(q, now) }]; }).filter(q => !over(q.when, now)).slice(0, MANY);
 const shutNow = (rows, now) => { const M = new Map(); for (const { line, when, ...q } of rows) { if (!counts(when, now)) continue; const k = `${q.id}|${q.name}|${q.dir}`; if (!M.has(k)) { if (M.size >= 60) continue; M.set(k, { ...q, lines: [] }); } const c = M.get(k); if (c.lines.length < 80) c.lines.push(line); } return [...M.values()]; };
 /** Closed stretches of street: [{ id, name, dir, why, lines: [[[lon, lat], ...], ...] }]. */
 export const closures = (raw, now = Date.now()) => shutNow(shut(raw, now), now);
 const HOLD = { minimal: .8, moderate: .6, serious: .4, severe: .3 };
-const slowed = (raw, now) => list(raw).flatMap(q => { const at = line(q?.point)[0], slow = HOLD[String(q?.severity).toLowerCase()]; return !at || !inside(at) || !slow ? [] : [{ id: words(q.id, 40), name: street(q.location), why: why(q.comments), works: /\bworks\b/i.test(q.category || ''), at, slow, when: when(q, now) }]; }).filter(q => !(q.when.to < now)).slice(0, MANY);
+const slowed = (raw, now) => list(raw).flatMap(q => { const at = line(q?.point)[0], slow = HOLD[String(q?.severity).toLowerCase()]; return !at || !inside(at) || !slow ? [] : [{ id: words(q.id, 40), name: street(q.location), why: why(q.comments), works: /\bworks\b/i.test(q.category || ''), at, slow, when: when(q, now) }]; }).filter(q => !over(q.when, now)).slice(0, MANY);
 const slowNow = (rows, now) => rows.filter(q => counts(q.when, now)).map(({ when, ...q }) => q);
 /** Trouble on the streets: [{ id, name, why, at: [lon, lat], slow }]. slow: how fast cars still get through, 1 is as ever. */
 export const troubles = (raw, now = Date.now()) => slowNow(slowed(raw, now), now);
