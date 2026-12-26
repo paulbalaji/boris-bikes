@@ -39,13 +39,17 @@ self.RIDE = new Promise(ride => {
     const r = Math.round(clamp(front.currentTime / (front.duration - .3)) * 200) / 200; if (r !== ran) faces[now].style.setProperty('--ran', ran = r); /* half a pixel at a time */ if (front.duration - front.currentTime < 1.05 && !busy) change(next());
   };
   faces.forEach((b, i) => b.onclick = () => { picked = i; drop(); tell(); if (still) return picture(i); if (held) hold.click(); change(i); });
+  let begun = new Promise(ok => document.readyState === 'complete' ? ok() : on(self, 'load', ok, { once: true })).then(() => document.hidden && new Promise(ok => on(document, 'visibilitychange', ok, { once: true }))); // a tab opened in the background waits until somebody looks
   if (!still) {
     const first = async () => { const ok = await load(0); if (gone || busy) return; if (ok) swap(0); else { over = performance.now() + 8000; go(); } setTimeout(() => { if (!busy && !gone) load(next()); }, 2500); };
-    new Promise(ok => document.readyState === 'complete' ? ok() : on(self, 'load', ok, { once: true })).then(() => document.hidden && new Promise(ok => on(document, 'visibilitychange', ok, { once: true }))).then(first); // a tab opened in the background waits until somebody looks
+    begun = begun.then(first);
     hold.onclick = () => { held = !held; hold.textContent = held ? 'Play' : 'Pause'; held ? front.pause() : go(); }; const care = () => seen && !document.hidden ? go() : front.pause(); on(document, 'visibilitychange', care);
     const watch = new IntersectionObserver(L => { seen = L.at(-1).isIntersecting; care(); }, { threshold: .15 }); watch.observe(film); ends.push(watch);
   }
 
+
+  /** Resolves whenever no film is on its way: START (vite.config.js) fetches the game's code and map in between. A film that could play through may still need all of a slow line, so this waits for its last byte. Not for those who save data, and not on phones. */
+  if (!phone && !navigator.connection?.saveData && !matchMedia('(prefers-reduced-data: reduce)').matches) self.LULL = async () => { await begun; while (!gone && $$('video').some(v => v.networkState === v.NETWORK_LOADING)) await new Promise(ok => setTimeout(ok, 100)); };
 
   // ---------- across the map. Units are ten metres, as in map.json; the picture is drawn anew for every step of the scroll
   const across = $('.across'), stage = $('.stage'), town = $('.town'), stops = $$('.stops li'), km = $('.km b'), plate = $('.stage .tag'), head = $('.head'), input = $('#dock'), parked = $('.parked'), road = $('.road');
@@ -100,7 +104,7 @@ self.RIDE = new Promise(ride => {
 
   // ---------- off we go
   const start = () => {
-    if (gone) return; gone = true; off.abort(); for (const e of ends) e.disconnect(); self.SINCE = performance.now(); const [x, z, to] = DAY[picked ?? now].at; self.FROM = chosen ? [chosen[1], chosen[2], undefined, true] : [x, z, to, picked !== null]; // the last says that somebody asked for this very place
+    if (gone) return; gone = true; self.LULL = null; off.abort(); for (const e of ends) e.disconnect(); self.SINCE = performance.now(); const [x, z, to] = DAY[picked ?? now].at; self.FROM = chosen ? [chosen[1], chosen[2], undefined, true] : [x, z, to, picked !== null]; // the last says that somebody asked for this very place
     const q = new URLSearchParams(location.search); q.set('ride', ''); history.pushState({ from: self.FROM }, '', '?' + q.toString().replace(/\bride=(?=&|$)/, 'ride')); // so that a reload goes back to the ride
     for (const v of $$('video')) { v.onerror = null; v.end?.(false); v.pause(); v.removeAttribute('src'); v.load(); } html.classList.remove('land'); land.remove(); scrollTo(0, 0); document.getElementById('view').focus({ preventScroll: true }); ride();
   };

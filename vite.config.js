@@ -13,16 +13,14 @@ const prints = d => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.na
 const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data'), readFileSync('tools/zip.mjs', 'utf8'), JSON.stringify([KX, KZ, gridLimit, Object.entries(bits).map(([k, T]) => [k, T.name])])].join('\n')).digest('hex').slice(0, 10);
 /** The game's code travels zipped as well, and the page opens it: a few lines in the page fetch it, ask for the map, and start the game. An import map gives the unzipped copy to the other parts that ask for it. If any of that fails, the plain file is used. */
 const START = (app, data) => `(async () => { ${WORLD ? `self.WORLD = '${WORLD}';` : ''} ${COUNT}
-  await self.RIDE;
+  const early = f => new Promise(ok => document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: f, onload: ok, onerror: ok }))), files = ['./assets/${app}.z', ...['ground', 'buildings', 'streets', 'layout'].map(n => './${data}/' + n + '.z')]; let off = false;
+  if (self.LULL) (async () => { while (!off && files.length) { await LULL(); if (!off) await early(files.shift()); } })(); // a head start while somebody looks at the page: one file at a time, and only downloads. Each is asked for once. Chrome hands on one that failed as well, so whoever needs it asks again (src/net.js does)
+  await self.RIDE; off = true; files.forEach(early);
   const at = self.APP = new URL('./assets/${app}.js', document.baseURI).href;
   if (self.SINCE) fetch('./assets/${app}.z', { method: 'HEAD', cache: 'no-store' }).then(r => r.status === 404 && location.reload(), () => {}); // the page was left open and a new version has taken its place: its address is that of the ride by now, so this starts the new one, at the same spot
   if (!self.DecompressionStream) { document.querySelector('.load p').textContent = 'This browser is too old for the ride. Please update it, or try another one.'; return; }
   try {
-    const code = fetch('./assets/${app}.z', { priority: 'high' });
-    for (const n of ['ground', 'buildings', 'streets', 'layout']) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: './${data}/' + n + '.z' }));
-    const r = await code;
-    if (!r.ok) throw r.status;
-    const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const get = async () => { const r = await fetch('./assets/${app}.z', { priority: 'high' }); if (!r.ok) throw r.status; return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }, b = await get().catch(get); // the first answer may be that of a head start that was cut off
     document.head.append(Object.assign(document.createElement('script'), { type: 'importmap', textContent: JSON.stringify({ imports: { [at]: URL.createObjectURL(new Blob([b], { type: 'text/javascript' })) } }) })); } catch (e) { console.warn('zipped start failed', e); }
   await import(at);
 })().catch(e => {
