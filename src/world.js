@@ -32,13 +32,14 @@ export const forget = () => cache.clear();
 /** One detailed model that shares nothing with the city, for the album's own little stage. */
 export async function fresh(id) { if (!CAT[id]) return null; scans.clear(); /* the street lets go of the shapes it has drawn */ const c = await compile(CAT[id], 0, rest); scans.clear(); for (const p of c.list) if (p.slot !== 'extra') slim(p.geo); return c; }
 export const has = id => !!CAT[id];
-export const landmarks = () => Object.values(CAT).filter(m => m.meta?.kind === 'landmark' && m.meta.at);
+/** piece: '' for the centre, else the piece of the map (src/pieces.js) they stand in. */
+export const landmarks = (piece = '') => Object.values(CAT).filter(m => m.meta?.kind === 'landmark' && m.meta.at && (m.meta.piece || '') === piece);
 /** Map buildings that a model stands in for: their walls still stop the bike, but they are not drawn. */
-export const replaced = () => Object.assign(new Set([...HIDDEN, ...landmarks().flatMap(m => m.meta.replaces || [])]), { open: new Set(landmarks().flatMap(m => m.meta.open || [])) });
+export const replaced = (piece = '') => Object.assign(new Set([...piece ? [] : HIDDEN, ...landmarks(piece).flatMap(m => m.meta.replaces || [])]), { open: new Set(landmarks(piece).flatMap(m => m.meta.open || [])) });
 
 /** Ground that a landmark wants empty (its porch, its steps, a wing the map does not know): tells whether something stands there. */
-export function cleared() {
-  const g = new Grid(24), R = landmarks().flatMap(m => { const [x, z] = m.meta.clear ? project(...m.meta.at) : []; return (m.meta.clear || []).map(r => r.map(p => [p[0] + x, p[1] + z])); });
+export function cleared(piece = '') {
+  const g = new Grid(24), R = landmarks(piece).flatMap(m => { const [x, z] = m.meta.clear ? project(...m.meta.at) : []; return (m.meta.clear || []).map(r => r.map(p => [p[0] + x, p[1] + z])); });
   for (const r of R) { const X = r.map(p => p[0]), Z = r.map(p => p[1]); g.add(r, Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)); }
   return (x, z) => { for (const r of g.near(x, z, .1)) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; if (c) return true; } return false; };
 }
@@ -67,16 +68,16 @@ function landmark(c, x, z) {
 export class World {
   constructor(scene, streets) { this.scene = scene; this.s = streets; this.marks = []; this.first = null; this.fleets = []; this.last = null; this.busy = false; materials(); }
   /** The skyline: the far version of every landmark, one batch per material. Scanned buildings wait until you ride near. */
-  async build(say) {
-    const L = landmarks(), slots = new Map(); let i = 0; LAZY.on = true;
+  async build(say, piece = '', S = this.s) {
+    const L = landmarks(piece), slots = new Map(), had = this.marks.length; let i = 0; LAZY.on = !piece;
     for (const m of L) {
       const [x, z] = project(...m.meta.at), c = await model(m.meta.id, 1, false); i++; const q = { id: m.meta.id, meta: m.meta, x, z, near: null, far: null, ids: [], r: 12, h: 12 };
       if (c && c !== 'later') { const M = new THREE.Matrix4().makeTranslation(x, 0, z), box = new THREE.Box3(), rest = { ...c, list: [] }; for (const p of c.list) { p.geo.boundingBox ?? p.geo.computeBoundingBox(); if (p.joint === 'root') box.union(p.geo.boundingBox); if (p.joint === 'root' && p.slot !== 'extra') { if (!slots.has(p.slot)) slots.set(p.slot, []); slots.get(p.slot).push([p, M, q]); } else rest.list.push(p); } if (rest.list.length) { q.far = landmark(rest, x, z); this.scene.add(q.far); } if (!box.isEmpty()) { const s = box.getSize(new THREE.Vector3()), e = box.getCenter(new THREE.Vector3()); q.ball = new THREE.Sphere(new THREE.Vector3(x + e.x, e.y, z + e.z), s.length() / 2); q.cx = x + e.x; q.cz = z + e.z; q.r = Math.hypot(s.x, s.z) / 2; q.h = box.max.y; } }
       else q.lazy = true; q.cx ??= x; q.cz ??= z; q.reach = q.lazy ? 330 : Math.max(200, Math.min(620, q.r * 1.4 + q.h * 1.4)); q.sight = 420 + q.h * 28 + q.r * 5; this.marks.push(q);
-      for (const ring of m.meta.solid || []) for (let j = 0; j < ring.length; j++) { const a = ring[j], b = ring[(j + 1) % ring.length]; this.s.wall(a[0] + x, a[1] + z, b[0] + x, b[1] + z); } if (i % 3 === 0) { say?.(i / L.length); await rest(); }
+      for (const ring of m.meta.solid || []) for (let j = 0; j < ring.length; j++) { const a = ring[j], b = ring[(j + 1) % ring.length]; S.wall(a[0] + x, a[1] + z, b[0] + x, b[1] + z); } if (i % 3 === 0) { say?.(i / L.length); await rest(); }
     } LAZY.on = false; const M = materials();
     for (const [slot, list] of slots) { let n = 0; for (const [p] of list) n += p.geo.attributes.position.count; const b = new THREE.BatchedMesh(list.length, n, 0, M[slot]); b.castShadow = !M[slot].userData.noShadow; b.receiveShadow = true; b.sortObjects = b.perObjectFrustumCulled = slot === 'clear' || slot === 'water'; b.name = 'far:' + slot; b.intersectsFrustum = f => f !== SUN || this.shades(f, b); if (b.castShadow) this.first ??= b; for (const [p, at, q] of list) { const id = b.addInstance(b.addGeometry(p.geo)); b.setMatrixAt(id, at); q.ids.push([b, id]); p.geo.dispose(); } this.scene.add(b); }
-    for (const q of this.marks) cache.delete(q.id + 1 + false); return this;
+    for (const q of this.marks.slice(had)) cache.delete(q.id + 1 + false); this.last = null; return this;
   }
   async add(id, list, o) { if (!CAT[id]) return null; const f = await new Fleet(this.scene, id, list, o).load(); if (f) this.fleets.push(f); return f; }
   show(q, on) { if (q.on === on) return; q.on = on; if (q.far) q.far.visible = on; }

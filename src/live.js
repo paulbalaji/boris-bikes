@@ -53,6 +53,8 @@ export class LiveRoads {
     for (const q of M.spots) { if (q.shut) for (const b of barriers(S, q.shut, M.closed)) put(b, S.height(b.x, b.z)); else if (q.works) { const b = this.kerb(...q.at[0]); if (b) put(b, S.height(b.x, b.z)); } }
     this.works = L; fleet.list = L.length ? [...this.base, ...L] : this.base; fleet.regrid(); fleet.dirty = true;
   }
+  /** Another piece of the map is there: closures and queues that were off its edge now count, and its docks fill up. works: the road works that always stand there. */
+  widen(works) { const f = this.L?.world.fleets.find(f => f.id === 'road_works'); if (this.base && this.base !== f?.list) this.base = [...this.base, ...works]; this.apply(); }
   /** Room on the pavement for road works near a place. */
   kerb(x, z) {
     const S = this.L.streets, g = S.nearest(x, z, 60, 6); if (!g) return null; for (let i = 0; i < 24; i++) { const a = g.s + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * 3; if (a < 4 || a > S.len[g.e] - 4) continue; const o = S.at(g.e, a), d = S.w[g.e] / 2 + 2; for (const k of [1, -1]) { const px = o.x - o.dz * d * k, pz = o.z + o.dx * d * k; if ([[0, 0], [2, 0], [-2, 0], [0, 1.2], [0, -1.2]].every(([u, v]) => { const p = { x: px + o.dx * u - o.dz * v, z: pz + o.dz * u + o.dx * v }; return S.surface(p.x, p.z) >= 1 && !S.resolve(p, .5); }) && !S.posts.near(px, pz, 3).some(p => Math.hypot(p[0] - px, p[1] - pz) < 2.6 + p[2])) return { x: px, z: pz, yaw: Math.atan2(o.dz, o.dx), e: g.e }; } } return null;

@@ -14,7 +14,9 @@ import { openLists } from '../src/road/open.js';
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 const dirs = fs.readdirSync('dist').filter(n => n.startsWith('data-'));
 assert.equal(dirs.length, 1);
-for (const name of ['ground', 'buildings', 'streets']) {
+const pieces = fs.readdirSync('public/data', { withFileTypes: true }).filter(d => d.isDirectory() && fs.existsSync(`public/data/${d.name}/streets.json`)).map(d => d.name + '/');
+assert.ok(pieces.includes('east/'));
+for (const name of ['', ...pieces].flatMap(at => ['ground', 'buildings', 'streets'].map(n => at + n))) {
   const source = pack(name), path = `dist/${dirs[0]}/${name}.z`;
   const built = readPack(gunzipSync(fs.readFileSync(path)), path);
   for (const [key, section] of Object.entries(built.head.sections)) {
@@ -27,8 +29,11 @@ for (const name of ['ground', 'buildings', 'streets']) {
 
 // Every street shares one length table. Check both ends of each edge and
 // the bends in between, independent of how the table is indexed.
+// Then the same again with the other pieces joined on.
 const streets = new Streets(pack('streets'), null, [], pack('ground'));
-for (let e = 0; e < streets.n; e++) {
+for (const at of ['', ...pieces]) {
+ if (at) { const own = pack(at + 'streets'), n = streets.n, joins = own.head.join; assert.ok(joins.length > 20); streets.extend(new Streets(own, null, [], pack(at + 'ground')), joins); assert.ok(streets.n > n); }
+ for (let e = 0; e < streets.n; e++) {
   const p = streets.pts.of(e);
   let distance = 0;
   for (let k = 0; k < p.length; k += 2) {
@@ -36,14 +41,17 @@ for (let e = 0; e < streets.n; e++) {
     const { x, z } = streets.at(e, distance);
     assert.ok(Math.hypot(x - p[k], z - p[k + 1]) < 1e-8, `street ${e} point ${k / 2}`);
   }
+ }
 }
 console.log(streets.n, 'street paths match');
 
-const green = JSON.parse(fs.readFileSync('public/data/green.json'));
-const file = `dist/${dirs[0]}/green.z`;
-const built = readPack(gunzipSync(fs.readFileSync(file)), file);
-for (const key of ['trees', 'plants']) {
-  assert.ok(bytes(built.get(key)).equals(Buffer.from(green[key], 'base64')), key);
+for (const at of ['', ...pieces]) {
+  const green = JSON.parse(fs.readFileSync(`public/data/${at}green.json`));
+  const file = `dist/${dirs[0]}/${at}green.z`;
+  const built = readPack(gunzipSync(fs.readFileSync(file)), file);
+  for (const key of ['trees', 'plants']) {
+    assert.ok(bytes(built.get(key)).equals(Buffer.from(green[key], 'base64')), key);
+  }
 }
 console.log('greenery rows match');
 

@@ -1,4 +1,5 @@
 // Streets, pavements, parks, kerbs, the Thames and its bridges. How they look close up is in src/road/.
+import { whole } from './step.js';
 import * as THREE from 'three';
 import { U } from './data.js';
 import { roadMat, paveMat, kerbMat } from './road/shade.js';
@@ -106,15 +107,17 @@ function groundLayer(material, tiles) {
   return batch;
 }
 
-export function buildGround(pack, T, scene) {
-  const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); scene.add(group);
+/** beside: another piece of the map, next to one that lies there already. It brings no land beyond the edge of its own. */
+export const buildGround = (...a) => whole(groundSteps(...a));
+export function* groundSteps(pack, T, scene, beside) {
+  const { head } = pack, V = pack.get('v'), I = pack.get('i'), group = new THREE.Group(); group.visible = !beside; scene.add(group);
   const mats = [
     roadMat(T), paveMat(T),
     groundMat(T.grass, 2, { noise: T.noise, key: 'grass', rough: 1, puddle: '0.', vary: '.6 + .9 * n1.r' }),
     groundMat(T.gravel, 2, { noise: T.noise, key: 'gravel', rough: 1 }),
   ];
   const layers = mats.map(() => []);
-  const Y = [0, KERB, KERB + .015, KERB + .005], tiles = new Map(), cross = findKerbs(pack), ramps = new Map(); // dropped kerbs, listed under every tile they touch
+  const Y = [0, KERB, KERB + .015, KERB + .005], tiles = new Map(), cross = findKerbs(pack); yield; const ramps = new Map(); // dropped kerbs, listed under every tile they touch
   for (const c of cross) for (const r of c.side) if (r?.ramp) for (const k of new Set([[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([a, b]) => Math.floor((r.x + a) / head.tile) + ',' + Math.floor((r.z + b) / head.tile)))) { if (!ramps.has(k)) ramps.set(k, []); ramps.get(k).push(r); }
   for (const t of head.tiles) {
     const [tx, tz] = t, rec = { tx, tz, layers: [] };
@@ -142,16 +145,16 @@ export function buildGround(pack, T, scene) {
       g.setIndex(new THREE.BufferAttribute(p.length / 3 > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1));
       layers[k].push({ geometry: g, origin: new THREE.Vector3(tx * head.tile, 0, tz * head.tile) });
     }
-    tiles.set(tx + ',' + tz, rec);
+    tiles.set(tx + ',' + tz, rec); if (tiles.size % 8 === 0) yield;
   }
   layers.forEach((tiles, k) => { if (tiles.length) group.add(groundLayer(mats[k], tiles)); });
   // kerbstones, gathered for blocks of three by three tiles. Paint, ironwork and the rest come later, from src/road/index.js
-  const K = pack.lines('kerb'), stones = kerbMat(), kb = new Map(); for (const t of head.tiles) { const k = Math.floor(t[0] / 3) + ',' + Math.floor(t[1] / 3); if (!kb.has(k)) kb.set(k, new Kerbs()); const r = ramps.get(t[0] + ',' + t[1]) || []; for (let i = t[18]; i < t[18] + t[19]; i++) kb.get(k).add(K.of(i), r); }
-  kb.forEach(k => group.add(k.mesh(stones, KERB))); const put = (S, mat, order = 1) => { if (!S.i.length) return; const m = new THREE.Mesh(S.geo(), mat); m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
+  const K = pack.lines('kerb'), stones = kerbMat(), kb = new Map(); for (const t of head.tiles) { const k = Math.floor(t[0] / 3) + ',' + Math.floor(t[1] / 3); if (!kb.has(k)) kb.set(k, new Kerbs()); const r = ramps.get(t[0] + ',' + t[1]) || []; for (let i = t[18]; i < t[18] + t[19]; i++) kb.get(k).add(K.of(i), r); yield; }
+  for (const k of kb.values()) { group.add(k.mesh(stones, KERB)); yield; } const put = (S, mat, order = 1) => { if (!S.i.length) return; const m = new THREE.Mesh(S.geo(), mat); m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
   // water, bridges, embankment
   const raw = (k, y, mat, shadow) => { const v = pack.get(k + '.v'), n = v.length / 2; if (!n) return; const p = new Float32Array(n * 3), nn = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = v[i * 2]; p[i * 3 + 1] = y; p[i * 3 + 2] = v[i * 2 + 1]; nn[i * 3 + 1] = mat.down ? -1 : 1; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(pack.get(k + '.i')), 1)); const m = new THREE.Mesh(g, mat); m.receiveShadow = !!shadow; group.add(m); return m; };
   const water = waterMat(T, true), pond = waterMat(T, false); const riverMesh = raw('river', WATER, water, true); raw('pond', -.45, pond, true);
-  const wall = wallMat(T);
+  yield; const wall = wallMat(T);
   const E = new Strips(), B = pack.lines('bank'); for (let i = 0; i < B.n; i++) { const l = B.of(i); E.add(l, .2, 1.05, .2, WATER - 1); E.add(l, -.2, 1.05, -.2, -.1); E.add(l, -.26, 1.05, .26, 1.05); E.add(l, .26, 1.05, .26, .9); E.add(l, -.26, 1.05, -.26, .9); }
   const P = pack.lines('parapet'); for (let i = 0; i < P.n; i++) { const l = P.of(i); for (const o of [.16, -.16]) E.add(l, o, 1.08, o, -1.5); E.add(l, -.22, 1.08, .22, 1.08); E.add(l, .22, 1.08, .22, .96); E.add(l, -.22, 1.08, -.22, .96); }
   const PE = pack.lines('pondedge'); for (let i = 0; i < PE.n; i++) { const l = PE.of(i); E.add(l, 0, KERB, 0, -.7); }
@@ -161,8 +164,8 @@ export function buildGround(pack, T, scene) {
   const iron = girder(), arch = vault(), RS = new Strips(), R = pack.lines('railedge'); for (let i = 0; i < R.n; i++) { const l = R.of(i); RS.add(l, 0, 7.9, 0, 5.4); RS.add(l, -.12, 7.9, .12, 7.9); }
   const rm = put(RS, iron, 0); rm.castShadow = true; raw('rail', 5.45, arch); const top = raw('rail', 6.9, groundMat(T.gravel, 2, { noise: T.noise, key: 'ballast', color: 0x8b8378 }), true); top.castShadow = true;
   // land beyond the edge of the data, under everything
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f716c, roughness: 1 })); far.position.y = WATER - 9; group.add(far);
-  return { group, stones, tiles, cross, V, I, tile: head.tile, bounds: head.bounds, water, pond, river: riverMesh, keepIn: keeper(head), update(dt) { this.road?.update(dt); } };
+  if (!beside) { const far = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6f716c, roughness: 1 })); far.position.y = WATER - 9; group.add(far); }
+  return { group, stones, tiles, cross, V, I, tile: head.tile, bounds: [...head.bounds], areas: [head.area], water, pond, river: riverMesh, keepIn: keeper([head.area]), /** Another piece is there to ride in: the edge goes round both. */ widen(g) { const a = this.bounds, b = g.bounds; for (const i of [0, 1]) { a[i] = Math.min(a[i], b[i]); a[i + 2] = Math.max(a[i + 2], b[i + 2]); } this.areas.push(...g.areas); this.keepIn = keeper(this.areas); }, update(dt) { this.road?.update(dt); } };
 }
 
 /** Plate girders of a railway bridge: stiffeners, flanges and rivets, streaked with rust. uv.x runs along in metres. */
@@ -182,12 +185,18 @@ function vault() {
     brick *= .3 + .42 * cos(a * 3.1416); vec3 steel = vec3(.075, .09, .088) * (1. + .25 * step(.47, abs(a))); diffuseColor.rgb = mix(brick, steel, g);`); };
   m.customProgramCacheKey = () => 'vault'; return m;
 }
-/** Holds the rider 6 m inside the outline of the ride area, which need not be a rectangle. */
-function keeper(head) {
-  const A = head.area; if (!A) return () => {}; const n = A.length;
+/** Holds the rider 6 m inside the outline of the ride area, which need not be a rectangle and may be made of several that share a border. */
+export function keeper(areas) {
+  areas = areas.filter(Boolean); if (!areas.length) return () => {};
+  const E = areas.map(A => { const n = A.length, s = Math.sign(A.reduce((q, [x, z], i) => { const [u, w] = A[(i + 1) % n]; return q + x * w - u * z; }, 0)) || 1; return A.map((a, i) => ({ a, b: A[(i + 1) % n], s })); }), on = (p, { a, b }) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L; return Math.abs((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / L < .5 ? Math.max(0, Math.min(L, t)) / L : null; };
+  // a border that two areas share is no border: only what is left of each side holds
+  const own = [], shared = []; E.forEach((L, i) => { for (const e of L) { let left = [[0, 1]]; for (const [j, M] of E.entries()) if (j !== i) for (const f of M) { const u = on(f.a, e), v = on(f.b, e); if (u === null || v === null || Math.abs(u - v) < 1e-6) continue; const lo = Math.min(u, v), hi = Math.max(u, v); shared.push([lo, hi, e]); left = left.flatMap(([p, q]) => [[p, Math.min(q, lo)], [Math.max(p, hi), q]].filter(([a, b]) => b - a > 1e-6)); } const at = t => [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t]; for (const [p, q] of left) own.push([...at(p), ...at(q), e.s]); } });
+  const seam = shared.map(([lo, hi, e]) => { const at = t => [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t]; return { a: at(lo), b: at(hi) }; });
   return p => {
     let c = false, b = 1e9, bx = 0, bz = 0, nx = 0, nz = 0;
-    for (let i = 0, j = n - 1; i < n; j = i++) { const [x0, z0] = A[j], [x1, z1] = A[i], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / L / L)), x = x0 + dx * t, z = z0 + dz * t, d = Math.hypot(p.x - x, p.z - z); if (d < b) { b = d; bx = x; bz = z; nx = -dz / L; nz = dx / L; } if (z1 > p.z !== z0 > p.z && p.x < (x0 - x1) * (p.z - z1) / (z0 - z1) + x1) c = !c; }
-    if (c && b >= 6) return; const s = keeper.side ??= Math.sign(A.reduce((q, [x, z], i) => { const [u, w] = A[(i + 1) % n]; return q + x * w - u * z; }, 0)) || 1; p.x = bx + nx * s * 6; p.z = bz + nz * s * 6;
+    for (const A of areas) { let q = false; for (let i = 0, j = A.length - 1; i < A.length; j = i++) { const [x0, z0] = A[j], [x1, z1] = A[i]; if (z1 > p.z !== z0 > p.z && p.x < (x0 - x1) * (p.z - z1) / (z0 - z1) + x1) q = !q; } c ||= q; }
+    c ||= seam.some(q => on([p.x, p.z], q) !== null && Math.hypot(...[0, 1].map(i => Math.max(Math.min(q.a[i], q.b[i]) - [p.x, p.z][i], 0, [p.x, p.z][i] - Math.max(q.a[i], q.b[i])))) < .5);
+    for (const [x0, z0, x1, z1, s] of own) { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / L / L)), x = x0 + dx * t, z = z0 + dz * t, d = Math.hypot(p.x - x, p.z - z); if (d < b) { b = d; bx = x; bz = z; nx = -dz / L * s; nz = dx / L * s; } }
+    if (c && b >= 6) return; p.x = bx + nx * 6; p.z = bz + nz * 6;
   };
 }
