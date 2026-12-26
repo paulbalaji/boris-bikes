@@ -62,7 +62,9 @@ export class LiveRoads {
   /** Every frame, with the rider's place: a new answer, and what waits until nobody is looking. */
   tick(x, z) {
     if (this.fresh) this.apply(); const { traffic, game, props } = this.L, here = { x, z }, jump = Math.hypot(x - this.x, z - this.z) > 60, unseen = q => jump || traffic.unseen(q, here); this.x = x; this.z = z;
-    const first = this.L.streets.postData.length; for (const [k, q] of this.wait) if (Math.abs(q.x - x) < 330 && Math.abs(q.z - z) < 330 && unseen(q)) { this.wait.delete(k); this.raise(k, q); } // only where the rider is: to find the kerb takes a picture of the ground there, 3 ms for each piece of the map
+    const first = this.L.streets.postData.length; for (let [k, q] of this.wait) if (Math.abs(q.x - x) < 330 && Math.abs(q.z - z) < 330) { // only where the rider is: to find the kerb takes a picture of the ground there, 3 ms for each piece of the map
+      if (q.side) { q = this.kerb(q.x, q.z); q ? this.wait.set(k, q) : this.wait.delete(k); } /* from now on it waits where it will stand, some way from where TfL reports it */ if (q && unseen(q) && Math.hypot(q.x - x, q.z - z) > 6) { this.wait.delete(k); this.raise(k, q); }
+    }
     if (this.L.streets.postData.length > first) this.show(first);
     for (const d of this.todo) if (game.docked?.d !== d && unseen(d)) { this.todo.delete(d); this.fill(d); if (props.dockBikes) props.dockBikes.dirty = true; }
   }
@@ -79,20 +81,20 @@ export class LiveRoads {
   }
   /** Another piece of the map is there: closures and queues that were off its edge now count, and its docks fill up. works: the road works that always stand there. */
   widen(works) { if (this.base) this.base = [...this.base, ...works]; this.last = null; this.apply(); }
-  raise(key, q) {
-    const S = this.L.streets, b = q.side ? this.kerb(q.x, q.z) : { ...q, y: S.height(q.x, q.z) }; if (!b) return; const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-    this.works.push({ ...b, key, id: this.n++, state: {}, posts: [0, -1.3, 1.3].map(a => S.post(b.x + c * a, b.z + s * a, 1.15)) }); // the middle one first: it turns back whoever got in between the others
+  raise(key, b) {
+    const S = this.L.streets, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+    this.works.push({ ...b, y: b.y ?? S.height(b.x, b.z), key, id: this.n++, state: {}, posts: [0, -1.3, 1.3].map(a => S.post(b.x + c * a, b.z + s * a, 1.15)) }); // the middle one first: it turns back whoever got in between the others
   }
   /** Lets the drawing and the physics know: the posts from number first on are new. */
   show(first) { this.L.traffic.people.falls?.relay(first); const f = this.L.world.fleets.find(f => f.id === 'road_works'); if (!f) return; this.base ??= f.list; f.list = [...this.base, ...this.works]; f.regrid(); f.dirty = true; }
-  /** Room on the pavement for road works near a place: clear of walls, posts, crossings, bus stops and docks. */
+  /** Room on the pavement for road works near a place: clear of walls, posts, crossings, bus stops, docks and what waits to be put up. */
   kerb(x, z) {
     const { streets: S, traffic, world } = this.L, g = S.nearest(x, z, 60, 6), keep = world.fleets.filter(f => f.id === 'bus_stop' || f.id === 'dock_point'); if (!g) return null;
     for (let i = 0; i < 24; i++) {
       const a = g.s + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * 3; if (a < 4 || a > S.len[g.e] - 4) continue; const o = S.at(g.e, a), d = S.w[g.e] / 2 + 2;
       for (const k of [1, -1]) {
         const px = o.x - o.dz * d * k, pz = o.z + o.dx * d * k, from = q => Math.hypot(q.x - px, q.z - pz);
-        if (S.posts.near(px, pz, 4).some(i => from({ x: S.postData[i], z: S.postData[i + 1] }) < 2.9 + S.postData[i + 2]) || keep.some(f => f.grid.near(px, pz, 4.5).some(q => from(q) < 4.5))) continue;
+        if (S.posts.near(px, pz, 4).some(i => from({ x: S.postData[i], z: S.postData[i + 1] }) < 2.9 + S.postData[i + 2]) || keep.some(f => f.grid.near(px, pz, 4.5).some(q => from(q) < 4.5)) || [...this.wait.values()].some(q => !q.side && from(q) < 5)) continue;
         if (traffic.people.cross.near(px, pz, 16).some(q => Math.abs((px - q.x) * q.c + (pz - q.z) * q.s) < 4.5 && Math.abs((pz - q.z) * q.c - (px - q.x) * q.s) < q.w / 2 + 4)) continue;
         if ([[0, 0], [2, 0], [-2, 0], [0, 1.2], [0, -1.2]].every(([u, v]) => { const p = { x: px + o.dx * u - o.dz * v, z: pz + o.dz * u + o.dx * v }; return !S.resolve(p, .5) && S.surface(p.x, p.z) >= 1; })) return { x: px, y: KERB, z: pz, yaw: Math.atan2(o.dz, o.dx), e: g.e };
       }
