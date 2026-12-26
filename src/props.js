@@ -5,6 +5,7 @@ import { U, hash, project } from './data.js';
 import { Greenery } from './green/index.js';
 import { Grid, greenGroup, lightState } from './streets.js';
 import { KERB } from './ground.js';
+import { cleared } from './world.js';
 import { CAT } from './models/index.js';
 import { Still, VIEW } from './still.js';
 import { Parking } from './parking.js';
@@ -102,6 +103,7 @@ export class Props {
   static unpack(o) { const L = { docks: o.docks.map(([yaw, sign, s]) => ({ yaw, sign: sign || null, slots: Array.from({ length: s.length / 2 }, (_, i) => [s[i * 2], s[i * 2 + 1]]) })) }; for (const k in o) if (!['docks', 'rows', 'things'].includes(k)) L[k] = loosen(o[k]); L.rows = o.rows || []; L.things = {}; for (const k in o.things) L.things[k] = loosen(o.things[k]); return L; }
   async build(say, baked) {
     const { K, w, s: S } = this, L = baked ? Props.unpack(baked) : await this.furnish(this.layout()), at = (x, z, yaw, o = {}) => ({ x, y: KERB, z, yaw, state: {}, ...o }), add = async (id, list, o, r) => { if (!list.length) return null; if (r) for (const q of list) S.post(q.x, q.z, r); const f = await w.add(id, list, o); say?.(); return f; }; this.L = L; openLists(this, L);
+    const bare = this.bare = cleared(), keep = l => l.filter(o => !bare(o.x, o.z)); for (const k in L) if (Array.isArray(L[k]) && !['docks', 'rows', 'plaque'].includes(k)) L[k] = keep(L[k]); for (const k in L.things) L.things[k] = keep(L.things[k]); // nothing on the steps of a landmark
     for (const [id, [o, r]] of Object.entries(STREET)) { lean(id, L[id] || []); weather(await add(id, L[id] || [], o, r)); }
     this.clutter = new Clutter(this.scene);
     const posts = [], bikes = [], kio = []; K.dock.forEach((d, k) => { const q = L.docks[k], fx = Math.sin(q.yaw), fz = -Math.cos(q.yaw); d.road = S.nearest(d.x, d.z, 40); d.slots = q.slots.map(([x, z], i) => { const p = at(x, z, q.yaw, { state: { light: 0 } }), b = at(x - fx * .82, z - fz * .82, q.yaw, { gone: hash(d.id, i) > .7 }); posts.push(p); bikes.push(b); return { p, b }; }); const n = d.slots.length; if (!d.slots.some(q => q.b.gone)) d.slots[n >> 1].b.gone = true; if (n > 1 && d.slots.every(q => q.b.gone)) d.slots[0].b.gone = false; if (q.sign) kio.push(at(...q.sign, q.yaw + Math.PI)); this.docks.push(d); });

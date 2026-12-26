@@ -10,6 +10,7 @@ export const meta = {
   // landmarks only:
   at: [51.50077, -0.12462],             // the model's origin on the real map
   replaces: [28148, 28149],             // ids of map buildings the model stands in for (from tools/find.mjs --site)
+  clear: [[[x,z],[x,z],...], ...],      // OPTIONAL ground that must stay empty (steps, a porch, a wing the map lacks): lamps, benches, trees and hedges there are left out
   solid: [[[x,z],[x,z],...], ...],      // OPTIONAL footprints the bike cannot enter, relative to the origin. Replaced buildings keep theirs already.
   // animated models: state used for photographs
   demo: { speed: 1 },

@@ -36,6 +36,13 @@ export const landmarks = () => Object.values(CAT).filter(m => m.meta?.kind === '
 /** Map buildings that a model stands in for: their walls still stop the bike, but they are not drawn. */
 export const replaced = () => Object.assign(new Set([...HIDDEN, ...landmarks().flatMap(m => m.meta.replaces || [])]), { open: new Set(landmarks().flatMap(m => m.meta.open || [])) });
 
+/** Ground that a landmark wants empty (its porch, its steps, a wing the map does not know): tells whether something stands there. */
+export function cleared() {
+  const g = new Grid(24), R = landmarks().flatMap(m => { const [x, z] = m.meta.clear ? project(...m.meta.at) : []; return (m.meta.clear || []).map(r => r.map(p => [p[0] + x, p[1] + z])); });
+  for (const r of R) { const X = r.map(p => p[0]), Z = r.map(p => p[1]); g.add(r, Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)); }
+  return (x, z) => { for (const r of g.near(x, z, .1)) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; if (c) return true; } return false; };
+}
+
 /** Copies of one model, standing at fixed places (list) or moved every frame (live). Items: {x, y, z, yaw (compass, radians), scale, color, state, phase, gone}. */
 export class Fleet {
   constructor(scene, id, list, o = {}) { this.id = id; this.o = { near: 40, far: 320, maxNear: 40, maxFar: 600, ...o }; this.scene = scene; this.list = list; if (!this.o.live) this.regrid(); }
