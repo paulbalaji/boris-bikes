@@ -68,7 +68,7 @@ export class Props {
   widen(P, e0) {
     for (const [f, list, g] of P.joins) { for (const q of list) f.list.push(q); f.grid.join(g); f.dirty = true; } for (const f of P.stills || []) { f.scene = this.scene; this.stills.push(f); } this.clutter.widen(P.clutter); this.green.widen(P.green);
     for (const k in P.K) for (const o of P.K[k]) (this.K[k] ??= []).push(o); this.lampGrid.join(P.lampGrid); this.sigGrid.join(P.sigGrid);
-    for (const d of P.docks) { if (d.road) d.road.e += e0; this.docks.push(d); } this.parking.widen(P.parking, e0); for (const q of P.ponds || []) this.ponds.push(q); this.last = null; for (const f of [this.dockPosts, this.dockBikes]) if (f) f.dirty = true;
+    for (const d of P.docks) { if (d.road) d.road.e += e0; this.docks.push(d); } const bins = P.L.things.trade_bin; if (bins) (this.L.things.trade_bin ??= []).push(...bins); /* the fox looks for them; the other bins are in crowds that share their list with L */ this.parking.widen(P.parking, e0); for (const q of P.ponds || []) this.ponds.push(q); this.last = null; for (const f of [this.dockPosts, this.dockBikes]) if (f) f.dirty = true;
   }
   near(list, r = 14) { const L = list.map(q => project(q[0], q[1])); return o => L.some(([x, z]) => Math.abs(x - o.x) < r && Math.abs(z - o.z) < r); }
   /** The house front that a place looks out of: a point on the wall, facing the street. */
