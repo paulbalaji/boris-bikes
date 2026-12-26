@@ -1,6 +1,6 @@
 // Films the riders of the landing page (src/film/riders.js) inside the real game.
 //   node tools/riders.mjs still r-westminster@2 ...      pictures to look at -> work/riders/ (--set '{"ev":.4}' tries other values)
-//   node tools/riders.mjs film [ids]                     the films -> work/riders/<id>.mkv, then public/landing/ in two sizes and as AV1
+//   node tools/riders.mjs film [ids]                     the films -> work/riders/<id>.mkv, then public/landing/ in two sizes, each as H.264 and AV1
 //   node tools/riders.mjs pack [ids]                     only the last step
 //   node tools/riders.mjs pictures [ids]                  first pictures, portraits, the places on the map (still s-albert@1 ...) and the reels
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { spawn, execFileSync } from 'node:child_process'; import sharp from 'sharp'; import { open } from './chrome.mjs'; import { serve, ROOT } from './serve.mjs';
@@ -13,11 +13,15 @@ async function rig() {
 }
 // one frame at a time and in order; slower than tools/film.mjs, and simpler
 const roll = (g, o, list) => g.p.evaluate(async ([url, o, list]) => { const F = window.FILM, buf = new Uint8Array(o.w * o.h * 4); let last = null; for (const [i, f] of list.entries()) { F.draw(f, o); F.print.read(buf); await last; last = fetch(url + i, { method: 'POST', mode: 'no-cors', body: buf.slice() }); } await last; }, [g.url, o, list]);
+/** What a phone held upright shows of the picture. */
+const TALL = 'crop=608:1080:1040:0';
 function pack(id) {
   const src = path.join(DIR, id + '.mkv'), n = id.slice(2), ff = a => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, ...a], { stdio: 'inherit' }); fs.mkdirSync(OUT, { recursive: true }); const color = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
   const h264 = (crf, vf, file) => ff(['-an', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(crf), '-maxrate', '4600k', '-bufsize', '9200k', '-vf', vf, '-pix_fmt', 'yuv420p', '-profile:v', 'high', ...color, '-movflags', '+faststart', path.join(OUT, file)]);
-  h264(25, 'null', `ride-${n}.mp4`); h264(26, 'crop=608:1080:1040:0,scale=608:1080:flags=lanczos', `ride-${n}-s.mp4`);
-  ff(['-an', '-c:v', 'libsvtav1', '-preset', '4', '-crf', '40', '-maxrate', '3300k', '-bufsize', '6600k', '-g', '240', '-pix_fmt', 'yuv420p10le', ...color, '-movflags', '+faststart', path.join(OUT, `ride-${n}-av1.mp4`)]); // the same picture in half the bytes, for browsers that know it
+  h264(25, 'null', `ride-${n}.mp4`); h264(26, TALL, `ride-${n}-s.mp4`);
+  // the same pictures in about half the bytes, for browsers that know AV1. A looser limit than above: busy frames suffer most from a tight one
+  const av1 = (crf, vf, file) => ff(['-an', '-c:v', 'libsvtav1', '-preset', '4', '-crf', String(crf), '-maxrate', '4600k', '-bufsize', '9200k', '-g', '240', '-vf', vf, '-pix_fmt', 'yuv420p10le', ...color, '-movflags', '+faststart', path.join(OUT, file)]);
+  av1(50, 'null', `ride-${n}-av1.mp4`); av1(45, TALL, `ride-${n}-s-av1.mp4`);
 }
 /** First pictures, portraits, the places on the map, and the reels put together from shots of the launch film (node tools/film.mjs final <shots> --fps 30 --subs 6 --size 1280x720). */
 const REELS = { sights: ['trafalgar', 'westminster', 'eye'], jobs: ['cheapside', 'soho'], wander: ['wheelie', 'battersea'] };
