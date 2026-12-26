@@ -57,11 +57,11 @@ export class Pieces {
       const pack = n => twice(() => loadPack(`./data/${id}/${n}.json`)), [gp0, bp, sp, extras, layout, open] = await Promise.all([pack('ground'), pack('buildings'), pack('streets'), json(`./data/${id}/extras.json`), MAKE === 'layout' ? null : json(`./data/${id}/layout.json`), MAKE ? null : loadOpen(id)]); mark('fetched');
       const plan = survey(bp, sp, replaced(id)); plan.catch(() => {}); // asked for again below
       const gp = await eased(landSteps(await eased(baySteps(gp0, sp, layout?.rows), breath), open), breath); mark('lawns'); await breath(true);
-      const land = p.ground = await eased(groundSteps(gp, g.T, scene, true), breath); mark('ground'); await breath(true);
-      city = p.city = buildBuildings(bp, sp, g.T, g.signs, scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 5)) await breath(true); mark('buildings');
+      const land = await eased(groundSteps(gp, g.T, scene, true), breath); mark('ground'); await breath(true);
+      city = buildBuildings(bp, sp, g.T, g.signs, scene, null, replaced(id), await plan); while (!city.step(this.quick ? 60 : 5)) await breath(true); mark('buildings');
       const S = new Streets(sp, land, city.walls, gp); city.walls.length = 0; mark('streets'); await breath(true);
       const world = await new World(scene, S).build(breath, id); mark('landmarks'); await breath(true);
-      const P = p.props = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }
+      const P = new Props(sp, scene, g.T, S, world, extras, g.props, id); P.ponds = []; { const L = gp.lines('pondedge'); for (let i = 0; i < L.n; i++) { const q = L.of(i); for (let k = 0; k < q.length; k += 2) P.ponds.push([q[k], q[k + 1]]); } }
       openThings(P, open); await P.build(breath, layout); const boats = moored(id, gp); if (boats.length) await world.add('narrowboat', boats, { near: 90, far: 700, maxNear: 3, maxFar: 14 }); mark('things'); await breath(true);
       const road = await g.ground.road.more({ ground: land, streets: S, props: P, gp, sp }, breath); mark('paint'); await breath(true);
       const map = await eased(g.map(S, gp), breath), settled = settleMore(land.group, [city.group]); mark('map'); await breath(true);
@@ -71,8 +71,8 @@ export class Pieces {
       if (lean) { await eased(sending(g.renderer, g.scene, g.camera, scene), breath); city.uploadTextures(g.renderer); } mark('sent'); await breath(true); await eased(g.streets.ready(S), breath); mark('ready'); await breath(true);
       // it is ready: from here to the end nothing waits and nothing can fail
       const { e } = g.streets.extend(S, sp.head.join); P.s = g.streets; scene.removeFromParent(); for (const o of [...scene.children]) g.scene.add(o); g.cities.push(city); settled();
-      g.world.widen(world); g.props.widen(P, e); g.ground.widen(land); g.ground.road.widen(road, e); g.traffic.people.town(P.whole, gp.get('cross'), P.bare); map(); g.ui.widen(P.docks); g.plaques()?.widen(P.L.plaque || [], extras.plaque || [], id); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); mark('joined');
-    } catch (e) { scene.removeFromParent(); scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); light?.town.dispose(); forget(); /* its models have let go of their shapes */ p.ground = p.city = p.props = null; throw e; }
+      g.world.widen(world); g.props.widen(P, e); g.ground.widen(land); g.ground.road.widen(road, e); g.traffic.people.town(P.whole, gp.get('cross'), P.bare); map(); g.ui.widen(P.docks); g.plaques()?.widen(P.L.plaque || [], extras.plaque || [], id); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); mark('joined'); if (MAKE) Object.assign(p, { ground: land, props: P }); // for the tools
+    } catch (e) { scene.removeFromParent(); scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); light?.town.dispose(); forget(); /* its models have let go of their shapes */ throw e; }
     await breath(true); const { parking } = g.props; parking.way = await eased(parking.ways(), breath); mark('ways');
   }
 }

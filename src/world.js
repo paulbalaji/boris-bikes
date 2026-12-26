@@ -80,7 +80,7 @@ export class World {
     for (const q of this.marks) cache.delete(q.id + 1 + false); this.last = null; return this;
   }
   /** Takes in the landmarks and crowds of another piece of the map, which has built them in a World of its own. */
-  widen(w) { this.marks.push(...w.marks); for (const f of w.fleets) { f.scene = this.scene; this.fleets.push(f); } this.last = null; }
+  widen(w) { w.s = this.s; /* its landmarks keep w; the streets it had are used up */ this.marks.push(...w.marks); for (const f of w.fleets) { f.scene = this.scene; this.fleets.push(f); } this.last = null; }
   async add(id, list, o) { if (!CAT[id]) return null; const f = await new Fleet(this.scene, id, list, o).load(); if (f) this.fleets.push(f); return f; }
   show(q, on) { if (q.on === on) return; q.on = on; if (q.far) q.far.visible = on; }
   // A batch sends its whole list to the graphics card whenever the list changes. So a landmark joins or leaves all of its batches at once,
