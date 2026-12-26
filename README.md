@@ -23,7 +23,7 @@ Then open http://localhost:5199. `npm run build` writes the finished site to `di
 
 It is a static site: install with `npm ci`, build with `npm run build`, publish `dist/`. It needs Node 22.12 or newer. Set `SITE_URL` to the site's full address when building (such as `https://example.com`): shared links then show the preview picture, and search engines get the page's address, a sitemap and a robots file that names it. To count visits, run your own copy of [`counter/`](counter/README.md) and set `COUNT_URL` to its address (such as `https://counter.example.com/count`); without it nothing is counted.
 
-Let browsers revalidate `index.html` on each visit. The files in `assets/` and the `data-*` folder have versioned paths and can be cached long term. Publish them before the new page. Keep the previous build available for open tabs and roll back by restoring its page. The `Dockerfile` carries one build only, so there open tabs need a reload after a new version.
+Let browsers revalidate `index.html` on each visit. The files in `assets/` and in the `data-*` and `landing-*` folders have versioned paths and can be cached long term. Publish them before the new page. Keep the previous build available for open tabs and roll back by restoring its page. The `Dockerfile` carries one build only: there a landing page left open reloads by itself when somebody starts to ride, but a ride in an open tab needs a reload after a new version.
 
 To let people see each other ride, use the `Dockerfile` instead: it serves the site and the shared London from one small service. See [`world/`](world/README.md).
 

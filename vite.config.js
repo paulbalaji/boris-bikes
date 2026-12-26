@@ -15,6 +15,7 @@ const DATA = () => 'data-' + createHash('sha256').update([...prints('public/data
 const START = (app, data) => `(async () => { ${WORLD ? `self.WORLD = '${WORLD}';` : ''} ${COUNT}
   await self.RIDE;
   const at = self.APP = new URL('./assets/${app}.js', document.baseURI).href;
+  if (self.SINCE) fetch('./assets/${app}.z', { method: 'HEAD', cache: 'no-store' }).then(r => r.status === 404 && location.reload(), () => {}); // the page was left open and a new version has taken its place: its address is that of the ride by now, so this starts the new one, at the same spot
   if (!self.DecompressionStream) { document.querySelector('.load p').textContent = 'This browser is too old for the ride. Please update it, or try another one.'; return; }
   try {
     const code = fetch('./assets/${app}.z', { priority: 'high' });
@@ -34,8 +35,8 @@ function start(out, data) {
   const page = `${out}/index.html`, h = readFileSync(page, 'utf8'), tag = /<script type="module" src="\.\/assets\/(app-[\w-]+)\.js"><\/script>\s*/, app = tag.exec(h)[1], js = readFileSync(`${out}/assets/${app}.js`, 'utf8');
   writeFileSync(`${out}/assets/${app}.z`, gzipSync(js.replaceAll('import.meta.url', 'self.APP').replace(/import\(`\.\/([\w-]+\.js)`\)/g, 'import(new URL(`$1`,self.APP).href)'), { level: 9 }));
   for (const f of readdirSync(`${out}/assets`).filter(f => f.endsWith('.wasm'))) { const p = `${out}/assets/${f}`; writeFileSync(p.replace(/wasm$/, 'z'), gzipSync(readFileSync(p), { level: 9 })); rmSync(p); } // src/net.js opens it
-  for (const f of readdirSync(`${out}/assets`).filter(f => /\.(js|css)$/.test(f) && f !== app + '.js')) writeFileSync(`${out}/assets/${f}.gz`, gzipSync(readFileSync(`${out}/assets/${f}`), { level: 9 })); // the rest of the code: world/server.mjs sends these copies to browsers that take them
-  writeFileSync(page, landing(h.replace(tag, ''), out, SITE).replace('</body>', () => `<script>${START(app, data)}</script>\n</body>`));
+  const zipped = f => writeFileSync(f + '.gz', gzipSync(readFileSync(f), { level: 9 })); for (const f of readdirSync(`${out}/assets`)) if (/\.(js|css)$/.test(f) && f !== app + '.js') zipped(`${out}/assets/${f}`); // the rest of the code: world/server.mjs sends these copies to browsers that take them
+  writeFileSync(page, landing(h.replace(tag, ''), out, SITE).replace('</body>', () => `<script>${START(app, data)}</script>\n</body>`)); zipped(page);
 }
 /** Vite lists the packages it finds in the code, with their licences. These come without a package.json of their own: a decoder that three.js brings along (people/crowd.js), and the typefaces. */
 const CARRIED = { 'meshoptimizer (meshopt_decoder.module.js in three)': 'node_modules/meshoptimizer/LICENSE.md', 'Cabin': 'src/fonts/cabin-licence.txt', 'Archivo Narrow': 'src/fonts/archivo-narrow-licence.txt' };
