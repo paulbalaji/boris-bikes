@@ -52,13 +52,14 @@ export function barriers(S, shut, closed, cross) {
 
 export class LiveRoads {
   constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.told = new Set(); this.works = []; this.wait = new Map(); this.todo = new Set(); this.n = 900; this.x = this.z = 1e9; if (this.there) this.ask(); }
+  /** Times are counted from when the page was opened: somebody may set the clock. */
   async ask() {
     this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.status === 204) { this.there = false; this.data = null; this.fresh = true; return; } /* this server has none */ if (r.ok) j = await r.json(); } catch {}
-    if (j?.usual) { this.data = j; this.heard = Date.now(); this.fresh = true; } else if (this.data && Date.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
-    this.due = Date.now() + (j?.usual && !Object.values(j).includes(null) ? EVERY : AGAIN) * (.9 + Math.random() * .2);
+    if (j?.usual) { this.data = j; this.heard = performance.now(); this.fresh = true; } else if (this.data && performance.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
+    this.due = performance.now() + (j?.usual && !Object.values(j).includes(null) ? EVERY : AGAIN) * (.9 + Math.random() * .2);
   }
   /** once the map is there */
-  begin(L, on) { this.L = L; this.on = on; this.apply(); for (const d of this.todo) this.fill(d); this.todo.clear(); if (this.there) setInterval(() => { if (!document.hidden && Date.now() > this.due) this.ask(); }, 15e3); } // a tab that was hidden for hours asks soon after somebody looks at it again
+  begin(L, on) { this.L = L; this.on = on; this.apply(); for (const d of this.todo) this.fill(d); this.todo.clear(); if (this.there) setInterval(() => { if (!document.hidden && performance.now() > this.due) this.ask(); }, 15e3); } // a tab that was hidden for hours asks soon after somebody looks at it again
   /** Every frame, with the rider's place: a new answer, and what waits until nobody is looking. */
   tick(x, z) {
     if (this.fresh) this.apply(); const { traffic, game, props } = this.L, here = { x, z }, jump = Math.hypot(x - this.x, z - this.z) > 60, unseen = q => jump || traffic.unseen(q, here); this.x = x; this.z = z;
@@ -66,7 +67,7 @@ export class LiveRoads {
       if (q.side) { q = this.kerb(q.x, q.z); q ? this.wait.set(k, q) : this.wait.delete(k); } /* from now on it waits where it will stand, some way from where TfL reports it */ if (q && unseen(q) && Math.hypot(q.x - x, q.z - z) > 6) { this.wait.delete(k); this.raise(k, q); }
     }
     if (this.L.streets.postData.length > first) this.show(first);
-    for (const d of this.todo) if (game.docked?.d !== d && unseen(d)) { this.todo.delete(d); this.fill(d); if (props.dockBikes) props.dockBikes.dirty = true; }
+    for (const d of this.todo) if (game.docked?.d !== d && unseen(d) && d.slots.every(s => unseen(s.b))) { this.todo.delete(d); this.fill(d); if (props.dockBikes) props.dockBikes.dirty = true; }
   }
   follow(on) { this.on = on; this.apply(); }
   apply() {
