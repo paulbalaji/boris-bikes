@@ -102,7 +102,7 @@ function heard(r, data, binary) {
   if (m.t === 'fall') fall(r, m, now);
   if (m.t === 'calm') r.calm = !!m.on;
   if (m.t === 'knock' && r.at) { const o = knock(r, m, now, say); if (o) tag.knocked(r, o, now); }
-  if (m.t === 'bell' && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of r.eyes) say(o, { t: 'bell', id: r.id }); }
+  if ((m.t === 'bell' || m.t === 'sorry') && r.at && now - (r.rang || 0) > 250) { r.rang = now; for (const o of r.eyes) say(o, { t: m.t, id: r.id }); }
 }
 
 /** The riders nearest to the one that tick() is at, and how far each is. put() moves those further than k down from place i and sets o there, behind any that are just as far. */

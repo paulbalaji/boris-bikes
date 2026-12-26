@@ -71,6 +71,6 @@ Places are binary (`wire.mjs`); the rest is JSON. A place also says whether the 
 | server | `knock` `{by, id, vx, vz, nx, nz}` | it counts: `id` comes off. Sent to the two of them |
 | server | `miss` `{id}` | it does not count |
 | server | `tag` `{it, name, left, n}` | who is it, seconds to go, how many play. `it: 0` ends it, with `lost` (whose number) if time ran out or `alone` if nobody was left |
-| both | `bell` | rung, and heard by those nearby |
+| both | `bell`, `sorry` | rung or said, and heard by those nearby |
 
 A rider can still send false places if they set out to. They could turn up in odd spots, and could knock over riders close to where they claim to be, though no faster than twice a second and never somebody who is left alone. In the same way they could send false pedestrians near themselves, or knock over people within 70 m.

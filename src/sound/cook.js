@@ -62,6 +62,18 @@ function throat(sr, pts, { harm = 1, rough = 0, noise = 0, mouth = [], flutter =
   return mouth.length ? mix(...mouth.map(([f, q, g]) => [bq(d, sr, 'bp', f, q, true), g])) : d;
 }
 
+// "Sorry": [seconds, three notes of the mouth (Hz), voice, hiss, breath, pitch]. An s, an open o, the tongue drawn back for the r, and a long y that falls.
+const SORRY = [[0, 480, 1150, 2500, 0, 0, 0, 1], [.03, 480, 1150, 2500, 0, .8, 0, 1], [.1, 500, 1100, 2500, 0, 1, 0, 1.02], [.135, 540, 1000, 2500, .25, .12, .3, 1.04], [.16, 590, 930, 2500, 1, 0, .1, 1.1], [.25, 580, 940, 2350, 1, 0, .06, 1.24], [.32, 400, 1130, 1620, .75, 0, .05, 1.16], [.36, 370, 1300, 1700, .72, 0, .05, 1.08], [.43, 310, 2150, 2750, .9, 0, .06, .98], [.56, 290, 2250, 2900, .7, 0, .08, .86], [.66, 300, 2200, 2850, 0, 0, .1, .8], [.7, 300, 2200, 2850, 0, 0, 0, .8]];
+/** One word, said by a voice of pitch f0 (Hz) from a mouth of some size (1 is a man's; smaller mouths sound higher). */
+function* word(seed, K, f0, size, slow = 1, sr = 24000) {
+  const r = dice(seed), n = Math.round((K.at(-1)[0] * slow + .03) * sr), d = F(n), Y = Array.from({ length: 7 }, () => [0, 0]), ring = (f, bw) => { const e = Math.exp(-Math.PI * bw / sr); return [2 * e * Math.cos(TAU * Math.min(f, sr * .46) / sr), -e * e]; }, S = [ring(6300, 1500), ring(4700, 1600)]; let k = 0, p = 0, z = 0, jit = 1, M = [], q;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr / slow; while (k < K.length - 2 && K[k + 1][0] < t) k++; if (i % 24 === 0) { const A = K[k], B = K[k + 1], u = Math.max(0, Math.min(1, (t - A[0]) / (B[0] - A[0]))), s = u * u * (3 - 2 * u); q = A.map((a, j) => a + (B[j] - a) * s); M = [[q[1], 70], [q[2], 95], [q[3], 150], [3500, 240], [4400, 320]].map(([f, w]) => ring(f * size, w)); }
+    p += f0 * q[7] * jit / sr; if (p >= 1) { p -= 1; jit = 1 + (r() - .5) * .018; } const g = p < .42 ? .5 - .5 * Math.cos(Math.PI * p / .42) : p < .58 ? Math.cos(Math.PI * (p - .42) / .32) : 0; let x = (g - z) * sr / f0 / 14 * q[4] + (r() - .5) * (q[6] * .5 + g * q[4] * .05), o = 0; z = g;
+    M.forEach(([a, b], j) => { const y = (1 - a - b) * x + a * Y[j][0] + b * Y[j][1]; Y[j][1] = Y[j][0]; Y[j][0] = x = y; }); const h = (r() - .5) * q[5]; S.forEach(([a, b], j) => { const w = Y[5 + j], y = (1 + b) * .25 * h + a * w[0] + b * w[1]; w[1] = w[0]; w[0] = y; o += y * (j ? .35 : 1); }); d[i] = x + o * .22; if (i % 4000 === 0) yield;
+  } return shot(sr, bq(d, sr, 'hp', 80, .7, true));
+}
+
 /** One version for each speed (m/s) of things laid out in metres, so a stone does not turn into a pebble as you ride faster. */
 const at = (name, speeds, f) => Object.fromEntries(speeds.map(v => [name + v, () => f(v)]));
 export const RUN = 2.1;
@@ -127,6 +139,8 @@ export const RECIPES = {
   * sparrow() { const r = dice(120), sr = 32000, pts = []; let t = 0; for (let i = 0; i < 5; i++) { const f = 2900 + r() * 700; pts.push([t, f, 0], [t + .015, f * 1.25, 1], [t + .05, f * .9, .6], [t + .08, f * .95, 0]); t += .16 + r() * .2; } pts.push([t, 3000, 0]); return shot(sr, throat(sr, pts, { harm: 2, rough: .02, seed: 121 })); },
   // ---- a fox. The vixen's scream: a hoarse shriek that climbs, tears at the top and falls away. London knows it from three in the morning
   ...Object.fromEntries([0, 1, 2].map(k => ['vixen' + k, function* () { const sr = 32000, u = [1, 1.07, .94][k], L = [.92, .74, 1.1][k], pts = [[0, 520 * u, 0], [.05, 760 * u, .55], [.16, 1080 * u, 1], [L * .45, 1190 * u, .95], [L * .7, 1010 * u, .8], [L * .88, 760 * u, .4], [L, 560 * u, 0]], a = throat(sr, pts, { harm: 13, rough: .2, noise: .75, flutter: [31 + k * 5, .42], mouth: [[1250, 2.4, 1], [2350, 3, .95], [3700, 3, .6], [5600, 2.5, .25]], seed: 201 + k }); yield; const b = throat(sr, pts.map(([t, f, g]) => [t, f * .503, g * .6]), { harm: 9, rough: .3, noise: .3, mouth: [[1150, 2, .7], [2100, 3, .5]], seed: 211 + k }); /* the torn half of the voice, an octave under */ return shot(sr, mix([a, 1], [b, .7])); }])),
+  // ---- "Sorry!" Rosie first (sorry0), then another woman and two men
+  ...Object.fromEntries([[205, 1.15, 1], [228, 1.18, 1.1], [118, 1, 1], [102, .97, 1.08]].map(([f, size, slow], k) => ['sorry' + k, () => word(231 + k, SORRY, f, size, slow)])),
   * munch() { const sr = 22050, r = dice(221), d = F(sr * 1.1); for (let i = 0; i < 5; i++) { const at = (.02 + i * .2 + r() * .03) * sr; puff(d, sr, at, .018, .8, r, .35, false); for (let j = 0; j < 4; j++) puff(d, sr, at + r() * sr * .05, .003, .7, r, .8, false); yield; } return shot(sr, bq(d, sr, 'bp', 1500, .5, true)); },
   // ---- bells of the town
   * toll() { return yield* bell(130, 329.6, 6.5, 24000, CAST); },
