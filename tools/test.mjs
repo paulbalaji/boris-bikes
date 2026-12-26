@@ -1,6 +1,6 @@
 // The robot tester. Plays the real game in headless Chrome and checks every interaction.
 //   node tools/test.mjs docks 1/3     every hire dock: arrive, dock, receipt, hire again, ride off (split in parts)
-//   node tools/test.mjs sights|starts|lanes|jobs|bells|plaques|photos|keys|buttons|panels|touch|saves|models|speed|traffic|falls|devices|spill|crashes|fox|foxlook|sky   [part/of]
+//   node tools/test.mjs sights|starts|lanes|jobs|bells|plaques|photos|keys|buttons|panels|touch|saves|models|speed|traffic|falls|devices|spill|crashes|roads|fox|foxlook|film|sky   [part/of]
 //   node tools/test.mjs report        writes docs/TEST-REPORT.md from the last results
 import fs from 'node:fs'; import path from 'node:path'; import { play } from './game.mjs'; import { ROOT } from './serve.mjs';
 const [suite, part = '1/1'] = process.argv.slice(2), [I, N] = part.split('/').map(Number), dir = path.join(ROOT, 'work/test'); fs.mkdirSync(dir, { recursive: true });
