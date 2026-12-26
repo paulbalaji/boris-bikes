@@ -24,14 +24,14 @@ self.RIDE = new Promise(ride => {
     });
   };
   let raf = 0, ran = 0; const go = () => { if (held || !seen || document.hidden || gone) return; if (playing()) front.play().catch(() => {}); raf ||= requestAnimationFrame(tick); };
-  const swap = i => { back.classList.add('on'); front.classList.remove('on'); front.onerror = null; front.pause(); [front, back] = [back, front]; back.ready = null; hold.hidden = false; front.onerror = () => { if (front.src.endsWith('-av1.mp4')) av1 = false; gone || picture(now); }; mark(i); go(); };
+  const swap = i => { back.classList.add('on'); front.classList.remove('on'); front.onerror = null; front.pause(); [front, back] = [back, front]; back.ready = poster.next = null; hold.hidden = false; front.onerror = () => { if (front.src.endsWith('-av1.mp4')) av1 = false; gone || picture(now); }; mark(i); go(); };
   /** Without a film a rider is shown as a picture for a while. False if that is missing as well, as the old files are after a new version. */
   const picture = async i => { const p = new Image(); poster.next = p.src = src(i) + '.webp'; try { await p.decode(); } catch { return false; } if (poster.next !== p.getAttribute('src')) return true; poster.previousElementSibling?.remove(); poster.src = poster.next; poster.alt = `Somebody rides a hire bike: ${DAY[i].place}`; front.classList.remove('on'); front.pause(); over = performance.now() + 8000; mark(i); return true; };
   /** The bus goes by, and behind it somebody else is riding. */
   const pass = async i => { back.currentTime = 0; const W = film.clientWidth, B = bus.offsetWidth, ms = 1900; bus.style.visibility = 'visible'; const run = bus.animate([{ transform: `translateX(${W}px)` }, { transform: `translateX(${-B}px)` }], { duration: ms, easing: 'cubic-bezier(.35, .3, .65, .7)' }); await Promise.all([run.finished.catch(() => {}), new Promise(ok => setTimeout(() => { if (!gone) swap(i); ok(); }, ms / 2))]); bus.style.visibility = 'hidden'; };
   async function change(i) {
     if (busy) { want = i; return; } if (i === now && playing()) return; busy = true; want = null; faces[i].classList.add('wait'); const ok = await load(i); faces[i].classList.remove('wait'); if (gone) return;
-    if (want === null || want === i) { if (ok) await pass(i); else if (!await picture(i) && playing()) { front.currentTime = 0; go(); } } if (gone) return;
+    if (want === null || want === i) { if (ok) await pass(i); else if (!await picture(i)) { over = Infinity; /* nothing of that rider is there: whoever is seen now stays, until somebody clicks */ if (playing()) { front.currentTime = 0; go(); } } } if (gone) return;
     busy = false; const w = want; want = null; if (w !== null && w !== now) return change(w); load(next());
   }
   const tick = () => { // only while there is something to see
