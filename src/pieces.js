@@ -8,7 +8,7 @@ import { groundSteps } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { Streets } from './streets.js';
 import { settleMore } from './settle.js';
-import { BOXES } from './outline.js';
+import { BOXES, pieceAt } from './outline.js';
 import { lean, sending } from './lean.js';
 import { Props } from './props.js';
 import { Survey, surveyed } from './facade/survey.js';
@@ -35,7 +35,7 @@ export class Pieces {
   /** Metres to a piece, 0 inside it. */
   far(p, x, z) { return Math.min(...p.boxes.map(b => gap(b, x, z))); }
   /** The piece that has x, z in it, if any. */
-  at(x, z) { return this.list.find(p => !this.far(p, x, z)); }
+  at(x, z) { const id = pieceAt(x, z); return this.list.find(p => p.id === id); }
   /** The corners of all of it, whether loaded or not: [x0, z0, x1, z1]. */
   around(b) { return this.list.flatMap(p => p.boxes).reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[2]), Math.max(a[3], q[3])], b); }
   /** Docks in the pieces that are not here yet. */

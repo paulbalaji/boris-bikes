@@ -2,6 +2,8 @@
 export const RIDE = [-3942.38, -1780.16, 4164.10, 3170.91], CUTS = [[-3942.38, -1780.16, -1933.08, 500.67], [388.03, 1668.90, 4164.10, 3170.91]];
 /** The other pieces of the map (src/pieces.js) as boxes [x0, z0, x1, z1] in metres, the same as AREAS in tools/pieces.py. */
 export const BOXES = { east: [[4164.10, -1780.16, 8529.13, 1668.90], [2847.66, -3560.32, 6104.11, -1780.16]] };
+/** Which of them x, z lies in: its id, if any. A place on the very border is in. */
+export const pieceAt = (x, z) => Object.keys(BOXES).find(id => BOXES[id].some(b => x > b[0] - .01 && x < b[2] + .01 && z > b[1] - .01 && z < b[3] + .01));
 /** Those that have been built, one after the other; empty boxes for the rest. The horizon draws nothing there. */
 export const MORE = Object.values(BOXES).flat().map(() => [1, 1, 0, 0]);
 export function cover(boxes) { for (const b of boxes) MORE.find(q => q[2] < q[0]).splice(0, 4, ...b); }
