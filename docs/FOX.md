@@ -26,4 +26,4 @@ After dark, by a dock, ring the bell three times within five seconds. The prompt
 
 Everything is saved under `fox` in the usual save, apart from the rider's progress. The scream is worked out in code like every other sound (`vixen0` to `vixen2` in `src/sound/cook.js`).
 
-Test it with `node tools/test.mjs fox`.
+Test it with `node tools/test.mjs fox`, and how it stands, steps and is filmed with `node tools/test.mjs foxlook`.
