@@ -195,7 +195,7 @@ export class Horizon {
       const n = q.data.length / (q.w * q.h), dst = this.tex[q.kind], rows = Math.min(q.h - (q.y ||= 0), n === 1 ? 480 : 120), all = q.data.subarray(q.y * q.w * n, (q.y + rows) * q.w * n), s = phone ? new THREE.DataTexture(half(all, q.w, rows, n), q.w >> 1, rows >> 1, dst.format, THREE.UnsignedByteType) : new THREE.DataTexture(all, q.w, rows, dst.format, THREE.UnsignedByteType); s.unpackAlignment = 1; dst.unpackAlignment = 1; dst.generateMipmaps = q.y + rows >= q.h; if (s.image.height) this.r.copyTextureToTexture(s, dst, null, new THREE.Vector2(0, phone ? q.y >> 1 : q.y)); s.dispose(); q.y += rows; if (q.y < q.h) return 'more'; q.data = null; }
   }
   /** A piece of the map now stands where the plain houses were. */
-  widen(boxes, roofs) { cover(boxes); this.bits(roofs); this.u.uMore.value = MORE.flat(); this.shotKey = null; this.low = 'new'; }
+  widen(boxes, roofs) { cover(boxes); this.bits(roofs); this.u.uMore.value = MORE.flat(); this.shotKey = this.sunKey = null; this.low = 'new'; }
   /** What stands on the roofs (buildings.js). */
   bits(roofs) { for (const r of roofs) this.queue.push({ kind: 'bits', ...r }); }
   /** Photographs the ring from the sun. */
