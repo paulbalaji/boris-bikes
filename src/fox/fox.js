@@ -10,7 +10,7 @@ import { Grid } from '../streets.js';
 import { FEATS, FOUND, done, rummage } from './feats.js';
 
 export const RUN = 12 / 3.6, SPRINT = 35 / 3.6; // m/s
-export const RINGS = 3, WITHIN = 5, OFFER = 'Reject modernity. Return to fox.'; // the way in: ring this often, within this many seconds, by a dock, at night
+export const RINGS = 3, WITHIN = 5, OFFER = '<kbd class="tap">E</kbd> Reject modernity. Return to fox.'; // the way in: ring this often, within this many seconds, by a dock, at night
 const SIZE = 1.12, R = .2, FAR = 1.7, LENS = .82, ASIDE = .3, EYES = .35, PAWS = .18; // how big; how wide against walls; how far back, how high and how far to the right the camera hangs, so that the fox does not hide what it is after; how high the eyes are; how far the paws are from the middle, to the front and to the back
 const quiet = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const pick = L => L[Math.floor(Math.random() * L.length)];
@@ -33,8 +33,9 @@ export class Fox {
 
   // ---- turning into a fox and back
   /** The rider rang at x, z. True once the bargain is on offer. */
-  rung(t, night, dock) { if (!night || !dock) { this.rings.length = 0; return false; } this.rings = [...this.rings.filter(q => t - q <= WITHIN), t]; if (this.rings.length < RINGS) return false; this.rings.length = 0; this.until = t + 15; this.load(); return true; }
-  offered(t) { return !this.on && t < this.until; }
+  rung(t, night, dock) { if (!night || !dock) { this.rings.length = 0; return false; } this.rings = [...this.rings.filter(q => t - q <= WITHIN), t]; if (this.rings.length < RINGS) return false; this.rings.length = 0; this.until = t + 15; this.by = dock; this.load(); return true; }
+  /** Only by the dock where she rang: riding on declines it. */
+  offered(t, dock) { return !this.on && t < this.until && dock === this.by; }
   async become() {
     if (this.on) return; this.until = 0; this.on = this.traffic.fox = this.traffic.people.fox = true; const B = this.bike, L = B.lampL; B.afoot = true; B.v = B.lean = 0; /* the other riders are told how far she leans */ B.air = B.vy = 0; this.reset(); this.saved.unlocked = true;
     this.scene.add(L, L.target); L.intensity = 0; /* the lamp goes dark but stays in the scene: one light fewer would rebuild every shader */ this.show(); this.check(); this.ui.save(); await this.load(); this.show();
