@@ -14,7 +14,7 @@ export const RINGS = 3, WITHIN = 5, OFFER = '<kbd class="tap">E</kbd> Reject mod
 const SIZE = 1.12, R = .2, FAR = 1.7, LENS = .82, ASIDE = .3, EYES = .35, PAWS = .18; // how big; how wide against walls; how far back, how high and how far to the right the camera hangs, so that the fox does not hide what it is after; how high the eyes are; how far the paws are from the middle, to the front and to the back
 const quiet = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const pick = L => L[Math.floor(Math.random() * L.length)];
-const EMPTY = { unlocked: false, bones: [], scraps: 0, bins: 0, meals: 0, intercepted: 0, screams: 0, overtaken: 0, metres: 0, docks: [], feats: [] };
+const EMPTY = { unlocked: false, bones: [], scraps: 0, bins: 0, intercepted: 0, screams: 0, overtaken: 0, metres: 0, docks: [], feats: [] };
 
 export class Fox {
   /** o: { scene, bike, streets, props, traffic, sound, ui, lean, prepare } */
@@ -85,7 +85,7 @@ export class Fox {
   munch() { this.eat = 1.1; this.bike.v = 0; this.sound.munch(); }
   bin(x, z) { if (!this.bins) { /* 14,221 of them: 1 MB that riders do without */ const L = this.props.L; this.bins = new Grid(16); for (const b of [...L.litter_bin || [], ...L.things?.wheelie_bin || [], ...L.things?.trade_bin || []]) this.bins.add(b, b.x, b.z, b.x, b.z); } let b = null, bd = 2.4; for (const q of this.bins.near(x, z, bd)) { if (this.emptied.has(q)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b; }
   /** Heads into the bin. r decides what is there. A bin stays empty until the next visit to London. */
-  scavenge(b, r = Math.random()) { const s = this.saved, what = rummage(r), [name, line] = pick(FOUND[what]); this.emptied.add(b); s.bins++; if (what === 'bone') s.scraps++; if (what === 'food') s.meals++; this.munch(); this.ui.save(); this.ui.toast(name, line, `${s.bins} ${s.bins === 1 ? 'bin' : 'bins'} scavenged`, 3200); this.check(); return what; }
+  scavenge(b, r = Math.random()) { const s = this.saved, what = rummage(r), [name, line] = pick(FOUND[what]); this.emptied.add(b); s.bins++; if (what === 'bone') s.scraps++; this.munch(); this.ui.save(); this.ui.toast(name, line, `${s.bins} ${s.bins === 1 ? 'bin' : 'bins'} scavenged`, 3200); this.check(); return what; }
   /** Passing a dock is enough. Nothing is hired, returned or paid. */
   visit(d) { const L = this.saved.docks; if (!L.includes(d.name)) { L.push(d.name); this.check(); } }
   /** A cyclist who was in front, going the same way and pedalling, is now behind. */
