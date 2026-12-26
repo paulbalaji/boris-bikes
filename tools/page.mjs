@@ -44,6 +44,9 @@ const tests = {
   async 'a film that breaks while the bus goes by gives way to its picture'() {
     const p = await page(); await plays(p, 'westminster'); await face(p, 3); await till(p, () => document.querySelector('.film video:not(.on)').readyState > 3 && document.querySelector('.bus').style.visibility === 'visible'); await p.evaluate(() => { const v = document.querySelector('.film video:not(.on)'); Object.defineProperty(v, 'error', { value: { code: 3 } }); v.play = () => Promise.reject(new Error('broken')); }); await till(p, () => /ride-tower\.webp/.test(document.querySelector('.film picture img').currentSrc)); assert.equal(await from(p), 'Tower Bridge');
   },
+  async 'a film that breaks and has no picture gives way to the next one'() {
+    const p = await page({ before: () => { const f = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = function () { return this.src.includes('westminster') ? new Promise(() => {}) : f.call(this); }; } }); await plays(p, 'westminster'); await p.evaluate(() => { const v = document.querySelector('.film video.on'); v.pause(); v.play = () => Promise.reject(new Error('broken')); v.dispatchEvent(new Event('error')); }); await till(p, () => /mall/.test(document.querySelector('.film video.on')?.src), null, 25000); assert.equal(await from(p), 'The Mall');
+  },
   async 'a picture that never comes does not hold up the film somebody chose'() {
     const p = await page({ before: () => { const f = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = function () { return this.src.includes('mall') ? new Promise(() => { self.STUCK = true; }) : f.call(this); }; }, on: { 'ride-mall': r => /mp4/.test(r.request().url()) ? r.abort() : r.fallback() } }); await plays(p, 'westminster'); await face(p, 1); await till(p, () => self.STUCK); await face(p, 3); await till(p, () => /tower/.test(document.querySelector('.film video.on')?.src), null, 20000);
   },
