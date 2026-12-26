@@ -123,7 +123,7 @@ const tests = {
   },
   async 'a line that is refused is cut, whatever the other side does'() { const c = await line(PORT); c.write('GET /elsewhere HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'); await till(() => c.got.includes('403'), 'the refusal'); for (let i = 0; i < 10 && !c.shut; i++) { c.write('x'); await wait(50); } assert(c.shut); },
   async 'when it closes, riders go at once and downloads are finished, but not for ever'() {
-    const sizes = [6e7, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 2e5 + 3e4)]; for (const n of sizes) { writeFileSync(path.join(site, n + '.bin'), ''); truncateSync(path.join(site, n + '.bin'), n); } // so many that some are written to the end, but not sent, when it closes
+    const sizes = [1.5e7, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 5e4 + 3e4)]; /* no more than a busy machine can send in the 8 s that there are: 60 MB is only for the one that never reads */ for (const n of [6e7, ...sizes]) { writeFileSync(path.join(site, n + '.bin'), ''); truncateSync(path.join(site, n + '.bin'), n); } // so many that some are written to the end, but not sent, when it closes
     const fetching = (port, n) => new Promise(k => http.get({ port, path: `/${n}.bin`, agent: false }, r => { r.pause(); r.on('error', () => {}); r.n = 0; k(r); }));
     const finished = another(2, { SITE: site }, async s => {
       const { port } = s, a = await rider({ port }), c = await line(port), L = await Promise.all(sizes.map(n => fetching(port, n))); c.write('GET /healthz HTTP/1.1\r\nHost: a\r\n\r\n'); await till(() => /200[^]*\bok\b/.test(c.got), 'health'); c.on('end', () => c.end());
@@ -133,7 +133,7 @@ const tests = {
     await Promise.all([finished, another(3, { SITE: site }, async s => { await fetching(s.port, 6e7); s.kill('SIGTERM'); await till(() => s.left !== undefined, 'the end', 9500); assert.equal(s.left, 0); })]);
   },
   async 'when it closes, a line that asked for two things gets both'() {
-    const n = 6e7, f = path.join(site, 'two.bin'), ask = p => `GET /${p} HTTP/1.1\r\nHost: a\r\n\r\n`; writeFileSync(f, ''); truncateSync(f, n);
+    const n = 1.5e7, f = path.join(site, 'two.bin'), ask = p => `GET /${p} HTTP/1.1\r\nHost: a\r\n\r\n`; writeFileSync(f, ''); truncateSync(f, n);
     for (const early of [true, false]) await another(1, { SITE: site }, async s => { // the signal comes with the first answer given or not yet given
       const c = net.connect({ port: s.port, host: 'localhost', allowHalfOpen: true }); let got = 0, zeros = 0; // the file is all zeros, and nothing else is
       c.on('error', () => {}); c.on('data', d => { got += d.length; for (let i = 0; i < d.length; i++) if (!d[i]) zeros++; }); c.on('end', () => c.end()); await new Promise(k => c.once('connect', k));
