@@ -317,7 +317,7 @@ export function buildBuildings(pack, sp, T, signs, scene, tick, skip, plan) { T.
   } tiles.clear(); faces.finish(); yield; const roofs = yield* sortBits(bits); bits.length = 0; const d = records.data(), t = new THREE.DataTexture(d.a, 2048, d.h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; frontTex.value = drop(t); relief.records = records.n; records.a = null; roads = survey.b = survey.r = null; return { tris, roofs }; };
   // The early geometry upload uses a flat material. Send the wall textures
   // separately so the CPU copies can go before the landmarks are built.
-  const dispose = () => { frontTex.value?.dispose(); faces.uniform.value?.dispose(); mat.dispose(); };
+  const dispose = () => { frontTex.value?.dispose(); faces.uniform.value?.dispose(); signs.tex.dispose(); mat.dispose(); };
   function uploadTextures(renderer) {
     renderer.initTexture(signs.tex);
     renderer.initTexture(faces.uniform.value);
