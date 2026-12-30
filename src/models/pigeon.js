@@ -149,7 +149,7 @@ export function build(k, detail) {
 
 // ---------- movement
 const birds = new WeakMap(); let born = 0; const SIZE = [1, .98, 1.02, .96, 1.04], TAU = Math.PI * 2, fr = x => x - Math.floor(x), rnd = (a, b) => fr(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453);
-function animate(J, t, s) {
+export function animate(J, t, s) {
   // what we remember of each bird: its coat, and how far it has walked, so that feet and head keep step with the ground
   let b = birds.get(s); if (!b) { const r = rnd(born, 3); b = { m: born ? r < .42 ? 0 : r < .7 ? 1 : r < .86 ? 2 : r < .93 ? 3 : 4 : 0, t, x: NaN, z: 0, d: 0, w: 0, miss: 0 }; born++; birds.set(s, b); }
   const p = J.root.position, stand = !p.x && !p.z, f = Math.min(1, Math.max(0, s.fly ?? 0)), g = 1 - f; let walk, dist;
