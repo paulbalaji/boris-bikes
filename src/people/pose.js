@@ -18,11 +18,12 @@ const reach = (i, T, L1, L2, pole) => { const p = P[i]; let x = T[0] - p[0], y =
 
 /** What an arm can be doing: hand from the shoulder (metres for someone 1.75 m tall; x outwards, y up, z forwards), which way the palm faces, elbow. */
 export const HOLD = {
+  pole: { p: [-.02, -.02, .43], n: [-1, 0, 0], e: [.6, -1, -.1], f: [-.2, .5, .8] }, rail: { p: [-.04, .42, .16], n: [-.1, 0, -1], e: [.9, -.6, .4], f: [0, 1, .1] },
   phone: { p: [-.09, -.19, .3], n: [-.25, .55, -.8], e: [.55, -1, -.25], f: [-.45, .55, .7] }, call: { p: [-.045, .15, .06], n: [-1, .1, -.1], e: [.7, -1, .25], f: [-.1, .8, -.35] }, coffee: { p: [-.05, -.24, .27], n: [-1, 0, .1], e: [.35, -1, -.35], f: [-.35, .15, .9] }, sip: { p: [-.13, .06, .2], n: [-.6, .1, -.75], e: [.8, -1, .2], f: [-.6, .65, .2] }, umbrella: { p: [-.07, -.16, .21], n: [-1, 0, .1], e: [.3, -1, -.2], f: [-.3, .35, .85] }, push: { p: [-.01, -.37, .36], n: [0, -1, -.15], e: [.6, -.6, -.6], f: [-.1, -.2, 1] },
   pocket: { p: [.03, -.47, .05], n: [-1, 0, -.1], e: [.8, 0, -.9], f: [-.45, -.85, .25] }, strap: { p: [-.07, -.13, .13], n: [-.3, .1, -.9], e: [.35, -1, -.1], f: [-.5, .8, .1] }, stick: { p: [.08, -.47, .17], n: [-.3, -.95, 0], e: [.5, 0, -.9], f: [0, -.5, .85] }, folded: { p: [-.27, -.25, .17], n: [0, .1, -1], e: [1, -.55, -.1], f: [-1, .12, .12] }, camera: { p: [-.1, .06, .2], n: [-.9, .2, -.2], e: [.6, -1, .1], f: [-.35, .75, .5] }, lap: { p: [-.06, -.42, .27], n: [0, -1, 0], e: [.8, -.2, -.6], f: [-.3, -.3, .9] }, hip: { p: [.07, -.4, -.02], n: [-1, .2, .1], e: [1, .1, -.8], f: [-.7, -.6, .3] }, table: { p: [-.08, -.27, .35], n: [0, -1, 0], e: [.8, -.6, -.3], f: [-.4, -.1, .9] }, talk: { p: [-.02, -.2, .27], n: [-.6, .75, .1], e: [.4, -1, -.3], f: [-.2, .35, .9] }, fold: { p: [-.12, -.33, .2], n: [-.4, .2, -.9], e: [.8, -.8, -.4], f: [-.95, -.1, .3] },
 };
 /** How far the fingers close for each arm position, at the knuckles and at the middle joints (radians more than a hand hanging loose). */
-const GRIP = { phone: [-.3, -.35], call: [-.2, -.15], coffee: [.3, .75], umbrella: [.75, 1.15], push: [.7, 1.1], pocket: [.1, .15], strap: [.7, 1.2], stick: [.65, 1.1], folded: [.1, .1], camera: [.35, .7], lap: [.05, .1], hip: [.2, .3], table: [0, .05], talk: [-.12, .02], fold: [.3, .4], bag: [.8, 1.25] };
+const GRIP = { pole: [.75, 1.1], rail: [.7, 1.2], phone: [-.3, -.35], call: [-.2, -.15], coffee: [.3, .75], umbrella: [.75, 1.15], push: [.7, 1.1], pocket: [.1, .15], strap: [.7, 1.2], stick: [.65, 1.1], folded: [.1, .1], camera: [.35, .7], lap: [.05, .1], hip: [.2, .3], table: [0, .05], talk: [-.12, .02], fold: [.3, .4], bag: [.8, 1.25] };
 const K1 = M(), K2 = M(), K3 = M();
 const heel = .055; // where the foot turns when it lands, behind the ankle
 /**

@@ -31,9 +31,17 @@ export class Spill {
     this.lie = { x: r.position.x, y: r.position.y, z: r.position.z, q: q.clone() }; this.head = B.yaw; this.a = B.camYaw + B.look; B.look = 0; this.eye = { x: p.x, y: p.y + 1, z: p.z }; this.d = undefined; this.cam = { p: this.camera0.position.clone(), q: this.camera0.quaternion.clone(), t: 0 }; this.vel = [0, 0]; this.ph = this.go = this.roll = this.hush = 0; this.fast = false;
     for (const k of ['v', 'steer', 'lean', 'pitch', 'effort', 'stand', 'skid', 'slip', 'cadence', 'air', 'vy', 'jolt', 'brake']) B[k] = 0; this.people.afoot = true; return true;
   }
+  /** She gets off of her own accord and leaves the bike standing. False if she cannot just now. */
+  park() {
+    const B = this.bike, H = B.hero; if (this.on || !H?.ready) return false; H.film = null; H.own = false; B.pose(0); H.lap(false); H.film = 'spill'; H.show(true); B.hands.visible = B.arms.visible = false; B.shade.visible = false; H.solid ??= bodyOf(H); const r = B.root, c = Math.cos(B.yaw), s = Math.sin(B.yaw);
+    const p = this.p = { body: H.solid, n: 1, scale: 1, wide: 1, x: B.pos.x - c * .55, y: B.y, z: B.pos.z - s * .55, yaw: B.yaw, v: 0 }; this.T = this.F = null; this.lie = { x: r.position.x, y: r.position.y, z: r.position.z, q: new THREE.Quaternion().setFromAxisAngle(UP, -B.yaw) }; this.head = B.yaw; this.a = B.camYaw + B.look; B.look = 0; this.eye = { x: p.x, y: 1, z: p.z }; this.d = undefined; this.cam = { p: this.camera0.position.clone(), q: this.camera0.quaternion.clone(), t: 0 }; this.ph = this.go = this.roll = this.hush = this.t = 0; this.fast = false;
+    for (const k of ['v', 'steer', 'lean', 'pitch', 'effort', 'stand', 'skid', 'slip', 'cadence', 'air', 'vy', 'jolt', 'brake']) B[k] = 0; this.people.afoot = true; this.stand(B.yaw); return true;
+  }
+  /** On foot somewhere else, such as at the top of a station's stairs. bike: { x, z, yaw } if it waits in a new place. */
+  move(x, z, yaw, bike) { const p = this.p, S = this.streets, B = this.bike; p.x = x; p.z = z; if (bike) { this.lie = { x: bike.x, y: S.height(bike.x, bike.z), z: bike.z, q: new THREE.Quaternion().setFromAxisAngle(UP, -bike.yaw) }; this.head = bike.yaw; this.T = null; } this.stand(yaw); this.k = 1; this.a = yaw; this.eye = { x, y: 1, z }; this.d = undefined; this.cam.t = 1; B.pos.x = x; B.pos.z = z; B.y = p.y; B.yaw = yaw; }
   /** Back to an ordinary ride at once, wherever the bike is then put. */
   stop() {
-    if (!this.on && !this.F) return; const B = this.bike, H = B.hero; if (this.F) this.people.falls?.end(this.F); this.people.falls?.drop(this.T); /* or it would lie in the road unseen for as long as anybody else is down */ this.F = this.T = null; this.on = null; this.people.afoot = false; this.mark.firstChild.style.display = 'none'; if (/bike/.test(this.ui.h0 || '')) this.ui.hint(''); B.shade.visible = true; B.root.rotation.set(0, -B.yaw, 0); H.release(); H.out = undefined; H.who(B);
+    if (!this.on && !this.F) return; const B = this.bike, H = B.hero; if (this.F) this.people.falls?.end(this.F); this.people.falls?.drop(this.T); /* or it would lie in the road unseen for as long as anybody else is down */ this.F = this.T = null; this.on = null; this.people.afoot = false; this.mark.firstChild.style.display = 'none'; if (/bike|steps/.test(this.ui.h0 || '')) this.ui.hint(''); B.shade.visible = true; B.root.rotation.set(0, -B.yaw, 0); H.release(); H.out = undefined; H.who(B);
   }
   /** One step, in place of bike.update(). I: the controls. */
   update(dt, I) {
@@ -53,11 +61,11 @@ export class Spill {
   foot(dt, I) {
     const p = this.p, fwd = (I.go ? 1 : 0) - (I.brake ? 1 : 0), side = I.steer, on = Math.min(1, Math.hypot(fwd, side)), top = I.sprint ? SPRINT : RUN;
     let tx = 0, tz = 0; if (on > .1) { const a = this.a + Math.atan2(side, fwd); tx = Math.sin(a) * top * on; tz = -Math.cos(a) * top * on; p.yaw += clamp(angleTo(p.yaw, a), -1, 1) * Math.min(1, dt * 11); if (!I.looking) this.a += angleTo(this.a, a) * (1 - Math.exp(-dt * .9)) * (fwd < 0 ? .15 : 1); }
-    this.step(dt, tx, tz); const d = Math.hypot(this.lie.x - p.x, this.lie.z - p.z); this.near = d < REACH; if ((this.hintAt -= dt) <= 0) { this.hintAt = .25; this.ui.hint(this.near ? '<kbd class="tap">E</kbd> Get back on your bike' : `Run back to your bike, ${Math.round(d)} m`); }
+    this.step(dt, tx, tz); const d = Math.hypot(this.lie.x - p.x, this.lie.z - p.z); this.near = d < REACH; if ((this.hintAt -= dt) <= 0) { this.hintAt = .25; this.ui.hint(this.near ? '<kbd class="tap">E</kbd> Get back on your bike' : this.ask?.() || `Run back to your bike, ${Math.round(d)} m`); }
   }
   /** Moves her on foot with that speed in mind, and moves her legs to match. */
   step(dt, tx, tz, free = false) {
-    const p = this.p, S = this.streets, H = this.bike.hero, v = this.vel, k = 1 - Math.exp(-dt * 8); v[0] += (tx - v[0]) * k; v[1] += (tz - v[1]) * k; const x = p.x, z = p.z; p.x += v[0] * dt; p.z += v[1] * dt; if (!free) { S.resolve(p, .3); S.bumpPosts(p, .24); this.keepIn(p); }
+    const p = this.p, S = this.streets, H = this.bike.hero, v = this.vel, k = 1 - Math.exp(-dt * 8); v[0] += (tx - v[0]) * k; v[1] += (tz - v[1]) * k; const x = p.x, z = p.z; p.x += v[0] * dt; p.z += v[1] * dt; if (!free) { S.resolve(p, .3); S.bumpPosts(p, .24); this.solid?.(p); this.keepIn(p); }
     const m = Math.hypot(p.x - x, p.z - z), real = dt > 0 ? Math.min(m / dt, SPRINT) : 0, fast = real > 2.1; if (dt > 0 && m < 1) { v[0] = lerp(v[0], (p.x - x) / dt, .5); v[1] = lerp(v[1], (p.z - z) / dt, .5); } p.y = damp(p.y, S.height(p.x, p.z), 16, dt);
     if (fast !== this.fast && this.k >= 1) { this.was = keep(H); this.k = 0; this.over = .16; } this.fast = fast; this.go = damp(this.go, real > .12 ? 1 : 0, real > .12 ? 11 : 7, dt); const gait = fast ? (1.05 + real * .37) / stride(real) : 1; if (real > .02) this.ph = (this.ph + m / stride(real, 1.75, gait) + 1) % 1;
     solve(p.body, { ph: this.ph, v: real, go: this.go, t: this.t, seed: 3.7, scale: 1, gait, stance: clamp(.36 - real * .02, .24, .32), run: fast, lean: clamp((real - RUN) * .06, 0, .15), look: 0, nod: 0, twist: 0, sip: 0, L: null, R: null }, this.out); H.root.position.set(p.x, p.y, p.z); H.root.quaternion.setFromAxisAngle(UP, -p.yaw); follow(H, this.out, face(this.t, 0), { ph: this.ph, go: this.go, run: fast }); if (this.k < 1) { this.k += dt / this.over; ease(H, this.was, this.k); }

@@ -1,0 +1,98 @@
+[
+ {
+  "id": "940GZZLUWWL",
+  "name": "Walthamstow Central",
+  "lat": 51.582965,
+  "lon": -0.019885
+ },
+ {
+  "id": "940GZZLUBLR",
+  "name": "Blackhorse Road",
+  "lat": 51.586919,
+  "lon": -0.04115
+ },
+ {
+  "id": "940GZZLUTMH",
+  "name": "Tottenham Hale",
+  "lat": 51.588108,
+  "lon": -0.060241
+ },
+ {
+  "id": "940GZZLUSVS",
+  "name": "Seven Sisters",
+  "lat": 51.58333,
+  "lon": -0.072584
+ },
+ {
+  "id": "940GZZLUFPK",
+  "name": "Finsbury Park",
+  "lat": 51.564158,
+  "lon": -0.106825
+ },
+ {
+  "id": "940GZZLUHAI",
+  "name": "Highbury & Islington",
+  "lat": 51.54635,
+  "lon": -0.103324
+ },
+ {
+  "id": "940GZZLUKSX",
+  "name": "King's Cross St. Pancras",
+  "lat": 51.530663,
+  "lon": -0.123194
+ },
+ {
+  "id": "940GZZLUEUS",
+  "name": "Euston",
+  "lat": 51.528089,
+  "lon": -0.132066
+ },
+ {
+  "id": "940GZZLUWRR",
+  "name": "Warren Street",
+  "lat": 51.524951,
+  "lon": -0.138321
+ },
+ {
+  "id": "940GZZLUOXC",
+  "name": "Oxford Circus",
+  "lat": 51.515224,
+  "lon": -0.141903
+ },
+ {
+  "id": "940GZZLUGPK",
+  "name": "Green Park",
+  "lat": 51.506947,
+  "lon": -0.142787
+ },
+ {
+  "id": "940GZZLUVIC",
+  "name": "Victoria",
+  "lat": 51.496359,
+  "lon": -0.143102
+ },
+ {
+  "id": "940GZZLUPCO",
+  "name": "Pimlico",
+  "lat": 51.489097,
+  "lon": -0.133761
+ },
+ {
+  "id": "940GZZLUVXL",
+  "name": "Vauxhall",
+  "lat": 51.485743,
+  "lon": -0.124204
+ },
+ {
+  "id": "940GZZLUSKW",
+  "name": "Stockwell",
+  "lat": 51.472184,
+  "lon": -0.122644
+ },
+ {
+  "id": "940GZZLUBXN",
+  "name": "Brixton",
+  "lat": 51.462618,
+  "lon": -0.114888
+ }
+]
