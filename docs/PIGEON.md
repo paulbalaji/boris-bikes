@@ -24,6 +24,7 @@ Watched frame by frame before anything was built: a high street flock landing, a
 
 ## How it fits in
 - `src/pigeon/pigeon.js` is built on the fox (`src/fox/fox.js`) and takes over the bike's place in the same way. With `?pigeon`, `fox` in `main.js` is a pigeon; `fox.bird` tells them apart. `docs/FOX.md` covers the lamp and the rider.
+- Three birds share one set of measurements, `src/models/_pigeon.js`: the one you are (`_pigeon_close.js`), London's flocks (`pigeon.js`, light enough for sixty at once) and the still ones on bus stops, statues and cafe tables (`perched()`, which stands, pecks or sits).
 - `src/pigeon/roofs.js` knows how high London is. The map only has footprints, so the graphics card draws everything solid within 64 m from straight above, with height as the colour, and the picture is read back as a grid of 25 cm squares. It has its own scene, because drawing in the city's scene without its lights would rebuild every shader.
 - Below 4.6 m, the street's own walls decide, so archways stay open. Above, the grid does. A thing thinner than a square can be missed.
 - On a sloping roof it leans with the slope, and the camera rises to look over a ridge behind it. High up, the game stops drawing what is within a metre of the camera; for a pigeon that stays at 20 cm, or its back would be cut off.
