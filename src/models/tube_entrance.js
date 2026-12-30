@@ -1,3 +1,4 @@
+import { perched } from './_pigeon.js';
 // Stairway down to the Underground: Portland stone parapet, cast iron railings, an iron arch with a lit blue sign between two globe lamps.
 // Steps lead down from -z towards +z. The ground cannot be cut open, so the stairwell is one flat card just above the pavement whose
 // shader follows each line of sight down to the steps, tiled walls and lit passage below: true parallax for two triangles.
@@ -141,12 +142,7 @@ export function build(k, detail) {
   if (!far) { bar(.265, .105, .012, PX, .72, -2.016, 0x10286c); pic('left', .25, .09, PX, .72, -2.0235, PI); }
 
   // ---- a pigeon on the back pier
-  if (!far) {
-    const g = [k.body([{ at: [0, .1, .13], r: [.018, .006] }, { at: [0, .105, .07], r: [.03, .018] }, { at: [0, .115, .02], r: [.046, .04] }, { at: [0, .125, -.035], r: [.047, .05] }, { at: [0, .15, -.07], r: [.034, .036] }, { at: [0, .19, -.082], r: [.02, .02] }, { at: [0, .215, -.09], r: [.021, .021] }, { at: [0, .222, -.112], r: [.012, .012] }], 0x7b828c, 9), k.rod([0, .216, -.115], [0, .21, -.14], .006, 0x2b2a2c, .002, 4)];
-    k.shade(g[0], (x, y, q, c) => { if (y > .15 && y < .197 && q < -.04) c.set(x > 0 ? 0x3f6a5c : 0x5e4a6c); else if (y >= .197) c.set(0x565d68); else if (q > .1) c.set(0x33373d); });
-    for (const s of [-1, 1]) g.push(k.rod([s * .018, .08, -.01], [s * .02, 0, -.012], .004, 0xb5524c, .004, 4), k.box(.026, .005, .034, 0xb5524c, s * .02, .003, -.02), k.box(.006, .012, .05, 0x2f3338, s * .046, .118, .03, .2), k.ball(.0045, 0xe07a2c, s * .02, .22, -.095)); g[g.length - 1] = k.box(.003, .005, .005, 0xd9782c, -.0205, .22, -.095); g[5] = k.box(.003, .005, .005, 0xd9782c, .0205, .22, -.095);
-    matte.push(...k.put(g, { at: [PX, 1.235, PZ], rot: [0, .9, 0] }));
-  }
+  if (!far) matte.push(k.put(perched(k, { pose: 'stand', coat: 2 }), { at: [PX, 1.235, PZ], rot: [0, .9, 0] }));
   const pit = new k.THREE.PlaneGeometry(IN * 2, W.z1 - W.z0); pit.rotateX(-PI / 2); pit.translate(0, .03, (W.z0 + W.z1) / 2);
   return { parts: { plain: stone, paint: iron, glow, gold, matte }, extra: [{ geo: pit, mat: wellMaterial(k) }, k.decal(k.merge(pics), ...ATLAS, c => atlas(c, k), { glow: .95, key: 'tube-entrance', rough: .3 })] };
 }

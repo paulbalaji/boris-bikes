@@ -4,6 +4,7 @@
 // What must be a part of its own (thighs, closed wings) borrows the body's normals and plumage where it meets it: see melt().
 // Proportions were taken from photographs of feral pigeons: the back slopes by 30 degrees, the belly is 5 cm off the ground, the breast hangs in front of the shoulder.
 import { animate as move } from './pigeon.js';
+import { SKIN, WING } from './_pigeon.js';
 import { phone } from '../lean.js';
 export const meta = { id: '_pigeon_close', name: 'Feral pigeon, close', kind: 'animal', demo: { fly: 0, morph: 0 } };
 
@@ -104,8 +105,14 @@ function materials(k) {
   m.onBeforeCompile = s => { s.uniforms.uB = uB;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aS; attribute vec3 aM; varying vec3 vM; varying vec4 vS; varying vec3 vQ;\n${BEND}`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 bp = position; bend(bp, objectNormal); vS = aS; vM = aM; vQ = position;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = bp;');
     // aM: a place on the sheet to wear instead, and how much. aS: neck sheen, softness of the outline, wetness, 1 for a feather with a painted underside
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vS; varying vec3 vQ, vM;').replace('#include <map_fragment>', `vec2 pu = vMapUv; if (!gl_FrontFacing && vS.w > .5) pu.y -= ${(CELL / SHEET).toFixed(6)}; vec3 px = texture2D(map, pu).rgb; if (vM.z > .001) px = mix(px, texture2D(map, vM.xy).rgb, min(vM.z, 1.)); diffuseColor.rgb *= px;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec4 vS; varying vec3 vQ, vM;
+float fh(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float fn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(fh(i), fh(i + vec3(1, 0, 0)), f.x), mix(fh(i + vec3(0, 1, 0)), fh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(fh(i + vec3(0, 0, 1)), fh(i + vec3(1, 0, 1)), f.x), mix(fh(i + vec3(0, 1, 1)), fh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fFade, fHair;`).replace('#include <map_fragment>', `vec2 pu = vMapUv; if (!gl_FrontFacing && vS.w > .5) pu.y -= ${(CELL / SHEET).toFixed(6)}; vec3 px = texture2D(map, pu).rgb; if (vM.z > .001) px = mix(px, texture2D(map, vM.xy).rgb, min(vM.z, 1.)); diffuseColor.rgb *= px;
+{ vec3 q = vQ * vec3(900., 900., 260.); float w1 = length(fwidth(q)); fFade = clamp(1.4 - w1 * 1.1, 0., 1.); float cl = fn(q * .24 + 7.) * clamp(1.4 - w1 * .3, 0., 1.) + .5 * (1. - clamp(1.4 - w1 * .3, 0., 1.)); fHair = mix(.5, fn(q), fFade); diffuseColor.rgb *= 1. + vS.y * ((cl - .5) * .16 + (fHair - .5) * .26); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float f = clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.); diffuseColor.rgb *= 1. + vS.y * .35 * pow(1. - f, 3.); roughnessFactor = mix(roughnessFactor, .07, vS.z);
+{ vec3 q = vQ * vec3(900., 900., 260.); normal = normalize(normal + (vec3(fHair, fn(q + 31.), fn(q + 57.)) - .5) * .35 * smoothstep(.9, 1., vS.y) * fFade); } // down is soft, flight feathers stay sleek
 if (vS.x > .01) { // neck feathers: green face on and higher up, purple at a glance and lower down; each feather a little different
   float l = dot(px, vec3(.3, .5, .2)), t = f * .6 + (vQ.y - .078) * 9. + (l - .09) * 5.; vec3 gr = mix(vec3(.135, .075, .15), vec3(.045, .15, .11), smoothstep(.28, .95, t)); gr *= (.62 + f * .5) * (.45 + l * 6.); diffuseColor.rgb = mix(diffuseColor.rgb, gr, vS.x * .72); roughnessFactor = mix(roughnessFactor, .5, vS.x); metalnessFactor = vS.x * .22; }`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 if (vS.z > .9) { material.specularColor = material.specularColorBlended = vec3(.085); material.roughness = min(material.roughness, .12); } // a wet eye: it shows the sky even in the shade`); };
@@ -139,10 +146,6 @@ class Shape {
 }
 /** A smooth line through rows of numbers; x counts rows. */
 const along = (K, x) => { const n = K.length - 1, i = Math.min(n - 1, Math.max(0, Math.floor(x))), u = x - i, a = K[Math.max(0, i - 1)], b = K[i], c = K[i + 1], d = K[Math.min(n, i + 2)]; return b.map((_, e) => .5 * (2 * b[e] + (c[e] - a[e]) * u + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * u * u + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * u * u * u)); };
-// the outline from the side: a point on the back (y, z), the point below it, half the width there, and how far down the widest part is
-const SKIN = [[.0975, .136, .0945, .134, .013, .5], [.1145, .108, .081, .102, .0205, .5], [.134, .082, .0695, .070, .030, .5], [.151, .056, .0665, .042, .040, .5], [.1635, .030, .067, .014, .0475, .5], [.1735, .007, .0705, -.014, .052, .5], [.181, -.011, .0765, -.038, .0535, .5], [.188, -.0245, .0885, -.0625, .051, .52], [.196, -.035, .106, -.0785, .046, .54], [.205, -.0435, .130, -.0865, .0395, .55], [.2145, -.050, .1555, -.0885, .0325, .54], [.2245, -.0545, .178, -.0885, .027, .52], [.2345, -.0578, .197, -.0895, .0225, .5], [.2445, -.062, .2115, -.092, .0192, .5], [.2525, -.069, .2195, -.0955, .0178, .48], [.257, -.078, .2225, -.099, .0172, .48], [.257, -.088, .2245, -.1025, .016, .48], [.252, -.097, .2265, -.106, .0135, .48], [.2455, -.1035, .2285, -.109, .01, .5], [.2405, -.108, .23, -.1115, .0065, .5], [.237, -.1105, .232, -.1125, .003, .5]];
-// the closed wing: upper edge (y, z), lower edge (y, z), half width, and the arc it covers
-const WING = [[.176, -.050, .110, -.060, .038, .6, 2.3], [.184, -.036, .094, -.046, .0505, .32, 2.35], [.1825, -.015, .083, -.025, .0565, .12, 2.35], [.1755, .010, .0765, .003, .0585, .03, 2.3], [.167, .036, .0745, .030, .0555, .01, 2.2], [.1555, .063, .076, .057, .0485, 0, 2.1], [.1405, .090, .0785, .084, .039, 0, 2], [.1225, .116, .0795, .110, .029, .02, 1.9], [.105, .141, .0785, .136, .0205, .1, 1.8], [.0895, .165, .0755, .161, .013, .3, 1.7], [.078, .183, .072, .181, .006, .7, 1.6]];
 const inR = (r, u, v) => [r[0] + 2 + u * (r[2] - 4), r[1] + 2 + v * (r[3] - 4)];
 /** Rings of a small closed shape: [y above, z, y below, z, half width]. */
 const tube = (S, R, seg, sub, part, s, b, c) => { const n = (R.length - 1) * sub + 1; return S.net(n, seg, (i, j) => { const x = i / sub, [a, d, e, g, w] = along(R, x), t = j / seg * TAU, q = Math.cos(t) / 2 + .5; return { p: [Math.sin(t) * w, mix(e, a, q), mix(g, d, q)], uv: inR(part, x / (R.length - 1), 1 - Math.abs(1 - j / seg * 2)), s, b, c: typeof c === 'function' ? c(x) : c }; }, true); };
