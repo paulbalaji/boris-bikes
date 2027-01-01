@@ -2,7 +2,7 @@
 // Links with ?ride, ?with (a friend) and the test switches go straight to the game too.
 import { readFileSync, writeFileSync } from 'node:fs'; import { HOST } from '../src/host.js'; import { DAY, STOPS, SHOTS, FAQ } from '../landing/words.mjs';
 const read = f => readFileSync(new URL('../landing/' + f, import.meta.url), 'utf8'), esc = t => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'), json = o => JSON.stringify(o).replaceAll('<', '\\u003c');
-export const SKIP = /[?&](ride|pigeon|with|film|world|bake|noopen|keep|phone)\b/;
+export const SKIP = /[?&](ride|pigeon|citrus|joust|with|film|world|bake|noopen|keep|phone)\b/;
 const ABOUT = 'A free 3D cycling game set in central London. Take a hire bike from one of 407 real docking stations and ride real streets from Chelsea to Canary Wharf in your browser.', CODE = 'https://github.com/terminum-labs/boris-bikes';
 /** What search engines read: the game (https://schema.org/VideoGame) and the questions, word for word as on the page. */
 const graph = site => ({ '@context': 'https://schema.org', '@graph': [
