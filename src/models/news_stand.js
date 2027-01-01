@@ -1,3 +1,4 @@
+import { perched } from './_pigeon.js';
 export const meta = {
   id: 'news_stand', name: 'News stand', kind: 'street',
   about: 'London newspaper sellers have long put the day\'s biggest headline on a board outside, so you can read it for nothing.',
@@ -203,7 +204,7 @@ export function build(k, detail) {
   { const o = { A: [], matte: [] }, h = .8, w = .54; for (const s of [1, -1]) { const g = [bb(w, h, .018, 0x20262a), bb(.045, h + .06, .03, WOOD, -w / 2, -.03), bb(.045, h + .06, .03, WOOD, w / 2, -.03), bb(w, .045, .03, WOOD, 0, h / 2 - .02), bb(w, .045, .03, WOOD, 0, -h / 2 + .06)], M = { at: [0, .46, s * .115], rot: [-s * .22, s < 0 ? PI : 0, 0] }, M2 = { ...M, rot: [-.22 * 1, 0, 0] }; const t = tile(CHALK, w - .05, h - .13); put(t, { at: [0, .02, .011] }); if (s < 0) { put([...g, t], { rot: [-.22, 0, 0] }); put([...g, t], { rot: [0, PI, 0], at: [0, .46, -.115] }); } else put([...g, t], M2); o.matte.push(...g); o.A.push(t); } near(() => o.matte.push(box(.1, .012, .24, IRON, 0, .3, 0))); place(o, { at: [.86, -.022, 1.12], rot: [0, .3, 0] }); }
   // ---- tied bundles waiting to go back, and a pigeon on the roof
   near(() => { for (let i = 0; i < 2; i++) add('matte', box(.3, .16, .38, i ? 0xc7c0b0 : PAPER, -.98 + i * .02, .085 + i * .165, -.86, 0, .1 + i * .12), box(.306, .164, .012, 0x3a5f8a, -.98 + i * .02, .085 + i * .165, -.86, 0, .1 + i * .12), box(.012, .164, .386, 0x3a5f8a, -.98 + i * .02, .085 + i * .165, -.86, 0, .1 + i * .12));
-    const p = [k.body([{ at: [-.17, .1, 0], r: [.035, .008] }, { at: [-.08, .115, 0], r: [.05, .035] }, { at: [0, .115, 0], r: [.062, .056] }, { at: [.065, .14, 0], r: [.045, .048] }, { at: [.095, .195, 0], r: [.027, .027] }], 0x7d8792, 10), put(ball(.029, 0x646e79), { at: [.105, .215, 0] }), cone(.009, .03, 0x3a3a3a, .14, .21, 0, 0, -PI / 2)]; k.shade(p[0], (x, y, z, c) => { if (x < -.13) c.multiplyScalar(.35); if (x > .05) c.set(y > .16 ? 0x4e7a6c : 0x6d6478); if (Math.abs(x + .07) < .014 && y > .08) c.multiplyScalar(.3); }); for (const z of [-.02, .02]) p.push(rod([.01, 0, z], [.01, .075, z], .005, 0xc2606a, .005, 5)); add('cloth', put(p, { at: [-.72, 2.63, .47], rot: [0, -.9, 0] })); });
+    add('cloth', put(perched(k, { pose: 'sit', coat: 1 }), { at: [-.72, 2.63, .47], rot: [0, -2.47, 0] })); });
 
   // grime by the ground
   for (const g of out.paint) k.shade(g, (x, y, z, c) => { if (y < .5) c.multiplyScalar(.72 + .56 * Math.max(0, y)); });

@@ -93,6 +93,7 @@ export class FarShade {
     this.r = r; this.town = town; this.half = half; this.size = size; this.rt = plainColour(new THREE.WebGLRenderTarget(size, size)); const d = this.rt.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
     this.cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 2400); this.sc = new THREE.Scene(); this.m = new THREE.Mesh(shed(town.walls), new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }' })); this.m.frustumCulled = false; this.sc.add(this.m); this.at = null;
   }
+  dispose() { this.rt.dispose(); this.rt.depthTexture.dispose(); this.m.material.dispose(); /* the walls are the town's */ }
   update(x, z, dir) {
     if (this.at && Math.hypot(this.at[0] - x, this.at[1] - z) < 130 && this.at[2].equals(dir)) return; this.at = [x, z, dir]; const c = this.cam; c.position.set(x, 0, z).addScaledVector(dir, 1200); c.lookAt(x, 0, z); c.updateMatrixWorld(); this.town.keep(() => { this.r.setRenderTarget(this.rt); this.r.clear(); this.r.render(this.sc, c); });
     L.lFar.value = this.rt.depthTexture; L.lFarM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse); L.lSh.value.w = 1.3 / this.size;

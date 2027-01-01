@@ -46,7 +46,7 @@ export class Pieces {
   update(x, z, ahead = AHEAD) { const t = performance.now(); if (t < this.next) return; this.next = t + 500; for (const p of this.list) if (p.state === 'far' && this.far(p, x, z) <= ahead) this.load(p); }
   /** Fetches and builds a piece, one after the other. hurry: behind a curtain, so without pauses for smooth riding; calm() ends that. */
   load(p, hurry) {
-    if (typeof p === 'string') p = this.list.find(q => q.id === p); if (!p.done) { p.state = 'coming'; p.done = this.last = Promise.resolve(this.last).then(() => this.build(p)).then(() => p, e => { const here = p.state === 'here'; console[here ? 'error' : 'warn'](`${p.name}: ${e.stack || e}`); if (here) return p; p.state = 'lost'; p.done = null; /* the edge stays where it was; another try in a minute */ setTimeout(() => { if (p.state === 'lost') p.state = 'far'; }, 60000); return null; }); }
+    if (typeof p === 'string') p = this.list.find(q => q.id === p); if (!p.done) { p.state = 'coming'; p.done = this.last = Promise.resolve(this.last).then(() => this.build(p)).then(() => p, e => { const here = p.state === 'here'; console[here ? 'error' : 'warn'](`${p.name}: ${e.stack || e}`); if (here) return p; p.state = 'lost'; p.done = null; if (this.wanted === p) this.wanted = null; /* or the next try would stutter through the ride */ /* the edge stays where it was; another try in a minute */ setTimeout(() => { if (p.state === 'lost') p.state = 'far'; }, 60000); return null; }); }
     if (hurry) this.wanted = p; return p.done;
   }
   calm() { this.wanted = null; }
@@ -78,7 +78,7 @@ export class Pieces {
       await breath(true); await rest(); const e = g.streets.n; g.streets.extend(S, joins, all); p.state = 'here'; P.s = g.streets; for (const o of [...scene.children]) g.scene.add(o); g.cities.push(city); settled();
       g.world.widen(world); g.props.widen(P, e); g.props.parking.widen(parked); g.life.widen(life); g.ground.widen(land); g.ground.road.widen(road, e); g.traffic.people.widen(town); map(); g.ui.widen(P.docks); g.plaques()?.widen(signs); Ears.widen(g.sound.world.map, heard); g.horizon.widen(p.boxes, city.roofs); city.roofs = null; g.sky.widen(light); g.real.widen(P.L.road_works || []); if (MAKE) Object.assign(p, { ground: land, props: P }); /* for the tools */ mark('joined');
     } catch (e) {
-      if (p.state !== 'here') { scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); light?.town.dispose(); forget(); /* its models have let go of their shapes */ } throw e;
+      if (p.state !== 'here') { scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); }); city?.dispose(); if (light) { light.town.dispose(); light.far?.dispose(); light.halo.geometry.dispose(); light.halo.material.dispose(); } forget(); /* its models have let go of their shapes */ } throw e;
     }
   }
 }

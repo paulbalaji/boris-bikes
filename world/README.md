@@ -29,7 +29,7 @@ It logs when it opens and closes, and once a minute at most that London is full 
 | Setting | What it does |
 |---|---|
 | `PORT` | 8080 unless set |
-| `TFL_KEY` | A free TfL app key for `/live`, the real roads ([docs/LIVE.md](../docs/LIVE.md)). Works without |
+| `TFL_KEY` | A free TfL app key for `/live`, the real roads ([docs/LIVE.md](../docs/LIVE.md)), and `/tube`, the real trains ([docs/UNDERGROUND.md](../docs/UNDERGROUND.md)). Works without |
 | `LIVE` | `off` leaves out the real roads |
 | `SITE` | Folder of the built game to serve. Without it only the WebSocket is there |
 | `MAX_RIDERS` | 300 unless set (70 in the `Dockerfile`, because some hosts pass on only 80 requests at a time, and each rider holds one). More are turned away and ride alone |
