@@ -4,10 +4,11 @@ import { KERB } from './ground.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname), ASK = new URLSearchParams(location.search);
 /** Beside the shared London, wherever that is; while developing also from the page's own server. */
-function address() {
-  const w = self.WORLD || (LOCAL && ASK.get('world')) || (import.meta.env?.DEV ? '/world' : ''); if (!w || ASK.has('film') || ASK.get('live') === 'off') return ''; const u = new URL(w, document.baseURI); u.protocol = u.protocol.replace('ws', 'http'); u.pathname = u.pathname.replace(/[^/]*$/, 'live'); u.search = ''; return u.href;
+export function address(name = 'live') {
+  const w = self.WORLD || (LOCAL && ASK.get('world')) || (import.meta.env?.DEV ? '/world' : ''); if (!w || ASK.has('film') || ASK.get('live') === 'off') return ''; const u = new URL(w, document.baseURI); u.protocol = u.protocol.replace('ws', 'http'); u.pathname = u.pathname.replace(/[^/]*$/, name); u.search = ''; return u.href;
 }
 const EVERY = 300e3, AGAIN = 60e3, KEEP = 30 * 60e3; // how often to ask; how soon again if something was missing; how long the last answer counts when none comes
+const PARTS = ['closed', 'slow', 'docks', 'weather']; // each from a feed of its own, and null while that one is silent
 const NEAR = 16, STEP = 3, WAY = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const same = s => s.toLowerCase().replace(/’/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\s+/g, ' ').trim();
 const HOURS = h => h === 0 ? 'midnight' : h === 12 ? 'noon' : `${h % 12 || 12} ${h < 12 ? 'in the morning' : h < 18 ? 'in the afternoon' : 'in the evening'}`;
@@ -51,12 +52,13 @@ export function barriers(S, shut, closed, cross) {
 }
 
 export class LiveRoads {
-  constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.told = new Set(); this.works = []; this.wait = new Map(); this.todo = new Set(); this.n = 900; this.x = this.z = 1e9; if (this.there) this.ask(); }
+  constructor() { this.from = address(); this.there = !!this.from; this.on = false; this.data = null; this.when = {}; this.told = new Set(); this.works = []; this.wait = new Map(); this.todo = new Set(); this.n = 900; this.x = this.z = 1e9; if (this.there) this.ask(); }
   /** Times are counted from when the page was opened: somebody may set the clock. */
   async ask() {
     this.due = Infinity; let j = null; try { const r = await fetch(this.from, { signal: AbortSignal.timeout(15000) }); if (r.status === 204) { this.there = false; this.data = null; this.fresh = true; return; } /* this server has none */ if (r.ok) j = await r.json(); } catch {}
-    if (j?.usual) { this.data = j; this.heard = performance.now(); this.fresh = true; } else if (this.data && performance.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
-    this.due = performance.now() + (j?.usual && !Object.values(j).includes(null) ? EVERY : AGAIN) * (.9 + Math.random() * .2);
+    const now = performance.now(), whole = j?.usual && !Object.values(j).includes(null);
+    if (j?.usual) { for (const k of PARTS) if (j[k]) this.when[k] = now; else if (this.data?.[k] && now - this.when[k] < KEEP) j[k] = this.data[k]; /* a server that has just started may not have heard from every feed yet: its last word still counts */ if (j.closed && j.slow) { const shut = new Set(j.closed.map(c => c.id)); j.slow = j.slow.filter(q => !shut.has(q.id)); } this.data = j; this.heard = now; this.fresh = true; } else if (this.data && performance.now() - this.heard > KEEP) { this.data = null; this.fresh = true; } // no answer for long: London as it was
+    this.due = performance.now() + (whole ? EVERY : AGAIN) * (.9 + Math.random() * .2);
   }
   /** once the map is there */
   begin(L, on) { this.L = L; this.on = on; this.apply(); for (const d of this.todo) this.fill(d); this.todo.clear(); if (this.there) setInterval(() => { if (!document.hidden && performance.now() > this.due) this.ask(); }, 15e3); } // a tab that was hidden for hours asks soon after somebody looks at it again

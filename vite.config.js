@@ -46,7 +46,7 @@ function freshData() {
 // The site's full address, for link previews and search engines, such as https://example.com
 const SITE = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
 /** While developing, the page's own server says what London's roads are like, as the shared London does once the game is online (world/live.mjs). */
-const liveRoads = () => ({ name: 'live-roads', apply: 'serve', async configureServer(s) { const { Live } = await import('./world/live.mjs'), live = new Live({ key: process.env.TFL_KEY || '' }); s.middlewares.use('/live', (q, r) => live.answer(q, r).catch(() => r.destroy())); } });
+const liveRoads = () => ({ name: 'live-roads', apply: 'serve', async configureServer(s) { const { Live } = await import('./world/live.mjs'), live = new Live({ key: process.env.TFL_KEY || '' }); s.middlewares.use('/live', (q, r) => live.answer(q, r).catch(() => r.destroy())); const { Tube } = await import('./world/tube.mjs'), tube = new Tube({ key: process.env.TFL_KEY || '' }); s.middlewares.use('/tube', (q, r) => tube.answer(q, r).catch(() => r.destroy())); } });
 // Relative paths, so the build can be hosted from any folder.
 export default defineConfig({
   base: './', server: { port: 5199, strictPort: true }, build: { chunkSizeWarningLimit: 1200, reportCompressedSize: false, license: { fileName: 'licences.txt' }, rolldownOptions: { output: { entryFileNames: 'assets/app-[hash].js', assetFileNames: 'assets/app-[hash][extname]' } } },

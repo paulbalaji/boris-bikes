@@ -18,11 +18,12 @@ const reach = (i, T, L1, L2, pole) => { const p = P[i]; let x = T[0] - p[0], y =
 
 /** What an arm can be doing: hand from the shoulder (metres for someone 1.75 m tall; x outwards, y up, z forwards), which way the palm faces, elbow. */
 export const HOLD = {
+  pole: { p: [-.02, -.02, .43], n: [-1, 0, 0], e: [.6, -1, -.1], f: [-.2, .5, .8] }, rail: { p: [-.04, .42, .16], n: [-.1, 0, -1], e: [.9, -.6, .4], f: [0, 1, .1] },
   phone: { p: [-.09, -.19, .3], n: [-.25, .55, -.8], e: [.55, -1, -.25], f: [-.45, .55, .7] }, call: { p: [-.045, .15, .06], n: [-1, .1, -.1], e: [.7, -1, .25], f: [-.1, .8, -.35] }, coffee: { p: [-.05, -.24, .27], n: [-1, 0, .1], e: [.35, -1, -.35], f: [-.35, .15, .9] }, sip: { p: [-.13, .06, .2], n: [-.6, .1, -.75], e: [.8, -1, .2], f: [-.6, .65, .2] }, umbrella: { p: [-.07, -.16, .21], n: [-1, 0, .1], e: [.3, -1, -.2], f: [-.3, .35, .85] }, push: { p: [-.01, -.37, .36], n: [0, -1, -.15], e: [.6, -.6, -.6], f: [-.1, -.2, 1] },
   pocket: { p: [.03, -.47, .05], n: [-1, 0, -.1], e: [.8, 0, -.9], f: [-.45, -.85, .25] }, strap: { p: [-.07, -.13, .13], n: [-.3, .1, -.9], e: [.35, -1, -.1], f: [-.5, .8, .1] }, stick: { p: [.08, -.47, .17], n: [-.3, -.95, 0], e: [.5, 0, -.9], f: [0, -.5, .85] }, folded: { p: [-.27, -.25, .17], n: [0, .1, -1], e: [1, -.55, -.1], f: [-1, .12, .12] }, camera: { p: [-.1, .06, .2], n: [-.9, .2, -.2], e: [.6, -1, .1], f: [-.35, .75, .5] }, lap: { p: [-.06, -.42, .27], n: [0, -1, 0], e: [.8, -.2, -.6], f: [-.3, -.3, .9] }, hip: { p: [.07, -.4, -.02], n: [-1, .2, .1], e: [1, .1, -.8], f: [-.7, -.6, .3] }, table: { p: [-.08, -.27, .35], n: [0, -1, 0], e: [.8, -.6, -.3], f: [-.4, -.1, .9] }, talk: { p: [-.02, -.2, .27], n: [-.6, .75, .1], e: [.4, -1, -.3], f: [-.2, .35, .9] }, fold: { p: [-.12, -.33, .2], n: [-.4, .2, -.9], e: [.8, -.8, -.4], f: [-.95, -.1, .3] },
 };
 /** How far the fingers close for each arm position, at the knuckles and at the middle joints (radians more than a hand hanging loose). */
-const GRIP = { phone: [-.3, -.35], call: [-.2, -.15], coffee: [.3, .75], umbrella: [.75, 1.15], push: [.7, 1.1], pocket: [.1, .15], strap: [.7, 1.2], stick: [.65, 1.1], folded: [.1, .1], camera: [.35, .7], lap: [.05, .1], hip: [.2, .3], table: [0, .05], talk: [-.12, .02], fold: [.3, .4], bag: [.8, 1.25] };
+const GRIP = { pole: [.75, 1.1], rail: [.7, 1.2], phone: [-.3, -.35], call: [-.2, -.15], coffee: [.3, .75], umbrella: [.75, 1.15], push: [.7, 1.1], pocket: [.1, .15], strap: [.7, 1.2], stick: [.65, 1.1], folded: [.1, .1], camera: [.35, .7], lap: [.05, .1], hip: [.2, .3], table: [0, .05], talk: [-.12, .02], fold: [.3, .4], bag: [.8, 1.25] };
 const K1 = M(), K2 = M(), K3 = M();
 const heel = .055; // where the foot turns when it lands, behind the ankle
 /**
@@ -30,11 +31,13 @@ const heel = .055; // where the foot turns when it lands, behind the ankle
  * out: Float32Array, 12 numbers a bone (three rows of four).
  */
 export function solve(b, s, out) {
-  const J = b.J, H = b.H, K = H / 1.75, go = s.go, v = s.v / s.scale, run = s.run ? 1 : 0, S = stride(v, H, s.gait), ph = s.ph, t = s.t, sd = s.seed; const Lt = dist(J, 14, 15), Ls = dist(J, 15, 16), leg = Lt + Ls, sway = s.sway ?? 1;
+  const J = b.J, H = b.H, K = H / 1.75, go = s.go, v = s.v / s.scale, run = s.stance != null && s.run ? 1 : 0, S = stride(v, H, s.gait), ph = s.ph, t = s.t, sd = s.seed; const Lt = dist(J, 14, 15), Ls = dist(J, 15, 16), leg = Lt + Ls, sway = s.sway ?? 1;
+  // Crash recovery supplies a custom stance. Keep its faster sprint separate.
+  const weight = s.sit ? 0 : cl(+s.run || 0, 0, 1), jogging = run ? 0 : weight * go;
   // where both feet are
   const feet = [[-1, 14], [1, 18]], st = run ? s.stance ?? .36 : .615; const odd = i => hash1(sd * 1.7 + i) * 2 - 1, load = (s.R === 'bag' ? 1 : 0) - (s.L === 'bag' ? 1 : 0); /* nobody walks quite like another */ let hipY = 9, low = 9; const idle = 1 - go, shift = Math.sin(t * .13 + sd * 7) > 0 ? 1 : -1, w0 = shift * sm(-.35, .35, Math.sin(t * .13 + sd * 7) * shift) * idle * sway; // which leg takes the weight
   for (let k = 0; k < 2; k++) {
-    const [sg, i] = feet[k], A = J[i + 2], u = (ph + (k ? .5 : 0)) % 1, T = foot[k]; let z, y, pitch, reachZ = S * (st / 2 - (run ? 0 : .045)) /* the foot lands not far in front of the hip and stays long behind it: with even halves the knees never straighten */, x = A[0] * (run ? .55 : mix(1, .72, go));
+    const [sg, i] = feet[k], A = J[i + 2], u = (ph + (k ? .5 : 0)) % 1, T = foot[k]; let z, y, pitch, reachZ = S * (st / 2 - (run ? 0 : .045)) /* the foot lands not far in front of the hip and stays long behind it: with even halves the knees never straighten */, x = A[0] * mix(mix(1, .72, go), .55, weight);
     const at = (f, pt) => { // ankle for a planted foot turned by pt about heel or ball
       const g = -reachZ + S * f, c = Math.cos(pt), q = Math.sin(pt); if (pt >= 0) { z = g + heel - (heel * c - (A[1]) * q * -1); y = heel * q + A[1] * c; z = g + heel - heel * c + A[1] * q; } else { const p = -pt, cc = Math.cos(p), ss = Math.sin(p), Q = J[i + 3], dz = A[2] - Q[2], dy = A[1] - Q[1]; z = g - dz + dz * cc - dy * ss; y = Q[1] + dz * ss + dy * cc; } }; // the heel comes up about the joint of the toes, which stay flat on the ground
     const land = run ? .12 : .34 * cl(v / 1.3, .3, 1.15), off = -(run ? .85 : 1.1 * cl(v / 1.25, .35, 1.1));
@@ -45,15 +48,15 @@ export function solve(b, s, out) {
     if (s.sit) { T.x = A[0] * (1.05 + .5 * hash1(sd + 2)); T.y = A[1]; T.z = -.36 * K - .1 * hash1(sd + k * 3); T.p = 0; T.toe = 0; T.yaw = -sg * .1; }
     const hx = J[i][0] - T.x, L = leg * (run ? (T.on ? .955 : 1.1) : mix(sg === Math.sign(w0) || !w0 ? .9985 : .996 - .012 * fr, T.on ? .9975 : 1.2, go)); hipY = softMin(hipY, T.y + Math.sqrt(Math.max(.1, L * L - hx * hx - T.z * T.z)), run ? .03 : .016 * go + .002);
   }
-  const u2 = ph * TAU, D = cl(v / 1.35, 0, 1.4) * go; /* lowest just after a foot lands, highest over the straight leg, and smooth in between */ if (low < 9) hipY = mix(hipY, softMin(hipY, low + .045 * K * cl(v / 1.3, .3, 1.2) * (1 + .2 * odd(12)) * (.5 - .5 * Math.cos(u2 * 2 - .55)) - .003, .012), go); if (run && s.stance) hipY = softMin(hipY, J[14][1] * .985, .03); /* between two steps nothing holds the hip down */ if (run) hipY += .035 * Math.cos((ph - .43) * 2 * TAU) * go; const drop = J[0][1] - J[14][1]; P[0][0] = J[0][0] + (-Math.sin(u2 + .3) * .019 * go) + w0 * .032; P[0][1] = (s.sit ? s.sit + .085 * K : hipY) + drop; P[0][2] = J[0][2] + (s.sit ? .1 * K : -.012 * go) - (s.stoop || 0) * -.03;
-  const lean = (s.lean || 0) + (run ? .13 : .025) * go + (s.stoop || 0) * .5, breathe = Math.sin(t * 1.5 + sd * 9) * .006, yawP = -Math.cos(u2 - .1) * .1 * D * (1 + .35 * odd(13)), list = (-Math.sin(u2 + .1) * .058 * D * (1 + .5 * odd(14))) + w0 * .075, heavy = load * .045; /* the hip goes forward with its own leg and sinks on the side of the leg in the air; the shoulders answer */ euler(-(lean * .25) + (s.sit ? .12 : .03), yawP, list, R[0]);
+  const u2 = ph * TAU, D = cl(v / 1.35, 0, 1.4) * go; /* lowest just after a foot lands, highest over the straight leg, and smooth in between */ if (low < 9) hipY = mix(hipY, softMin(hipY, low + .045 * K * cl(v / 1.3, .3, 1.2) * (1 + .2 * odd(12)) * (.5 - .5 * Math.cos(u2 * 2 - .55)) - .003, .012), go); if (run && s.stance) hipY = softMin(hipY, J[14][1] * .985, .03); /* between two steps nothing holds the hip down */ if (jogging) hipY = mix(hipY, jog(J, Lt, Ls, S, ph, K, jogging), jogging); else if (run) hipY += .035 * Math.cos((ph - .43) * 2 * TAU) * go; const drop = J[0][1] - J[14][1]; P[0][0] = J[0][0] + (-Math.sin(u2 + .3) * .019 * go) + w0 * .032; P[0][1] = (s.sit ? s.sit + .085 * K : hipY) + drop; P[0][2] = J[0][2] + (s.sit ? .1 * K : -.012 * go) - (s.stoop || 0) * -.03;
+  const lean = (s.lean || 0) + mix(.025, .13, weight) * go + (s.stoop || 0) * .5, breathe = Math.sin(t * 1.5 + sd * 9) * .006, yawP = -Math.cos(u2 - .1) * .1 * D * (1 + .35 * odd(13)), list = (-Math.sin(u2 + .1) * .058 * D * (1 + .5 * odd(14))) + w0 * .075, heavy = load * .045; /* the hip goes forward with its own leg and sinks on the side of the leg in the air; the shoulders answer */ euler(-(lean * .25) + (s.sit ? .12 : .03), yawP, list, R[0]);
   euler(-lean * .5 + breathe, -yawP * .4, -list * .2, t1); set(R[1], t1); child(0, 1, J); euler(-lean * .85, -yawP * .7 + (s.twist || 0) * .4, list * -.35 + w0 * .02 + heavy * .6, R[2]); child(1, 2, J); euler(-lean - (s.stoop || 0) * .45 - breathe, -yawP * 1.25 + (s.twist || 0), -list * .55 + heavy, R[3]); child(2, 3, J);
   const ly = cl(s.look || 0, -1.25, 1.25), np = (s.nod || 0) + (s.stoop || 0) * .2 + Math.sin(t * .7 + sd * 5) * .012 * idle; euler(-lean * .3 - np * .45 - (s.stoop || 0) * .55, ly * .42 + (s.twist || 0) * .5, 0, R[4]); child(3, 4, J); euler(-np + Math.cos(u2 * 2 - .3) * .012 * D, ly + Math.sin(t * .31 + sd * 3) * .06 * idle - yawP * .12, (s.tilt || 0) + Math.sin(t * .23 + sd) * .02 + odd(15) * .025 - list * .15, R[5]); child(4, 5, J);
   // legs
   for (let k = 0; k < 2; k++) { const [sg, i] = feet[k], T = foot[k]; child(0, i, J); a3[0] = T.x; a3[1] = T.y; a3[2] = T.z; b3[0] = sg * (s.sit ? .12 : .1); b3[1] = s.sit ? .5 : 0; b3[2] = -1; reach(i, a3, Lt, Ls, b3); limb(J, i, i + 1, c3, R[i]); child(i, i + 1, J); limb(J, i + 1, i + 2, d3, R[i + 1]); child(i + 1, i + 2, J); euler(T.p, T.yaw, 0, R[i + 2]); child(i + 2, i + 3, J); euler(T.toe * go, T.yaw, 0, R[i + 3]); }
   // arms
   for (let k = 0; k < 2; k++) { const sg = k ? 1 : -1, c = k ? 10 : 6, a = c + 1, f = c + 2, h = c + 3, name = k ? s.R : s.L; let hold = name && HOLD[name]; const sw = (k ? -1 : 1) * Math.cos(u2 - .22) * D * (1 + .3 * odd(16) + .16 * odd(17 + k)), own = name === 'talk' ? s.gest ?? 1 : name === 'phone' ? s.up ?? 1 : name ? 1 : (s.gest || 0) * (hash1(sd + 41 + k) < .3 ? .15 : 1); if (!hold && own > .01 && name !== 'bag') hold = HOLD.talk; /* sw: backwards is positive; the arm goes with the leg of the other side */ euler(0, -sg * sw * .05, name === 'bag' ? -sg * .05 : 0, t1); mul(R[3], t1, R[c]); child(3, c, J); child(c, a, J);
-    const part = hold && own < .99; if (!hold || part) loose(J, k, a, f, h, sw, run, name === 'bag', go, idle, sd); if (part) { set(K1, R[a]); set(K2, R[f]); set(K3, R[h]); }
+    const part = hold && own < .99; if (!hold || part) loose(J, k, a, f, h, sw, weight, run, name === 'bag', go, idle, sd); if (part) { set(K1, R[a]); set(K2, R[f]); set(K3, R[h]); }
     if (hold && own > .01) { let q = hold.p; const live = Math.sin(t * 1.1 + sd * 11 + k * 2) * .008, bob = go * Math.cos(u2 * 2) * .006; const C = R[3], tx = sg * q[0], sip = name === 'coffee' ? (s.sip || 0) : 0, sp = HOLD.sip, tk = hold === HOLD.talk ? 1 : 0; a3[0] = tx * K; a3[1] = q[1] * K + live + bob; a3[2] = -q[2] * K; if (sip) { a3[0] = mix(a3[0], sg * sp.p[0] * K, sip); a3[1] = mix(a3[1], sp.p[1] * K, sip); a3[2] = mix(a3[2], -sp.p[2] * K, sip); } if (tk) { const beat = sm(-.4, .5, Math.sin(t * .8 + sd * 2 + k * .7)); a3[0] += sg * (.05 + .1 * Math.sin(t * 2.1 + sd * 5) * beat); a3[1] += .1 * Math.sin(t * 2.6 + sd + k * .9) * beat - .05 * (1 - beat); a3[2] += .06 * Math.sin(t * 1.3 + k); }
       const x = a3[0], y = a3[1], z = a3[2], p = P[a]; a3[0] = p[0] + C[0] * x + C[1] * y + C[2] * z; a3[1] = p[1] + C[3] * x + C[4] * y + C[5] * z; a3[2] = p[2] + C[6] * x + C[7] * y + C[8] * z; b3[0] = sg * hold.e[0]; b3[1] = hold.e[1]; b3[2] = -hold.e[2]; const L1 = dist(J, a, f), L2 = dist(J, f, h); reach(a, a3, L1, L2, b3); limbN(J, a, f, c3, C, R[a]); child(a, f, J);
       // forearm: palm side follows what is held
@@ -63,7 +66,7 @@ export function solve(b, s, out) {
   // held things: 22 in the right hand, 23 in the left. They hang upright, except for a phone
   for (let k = 0; k < 2; k++) { const h = k ? 9 : 13, name = k ? s.L : s.R, m = R[h], p = P[h], q = P[22 + k], sg = k ? -1 : 1, g = J[h]; dir(J, h - 1, h, t3v); const d = .082 * K, ax = t3v[0] * d - sg * .03, ay = t3v[1] * d, az = t3v[2] * d; q[0] = p[0] + m[0] * ax + m[1] * ay + m[2] * az; q[1] = p[1] + m[3] * ax + m[4] * ay + m[5] * az; q[2] = p[2] + m[6] * ax + m[7] * ay + m[8] * az; if (name === 'phone' || name === 'call') { set(R[22 + k], m); } else if (name === 'umbrella') euler(.1 + (s.lean || 0), 0, sg * -.12 + .02 * Math.sin(t), R[22 + k]); else if (name === 'coffee') euler((s.sip || 0) * .75, 0, 0, R[22 + k]); else if (name === 'stick') { const fz = .11 + .2 * go * Math.cos(u2 - .2); euler(fz * -.55, 0, 0, R[22 + k]); } else if (name === 'bag') { const sw = (k ? 1 : -1) * Math.cos(u2 - .5) * D; euler(-sw * .1, 0, .02 * Math.sin(u2), R[22 + k]); } else euler(0, 0, 0, R[22 + k]); if (name === 'push' && k) { q[0] = 0; q[1] = 0; q[2] = -.42 * K; } }
   // fingers close about the line of the knuckles
-  for (let k = 0; k < 2; k++) { const h = k ? 13 : 9, a = 24 + k * 2, F = b.fing?.[k], name = k ? s.R : s.L; if (!F) { set(R[a], R[h]); set(R[a + 1], R[h]); P[a].set(P[h]); P[a + 1].set(P[h]); continue; } const g = GRIP[name], sip = name === 'coffee' ? 0 : Math.sin(t * .5 + sd * 5 + k * 2) * .04, c1 = (g ? g[0] : run ? .7 : .08 + .16 * hash1(sd + 21 + k)) + (g ? 0 : sip), c2 = g ? g[1] : run ? 1 : .18 + .22 * hash1(sd + 23 + k); spin(F[2], c1, t1); mul(R[h], t1, R[a]); joint(h, a, F[0], J[h]); spin(F[2], c2, t1); mul(R[a], t1, R[a + 1]); joint(a, a + 1, F[1], F[0]); }
+  for (let k = 0; k < 2; k++) { const h = k ? 13 : 9, a = 24 + k * 2, F = b.fing?.[k], name = k ? s.R : s.L; if (!F) { set(R[a], R[h]); set(R[a + 1], R[h]); P[a].set(P[h]); P[a + 1].set(P[h]); continue; } const g = GRIP[name], sip = name === 'coffee' ? 0 : Math.sin(t * .5 + sd * 5 + k * 2) * .04, c1 = (g ? g[0] : mix(.08 + .16 * hash1(sd + 21 + k), .7, weight)) + (g ? 0 : sip), c2 = g ? g[1] : mix(.18 + .22 * hash1(sd + 23 + k), 1, weight); spin(F[2], c1, t1); mul(R[h], t1, R[a]); joint(h, a, F[0], J[h]); spin(F[2], c2, t1); mul(R[a], t1, R[a + 1]); joint(a, a + 1, F[1], F[0]); }
   for (let k = 0; k < 2; k++) { const e = 28 + k, c = b.eyes?.[k]; if (!c) { set(R[e], R[5]); P[e].set(P[5]); continue; } euler(s.eyeUp || 0, s.eye || 0, 0, t1); mul(R[5], t1, R[e]); joint(5, e, c, J[5]); }
   write(b, out);
 }
@@ -94,13 +97,125 @@ export function cycle(b, s, G, out) {
   for (let k = 0; k < 2; k++) { const e = 28 + k, q = b.eyes?.[k]; if (!q) { set(R[e], R[5]); P[e].set(P[5]); continue; } euler(s.eyeUp || 0, s.eye || 0, 0, t1); mul(R[5], t1, R[e]); joint(5, e, q, J[5]); }
   write(b, out);
 }
+// During flight neither leg can set the pelvis height. Move the hips on a
+// smooth curve, then interpolate the swinging thigh and knee in radians.
+// The first and last samples match toe-off and landing for this stride.
+const ST = 0.34,
+  AIR = [0.22, 0.44, 0.62, 0.8, 0.92],
+  THIGH = [0, 19, 34, 37, 32].map((d) => (d * PI) / 180),
+  KNEE = [68, 97, 86, 46, 21].map((d) => (d * PI) / 180),
+  qk = [0, ...AIR, 1],
+  ka = new Float64Array(7),
+  kb = new Float64Array(7),
+  at2 = new Float64Array(2);
+const curve = (K, q) => {
+  let i = 0;
+  while (i < 5 && q > qk[i + 1]) i++;
+  const m = (j) =>
+      j <= 0
+        ? (K[1] - K[0]) / qk[1]
+        : j >= 6
+          ? (K[6] - K[5]) / (1 - qk[5])
+          : (K[j + 1] - K[j - 1]) / (qk[j + 1] - qk[j - 1]),
+    h = qk[i + 1] - qk[i],
+    t = (q - qk[i]) / h,
+    u = t * t,
+    w = u * t;
+  return (
+    (2 * w - 3 * u + 1) * K[i] + (w - 2 * u + t) * h * m(i) + (3 * u - 2 * w) * K[i + 1] + (w - u) * h * m(i + 1)
+  );
+};
+const bend = (z, y, a, b) => {
+  const d = Math.min(Math.hypot(z, y), (a + b) * 0.9995),
+    g = Math.atan2(z, y),
+    th = g + Math.acos(cl((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  at2[0] = th;
+  at2[1] = PI - Math.acos(cl((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+}; // thigh and knee for an ankle z in front of the hip and y below it
+const jog = (J, Lt, Ls, S, ph, K, w) => {
+  const front = S * ST * 0.4,
+    land = 0.1,
+    off = -0.72 * cl(S / K / 2.2, 0.5, 1.1) ** 1.6,
+    bob = 0.031 * K,
+    c = ST / 2 + 0.25,
+    wave = (p) => bob * Math.cos((p - c) * 2 * TAU),
+    leg = Lt + Ls;
+  let base = 9;
+  const O = foot.jog;
+  const plant = (A, Q, f, pt) => {
+    const g = front - S * f;
+    if (pt >= 0) {
+      O.z = g - heel + heel * Math.cos(pt) - A[1] * Math.sin(pt);
+      O.y = heel * Math.sin(pt) + A[1] * Math.cos(pt);
+    } else {
+      const c = Math.cos(-pt),
+        q = Math.sin(-pt),
+        dz = A[2] - Q[2],
+        dy = A[1] - Q[1];
+      O.z = g + dz - dz * c + dy * q;
+      O.y = Q[1] + dz * q + dy * c;
+    }
+  }; // the ankle over a planted foot: in front of the hip, and above the ground
+  for (let i = 0; i < 2; i++) {
+    const f = i ? ST : 0,
+      pt = i ? off : land;
+    plant(J[16], J[17], f, pt);
+    base = Math.min(base, O.y + Math.sqrt(Math.max(0.1, (leg * 0.985) ** 2 - O.z * O.z)) - wave(f));
+  }
+  const hip = base + wave(ph);
+  for (let k = 0; k < 2; k++) {
+    const i = k ? 18 : 14,
+      A = J[i + 2],
+      Q = J[i + 3],
+      u = (ph + k * 0.5) % 1,
+      T = foot[k];
+    let z, y, p, toe;
+    if (u < ST) {
+      p = u < 0.06 ? land * (1 - sm(0, 0.06, u)) : off * sm(ST * 0.42, ST + 0.015, u) ** 1.2;
+      plant(A, Q, u, p);
+      z = O.z;
+      y = O.y;
+      toe = Math.max(0, p);
+      T.on = 1;
+    } else {
+      const q = (u - ST) / (1 - ST),
+        pe = off * sm(ST * 0.42, ST + 0.015, ST) ** 1.2;
+      plant(A, Q, ST, pe);
+      bend(O.z, base + wave(ST) - O.y, Lt, Ls);
+      ka[0] = at2[0];
+      kb[0] = at2[1];
+      plant(A, Q, 0, land);
+      bend(O.z, base + wave(0) - O.y, Lt, Ls);
+      ka[6] = at2[0];
+      kb[6] = at2[1];
+      for (let j = 0; j < 5; j++) {
+        ka[j + 1] = THIGH[j];
+        kb[j + 1] = KNEE[j];
+      }
+      const th = curve(ka, q),
+        sh = th - curve(kb, q),
+        s0 = pe - (ka[0] - kb[0]),
+        s1 = land - (ka[6] - kb[6]);
+      z = Lt * Math.sin(th) + Ls * Math.sin(sh);
+      y = hip - Lt * Math.cos(th) - Ls * Math.cos(sh);
+      p = sh + s0 * (1 - sm(0, 0.5, q)) + s1 * sm(0.5, 1, q);
+      toe = p > 0 ? p : p * sm(0, 0.3, q);
+      T.on = 0;
+    }
+    T.z = mix(T.z, -z, w);
+    T.y = mix(T.y, y, w);
+    T.p = mix(T.p, p, w);
+    T.toe = mix(T.toe, toe, w);
+  }
+  return hip;
+};
 /** An arm that holds nothing, or a bag: hangs from the shoulder with the back of the hand to the front and outwards, swings, and bends when it comes forward. */
-const loose = (J, k, a, f, h, sw, run, bag, go, idle, sd) => { const sg = k ? 1 : -1, am = bag ? .3 : 1, fw = Math.max(0, -sw), out = hash1(sd + 31 + k); euler(-sw * (run ? .75 : .4) * am - .02 * go + (run ? -.05 : 0), 0, sg * (run ? .02 : (bag ? -.04 : -.075) + .03 * idle * out), t1); mul(R[3], t1, R[a]); child(a, f, J); euler(run ? 1.35 - sw * .35 : (.13 + .1 * out + fw * .32) * am, sg * (run ? .5 : .22 + .15 * out), 0, t1); mul(R[a], t1, R[f]); child(f, h, J); euler(run ? .1 : bag ? 0 : .06 - sw * .1, sg * (run ? 0 : .7), 0, t1); mul(R[f], t1, R[h]); };
+const loose = (J, k, a, f, h, sw, run, sprint, bag, go, idle, sd) => { const sg = k ? 1 : -1, am = bag ? .3 : 1, fw = Math.max(0, -sw), out = hash1(sd + 31 + k); euler(-sw * (sprint ? .75 : .4) * am - .02 * go - (sprint ? .05 : .2 * run), 0, sg * mix((bag ? -.04 : -.075) + .03 * idle * out, .02, run), t1); mul(R[3], t1, R[a]); child(a, f, J); euler(mix((.13 + .1 * out + fw * .32) * am, sprint ? 1.35 - sw * .35 : 1.55 - sw * .12, run), sg * mix(.22 + .15 * out, .5, run), 0, t1); mul(R[a], t1, R[f]); child(f, h, J); euler(mix(bag ? 0 : .06 - sw * .1, .1, run), sg * .7 * (1 - run), 0, t1); mul(R[f], t1, R[h]); };
 /** Turn by a about the unit axis u. */
 const spin = (u, a, o) => { const c = Math.cos(a), s = Math.sin(a), t = 1 - c, x = u[0], y = u[1], z = u[2]; o[0] = t * x * x + c; o[1] = t * x * y - s * z; o[2] = t * x * z + s * y; o[3] = t * x * y + s * z; o[4] = t * y * y + c; o[5] = t * y * z - s * x; o[6] = t * x * z - s * y; o[7] = t * y * z + s * x; o[8] = t * z * z + c; };
 /** Place of joint c (at rest at a) on bone r (whose own joint is at rest at b). */
 const joint = (r, c, a, b) => { const p = P[r], m = R[r], q = P[c], x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; q[0] = p[0] + m[0] * x + m[1] * y + m[2] * z; q[1] = p[1] + m[3] * x + m[4] * y + m[5] * z; q[2] = p[2] + m[6] * x + m[7] * y + m[8] * z; };
-const zero = [0, 0, 0], foot = [{}, {}], t3v = new Float64Array(3), palm = new Float64Array(3), hash1 = x => { const q = Math.sin(x * 127.1) * 43758.5453; return q - Math.floor(q); };
+const zero = [0, 0, 0], foot = Object.assign([{}, {}], { jog: {} }), t3v = new Float64Array(3), palm = new Float64Array(3), hash1 = x => { const q = Math.sin(x * 127.1) * 43758.5453; return q - Math.floor(q); };
 const set = (a, b) => { for (let i = 0; i < 9; i++) a[i] = b[i]; }, dist = (J, a, b) => Math.hypot(J[a][0] - J[b][0], J[a][1] - J[b][1], J[a][2] - J[b][2]), dir = (J, a, b, o) => { o[0] = J[b][0] - J[a][0]; o[1] = J[b][1] - J[a][1]; o[2] = J[b][2] - J[a][2]; return norm(o); }, softMin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
 const X = [1, 0, 0], v1 = new Float64Array(3), v2 = new Float64Array(3); const limb = (J, a, b, d, o) => { dir(J, a, b, v1); turnTo(v1, X, d, X, o); }; // legs keep their side axis
 const limbN = (J, a, b, d, C, o) => { // swing from where the parent would carry it, without extra twist
@@ -114,4 +229,4 @@ export function mixPose(b, from, out, k) {
   for (let i = 0; i < NB; i++) { const m = R[i], j = rest(i), o = i * 12; for (let r = 0; r < 3; r++) { const x = m[r * 3], y = m[r * 3 + 1], z = m[r * 3 + 2]; out[o + r * 4] = x; out[o + r * 4 + 1] = y; out[o + r * 4 + 2] = z; out[o + r * 4 + 3] = P[i][r] - (x * j[0] + y * j[1] + z * j[2]); } }
 }
 /** Length of two steps at a speed, metres. The walk cycle must advance by v * dt / stride for feet to stay put. */
-export const stride = (v, H = 1.75, gait = 1) => (v > 2.1 ? .62 + v * .62 : 1.36 * Math.sqrt(Math.max(.05, v) / 1.32)) * H / 1.75 * gait;
+export const stride = (v, H = 1.75, gait = 1) => (v > 2.1 ? .5 + v * .55 : 1.36 * Math.sqrt(Math.max(.05, v) / 1.32)) * H / 1.75 * gait;

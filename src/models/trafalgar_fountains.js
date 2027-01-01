@@ -16,6 +16,7 @@ const rectPts = (w, d) => [[w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2], [-w
 const outline = (at, pts) => pts.map(p => world(at, ...p).map(v => Math.round(v * 100) / 100));
 
 import { moulding, ringPts, turned, cap, ell, chain, both, cut, fine, head, figure, sculpt, face, stream, jet } from './_figures.js';
+import { perched } from './_pigeon.js';
 export const meta = {
   id: 'trafalgar_fountains', name: 'Trafalgar Square fountains',
   about: 'Lutyens redesigned these fountains as memorials to Admirals Jellicoe and Beatty; the bronze merfolk were added after the war.',
@@ -80,7 +81,6 @@ function horseman() {
   for (let i = 0; i < 6; i++) { const f = (i - 2.5) / 2.5; L.push(...chain([[f * .15 + .02, 2.3, -.13], [f * .2, 2.0, -.25 - (i % 2) * .03], [f * .27, 1.72, -.36 - (i % 2) * .03], [f * .4, 1.5, -.55]], [.06, .065, .07, .05], 6, .05)); }
   L.push(...chain([[.17, 2.32, .0], [.02, 2.14, .1], [-.17, 1.88, .04]], [.05, .06, .05], 6, .03)); return L;
 }
-const pigeonPrims = () => [ell([0, .14, 0], [.055, .058, .115], [-.25, 0, 0], .03), cap([0, .17, .07], [0, .235, .1], .042, .03, .03), ell([0, .25, .108], [.029, .029, .034], [0, 0, 0], .015), cap([0, .245, .13], [0, .238, .158], .011, .006, .008), cap([0, .125, -.09], [0, .1, -.2], .035, .022, .03), ...both(cap([.025, .09, 0], [.025, 0, .01], .01, .01, .01))];
 
 // ---------- running water: one surface material, one spray material, both driven by the clock
 const clock = { value: 0 }; let waters;
@@ -172,10 +172,9 @@ export function build(k, detail) {
 
   // ---- pigeons, of course
   if (!far) {
-    const bird = sculpt(k, pigeonPrims(), .036, (c, open, up, x, y, z) => { c.set(y > .19 ? 0x4c6058 : z < -.13 ? 0x3a3f46 : y < .07 ? 0xb0574a : Math.abs(x) > .035 && (z < -.02 && z > -.05 || z < -.075 && z > -.1) ? 0x2d3036 : 0x868c95); c.multiplyScalar(.6 + open * .4); });
-    const sit = (at, u, v, y, yaw) => parts.matte.push(spot(bird.clone(), at, u, v, y - .085, yaw, 1.15));
-    sit(PL.george, .01, -.24, 5.03 + 2.715 * 1.42, .6); sit(PL.fourth, .7, 1.5, 4.9, .4); sit(PL.fourth, .3, 1.75, 4.9, -.9); sit(PL.fourth, -.8, -.6, 4.9, 2.4); sit(PL.havelock, .75, 1.05, 3.5, .2); sit(PL.napier, 1.85 * .34 * 0, .06, 3.63 + 1.81 * 1.85, -.5);
-    sit(POOLS[0], 5.2, 12.1, .71, 2); sit(POOLS[0], 4.75, 12.5, .71, .5); sit(POOLS[0], 9.0, 7.4, .71, 1.2); sit(POOLS[1], -9.1, 7, .71, -1.2); sit(POOLS[1], -3.6, 12.9, .71, .3); sit(POOLS[1], 9.3, -6.4, .71, 1.9); sit(POOLS[1], -.9, .4, 4.24, 1);
+    const sit = (at, u, v, y, yaw, pose = 'sit', coat = 0) => parts.matte.push(spot(perched(k, { pose, coat }), at, u, v, y, yaw + Math.PI, 1.15));
+    sit(PL.george, .01, -.24, 5.03 + 2.715 * 1.42, .6, 'stand', 0); sit(PL.fourth, .7, 1.5, 4.9, .4, 'sit', 1); sit(PL.fourth, .3, 1.75, 4.9, -.9, 'sit', 0); sit(PL.fourth, -.8, -.6, 4.9, 2.4, 'stand', 3); sit(PL.havelock, .75, 1.05, 3.5, .2, 'sit', 0); sit(PL.napier, 0, .06, 3.63 + 1.81 * 1.85, -.5, 'sit', 2);
+    sit(POOLS[0], 5.2, 12.1, .71, 2, 'stand', 0); sit(POOLS[0], 4.75, 12.5, .71, .5, 'sit', 1); sit(POOLS[0], 9.0, 7.4, .71, 1.2, 'sit', 0); sit(POOLS[1], -9.1, 7, .71, -1.2, 'stand', 1); sit(POOLS[1], -3.6, 12.9, .71, .3, 'sit', 0); sit(POOLS[1], 9.3, -6.4, .71, 1.9, 'sit', 1); sit(POOLS[1], -.9, .4, 4.24, 1, 'sit', 3);
   }
   const bm = bronzeMat(k), join = L => { const n = {}; for (const a of Object.keys(L[0].attributes)) { const s = L[0].attributes[a].itemSize, A = new Float32Array(L.reduce((t, g) => t + g.attributes[a].array.length, 0)); let o = 0; for (const g of L) { A.set(g.attributes[a].array, o); o += g.attributes[a].array.length; } n[a] = new T.BufferAttribute(A, s); } const g = new T.BufferGeometry(); for (const a in n) g.setAttribute(a, n[a]); return g; };
   return { parts, extra: [{ geo: k.merge(bronze), mat: bm }, { geo: join(wet), mat: M.pool }, { geo: join(spray), mat: M.spray }, ...names], animate(J, t) { clock.value = t % 3600; } };

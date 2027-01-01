@@ -1,0 +1,42 @@
+// Where to? A map of the lines, a list and a button. The map is our own: every station lies where it lies in London, so it is no copy of the Tube map.
+import { COLOUR, LINKS, STOPS, OPEN, tell, ways, nameOf } from './net.js'; import { project } from '../data.js';
+/** The Thames, roughly, drawn by hand to find your way by. */
+const RIVER = [[51.4800, -.1900], [51.4838, -.1720], [51.4846, -.1500], [51.4862, -.1268], [51.4945, -.1235], [51.5008, -.1218], [51.5065, -.1198], [51.5090, -.1165], [51.5100, -.1045], [51.5088, -.0955], [51.5079, -.0877], [51.5055, -.0754], [51.5030, -.0615], [51.5045, -.0500], [51.5078, -.0385], [51.5050, -.0290], [51.4970, -.0275], [51.4880, -.0290], [51.4840, -.0180], [51.4850, -.0080]].map(q => project(...q));
+const NS = 'http://www.w3.org/2000/svg', svg = (t, a = {}, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; }, el = (t, c, s, p) => { const e = document.createElement(t); if (c) e.className = c; if (s) e.textContent = s; p?.append(e); return e; };
+export class Picker {
+  /** o: { root, go(id), walk(), close() } */
+  constructor(o) {
+    Object.assign(this, o); const b = this.box = el('div', 'tubepick off', '', o.root); b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Take the Tube'); const h = el('header', '', '', b), t = el('div', '', '', h); el('small', '', 'Take the Tube from', t); this.title = el('h2', '', '', t); this.shut = el('button', '', 'Back to the street', h); this.shut.onclick = () => this.close();
+    this.map = svg('svg', { 'aria-hidden': 'true' }); b.append(this.map); const s = el('div', 'side', '', b); this.find = el('input', '', '', s); this.find.type = 'search'; this.find.placeholder = 'Find a station'; this.find.setAttribute('aria-label', 'Find a station'); this.find.oninput = () => this.filter(); this.list = el('ul', '', '', s);
+    const f = el('footer', '', '', b); this.say = el('p', '', '', f); this.say.setAttribute('role', 'status'); this.down = el('button', '', 'Walk down to the real trains', f); this.down.onclick = () => this.walk(); this.ok = el('button', 'main', 'Go', f); this.ok.onclick = () => this.leave(); this.on = false;
+    addEventListener('keydown', e => this.key(e), true); addEventListener('resize', () => this.on && this.draw());
+  }
+  /** from: a stop. walk: true if the steps of this station lead to the real trains. */
+  open(from, walk) {
+    this.from = from; this.ways = ways(from.id); this.to = null; this.on = true; this.title.textContent = from.name; this.find.value = ''; this.down.classList.toggle('off', !walk); this.list.innerHTML = ''; this.rows = OPEN.filter(s => this.ways.has(s.id)).sort((a, b) => a.name.localeCompare(b.name)).map(s => {
+      const li = el('li', '', '', this.list), b = el('button', '', '', li); const n = el('span', '', '', b); el('b', '', s.name, n); el('small', '', tell(this.ways.get(s.id)), n); const p = el('i', '', '', b); for (const l of s.lines) { const d = el('em', '', '', p); d.style.background = COLOUR[l]; d.title = nameOf(l); } b.onclick = () => this.choose(s.id); b.ondblclick = () => this.leave(); return { s, li, b }; });
+    this.box.classList.remove('off'); this.choose(null); if (!matchMedia('(pointer: coarse)').matches) this.find.focus({ preventScroll: true });
+  }
+  hide() { this.on = false; this.box.classList.add('off'); }
+  leave() { if (this.to) this.go(this.to); }
+  get shown() { return this.rows.filter(r => !r.li.hidden); }
+  filter() { const q = this.find.value.trim().toLowerCase().replace(/[.’']/g, ''); for (const r of this.rows) r.li.hidden = !!q && !r.s.name.toLowerCase().replace(/[.’']/g, '').includes(q) && !r.s.lines.some(l => nameOf(l).toLowerCase().startsWith(q)); const L = this.shown; if (q && L.length && !L.some(r => r.s.id === this.to)) this.choose(L[0].s.id); }
+  choose(id) { this.to = id; for (const r of this.rows) r.b.setAttribute('aria-pressed', r.s.id === id); const r = this.rows.find(r => r.s.id === id), w = id && this.ways.get(id); r?.li.scrollIntoView({ block: 'nearest' }); this.say.textContent = w ? `${w.legs.map(g => `${nameOf(g.line)} towards ${g.to}`).join(', then ')}` : 'Choose where to come up.'; this.ok.textContent = w ? `Go to ${r.s.name}` : 'Go'; this.ok.disabled = !w; this.draw(); }
+  /** While it is open every key is its own. */
+  key(e) {
+    if (!this.on || !this.live()) return; e.stopImmediatePropagation(); if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
+    if (k === 'Escape') { e.preventDefault(); this.close(); } else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); const L = this.shown, i = L.findIndex(r => r.s.id === this.to); if (L.length) this.choose(L[i < 0 ? 0 : (i + (k === 'ArrowDown' ? 1 : L.length - 1)) % L.length].s.id); }
+    else if (k === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); this.leave(); } else if (k.length === 1 && k !== ' ' && e.target !== this.find) this.find.focus({ preventScroll: true });
+  }
+  draw() {
+    const m = this.map, W = m.clientWidth, H = m.clientHeight; m.replaceChildren(); if (!W || !H) return; const w = this.to && this.ways.get(this.to), small = W < 560, on = new Set(w ? w.legs.flatMap(g => g.stops) : []), turn = new Set(w ? w.legs.slice(1).map(g => g.stops[0]) : []);
+    // what to show: everything, or on a small screen the way itself, or what is near
+    const P = !small ? OPEN : w ? [...on] : [this.from, ...OPEN.filter(s => Math.hypot(s.x - this.from.x, s.z - this.from.z) < 1700)], X = P.map(s => s.x), Z = P.map(s => s.z), pad = small ? 46 : 40, x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z), k = Math.min((W - pad * 2) / Math.max(900, x1 - x0), (H - pad * 2) / Math.max(500, z1 - z0)), at = (x, z) => [W / 2 + (x - (x0 + x1) / 2) * k, H / 2 + (z - (z0 + z1) / 2) * k], pt = s => at(s.x, s.z);
+    svg('polyline', { points: RIVER.map(q => at(...q).map(v => v.toFixed(1)).join()).join(' '), class: 'river', 'stroke-width': Math.max(9, 230 * k) }, m); const T = small ? 4 : 4.5;
+    const line = ({ a, b, lines }, only, faint) => { const [ax, ay] = pt(a), [bx, by] = pt(b), l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l, ny = (bx - ax) / l; lines.forEach((q, i) => { if (only && !only(q, a, b)) return; const o = (i - (lines.length - 1) / 2) * T; svg('line', { x1: ax + nx * o, y1: ay + ny * o, x2: bx + nx * o, y2: by + ny * o, stroke: COLOUR[q], 'stroke-width': only ? T + 2 : T, class: faint ? 'faint' : '' }, m); }); };
+    for (const q of LINKS) line(q, null, !!w); if (w) for (const g of w.legs) for (const q of LINKS) line(q, (l, a, b) => { const i = g.stops.indexOf(a), j = g.stops.indexOf(b); return l === g.line && i >= 0 && j >= 0 && Math.abs(i - j) === 1; });
+    for (const s of STOPS.values()) { const [x, y] = pt(s); if (!s.open && !turn.has(s)) { svg('circle', { cx: x, cy: y, r: 2, class: 'pass' }, m); continue; } const me = s === this.from, it = s.id === this.to, c = svg('circle', { cx: x, cy: y, r: me || it ? 7 : on.has(s) ? 5 : 4, class: me ? 'me' : it ? 'it' : w && !on.has(s) ? 'faint' : '' }, m); if (me || !s.open) continue; const hit = svg('circle', { cx: x, cy: y, r: small ? 17 : 12, class: 'hit' }, m); hit.onclick = () => this.choose(s.id); hit.ondblclick = () => this.leave(); svg('title', {}, hit).textContent = s.name; void c; }
+    // names, as many as fit: this station and the chosen one first
+    const shown = [...STOPS.values()].filter(s => s.open || turn.has(s)), dots = shown.filter(s => !w || on.has(s)).map(s => [s, ...pt(s)]), boxes = [], ends = s => s === this.from || s.id === this.to; for (const s of shown.sort((a, b) => ends(b) - ends(a) || on.has(b) - on.has(a) || b.lines.length - a.lines.length)) { if (w && !on.has(s)) continue; const [x, y] = pt(s), big = ends(s), px = big ? 15 : 12, tw = s.name.length * px * .53; if (x < 0 || y < 0 || x > W || y > H) continue; for (const [a, dx, dy] of [['start', 10, 4], ['end', -10, 4], ['middle', 0, -11], ['middle', 0, 20]]) { const bx = x + dx - (a === 'end' ? tw : a === 'middle' ? tw / 2 : 0), b = [bx, y + dy - px, bx + tw, y + dy + 3]; if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 2 || boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]) || dots.some(([o, X, Y]) => o !== s && X > b[0] - 4 && X < b[2] + 4 && Y > b[1] - 2 && Y < b[3] + 4)) continue; boxes.push(b); const t = svg('text', { x: x + dx, y: y + dy, 'text-anchor': a, 'font-size': px, class: big ? 'big' : '' }, m); t.textContent = s.name; break; } }
+  }
+}
