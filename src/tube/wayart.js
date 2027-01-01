@@ -6,8 +6,9 @@ const slot = (g, x, y, w, h, bg, f) => { g.save(); g.beginPath(); g.rect(x, y, w
 /** Where each sign is in the picture, in points of 1024. */
 export const AT = { line: [0, 0, 1024, 150], out: [0, 150, 512, 150], tickets: [512, 150, 512, 150], stand: [0, 300, 256, 330], dogs: [256, 300, 256, 330], face: [512, 300, 256, 330], stairs: [0, 630, 512, 110], left: [512, 630, 256, 110], stop: [768, 630, 256, 110], go: [0, 740, 128, 128], no: [128, 740, 128, 128], tap: [256, 740, 128, 128], help: [384, 740, 256, 128], wide: [640, 740, 384, 128] };
 export const uvOf = k => { const [x, y, w, h] = AT[k]; return [(x + 1) / 1024, 1 - (y + h - 1) / 1024, (x + w - 1) / 1024, 1 - (y + 1) / 1024]; };
-export const signs = platform => canvas(1024, 1024, g => { const S = (k, bg, f) => slot(g, ...AT[k], bg, f);
-  S('line', '#f7f7f4', (w, h) => { g.fillStyle = BLUE; g.fillRect(0, 0, w, 22); say(g, 'Victoria line', 34, 88, 76, NAVY, { w: 700 }); say(g, `Southbound${platform ? ', platform ' + platform : ''}`, 492, 90, 41, NAVY, { max: 430 }); arrow(g, w - 60, 88, 76, Math.PI, NAVY); });
+/** L: another line than the Victoria: { name, colour, towards }. */
+export const signs = (platform, L) => canvas(1024, 1024, g => { const S = (k, bg, f) => slot(g, ...AT[k], bg, f);
+  S('line', '#f7f7f4', (w, h) => { g.fillStyle = L?.colour || BLUE; g.fillRect(0, 0, w, 22); say(g, L ? L.name : 'Victoria line', 34, 88, 76, NAVY, { w: 700, max: 440 }); say(g, L ? `to ${L.towards}` : `Southbound${platform ? ', platform ' + platform : ''}`, 492, 90, 41, NAVY, { max: 430 }); arrow(g, w - 60, 88, 76, Math.PI, NAVY); });
   S('out', '#141517', () => { say(g, 'Way out', 34, 78, 86, YEL, { w: 700 }); arrow(g, 440, 76, 84, 0, YEL); });
   S('tickets', '#1d2f6b', () => { say(g, 'Tickets', 34, 78, 80, '#fff', { w: 700 }); });
   S('stand', '#1f3a86', (w) => { g.fillStyle = '#fff'; g.fillRect(16, 16, w - 32, 6); say(g, 'Stand', w / 2, 92, 66, '#fff', { a: 'center', w: 700 }); say(g, 'on the', w / 2, 160, 48, '#fff', { a: 'center' }); say(g, 'right', w / 2, 226, 70, '#fff', { a: 'center', w: 700 }); arrow(g, w / 2, 288, 40, Math.PI / 2, '#fff'); });

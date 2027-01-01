@@ -72,6 +72,8 @@ Map data, scans and textures come from many authors under open licences. Each is
 | Map data in `public/data/` (streets, buildings, ground, horizon and what is placed from them) | Made from © OpenStreetMap contributors and Overture Maps: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Dock positions: Powered by TfL Open Data |
 | Live closures, road works and dock bikes | Powered by TfL Open Data |
 | Tube stations and lines (`src/tube/net-data.js`), live Victoria line trains, station depths and `public/data/tube/` | Powered by TfL Open Data. Contains OS data © Crown copyright and database rights and Geomni UK Map data © and database rights. Track: © OpenStreetMap contributors, ODbL 1.0 |
+| Tube sounds (`public/data/tube/sound/`) | [Freesound 223836](https://freesound.org/s/223836/) by 3bagbrew, [808276](https://freesound.org/s/808276/) by JW Audio, [341269](https://freesound.org/s/341269/) by JoeDinesSound, all CC0 |
+| Tube announcer (`public/data/tube/voice/`) | Ours, CC0, made with Kokoro-82M (Apache 2.0) |
 | Live weather | Airport reports by way of the [Aviation Weather Center](https://aviationweather.gov) of the US National Weather Service |
 | Scanned 3D models in `public/data/m/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, as said in `src/credits/<id>.json` |
 | Photographs of skies, surfaces and shop windows | CC0, from Poly Haven and ambientCG |

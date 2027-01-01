@@ -4,12 +4,17 @@ import * as THREE from 'three';
 /** Shared by all materials. tS, tC: from the drawn world to the nearest station's own space, and to the nearest train's. tCars: front and back of that train in station z. tPort: distances along the line of the tunnel mouths. */
 export const T = {
   tS: { value: new THREE.Matrix4().makeTranslation(0, 0, 1e5) }, tC: { value: new THREE.Matrix4().makeTranslation(1e3, 0, 0) }, tCars: { value: new THREE.Vector2(1e5, 1e5) }, tRun: { value: new THREE.Vector3(-1e5, -1e5, 0) }, tPort: { value: new Float32Array(8).fill(-1e6) },
+  /** The carriage: how wide it is, compared with a deep line's; where its lamps are; their colour. tSky: daylight that falls into the tunnel, tAt: where along the line the drawn world has its middle. */
+  tFat: { value: 1 }, tCove: { value: new THREE.Vector2(.75, 2.55) }, tLamp: { value: new THREE.Vector3(1, .955, .87) }, tSky: { value: new THREE.Vector3() }, tAt: { value: 0 },
   /** The way down (way.js). tWA: where the escalators begin, where they start to climb, where they stop climbing, where they end. tWB: how high they go, the end of the ticket hall, the foot of the stairs, how high the street is. tWZ: the middle of each staircase, and how much daylight falls down it. */
   tWA: { value: new THREE.Vector4(1e4, 1e4, 1e4, 1e4) }, tWB: { value: new THREE.Vector4(0, 1e4, 1e4, 1e4) }, tWZ: { value: new Float32Array(8).fill(1e4) }, tDay: { value: new THREE.Vector3(1, 1, 1) },
 };
 export const ZONE = { station: 0, car: 1, tunnel: 2, people: 3, shell: 4, way: 5 };
 const HEAD = `
-uniform vec2 tCars; uniform vec3 tRun; uniform float tPort[8]; uniform mat3 normalMatrix; varying vec3 vL;
+uniform vec2 tCars; uniform vec3 tRun; uniform float tPort[8]; uniform mat3 normalMatrix; uniform float tFat, tAt; uniform vec2 tCove; uniform vec3 tLamp, tSky; varying vec3 vL;
+#if TZONE == 1
+varying float vW;
+#endif
 #if TZONE == 3 || TZONE == 4
 varying vec3 vS, vC;
 #endif
@@ -24,12 +29,14 @@ float tLine(vec3 p, vec3 n, vec3 a, vec3 b) { vec3 w = normalize(b - a), r = a -
 /** Its mirror image in a surface: the point of the line nearest to the mirrored ray. */
 float tGlint(vec3 p, vec3 n, vec3 v, vec3 a, vec3 b, float rad, float rough) { vec3 r = reflect(-v, n), A = a - p, D = b - a; float dr = dot(r, D), k = clamp((dot(r, A) * dr - dot(A, D)) / max(1e-4, dot(D, D) - dr * dr), 0., 1.); vec3 L = A + D * k, c = dot(L, r) * r - L; L += c * clamp(rad / max(1e-4, length(c)), 0., 1.); float d = length(L); L /= d; float nl = dot(n, L); if (nl <= 0.) return 0.; vec3 h = normalize(L + v); float al = rough * rough, a2 = clamp(al + rad / (2. * d), 0., 1.), nh = max(0., dot(n, h)), q = nh * nh * (al * al - 1.) + 1.; float D_ = al * al / (3.1416 * q * q) * (al / a2), kk = al * .5 + .02, nv = max(.03, dot(n, v)); return D_ * nl / (4. * (nl * (1. - kk) + kk) * (nv * (1. - kk) + kk)) * min(12., 1.6 / (d * rad * 9.)); }
 const vec3 tWarm = vec3(1., .955, .87), tCool = vec3(.93, .985, 1.);
+/** Daylight at s metres along the line: a shaft in the roof every 64 m, but none over a platform. */
+float tShaft(float s) { float d = max(0., abs(mod(s, 64.) - 32.) - 4.5) / 4.2; return exp(-d * d) * (step(s, tPort[0]) + step(tPort[1], s)); }
 struct Lit { vec3 e, s, amb; };
 Lit tStation(vec3 p, vec3 n, vec3 v, float rough) { Lit o; vec3 a = vec3(2.24, 4.2, 131.), b = vec3(2.24, 4.2, 1.), c = vec3(2.36, 4.2, 131.), d = vec3(2.36, 4.2, 1.); float inn = smoothstep(4.35, 5.2, p.x); // past the wall: a passage with its own light
   float hid = step(p.x, 1.36) * smoothstep(tCars.x - .3, tCars.x + .3, p.z) * smoothstep(tCars.y + .3, tCars.y - .3, p.z) * smoothstep(3.2, 2.6, p.y); // behind or under a train
   float e1 = tLine(p, n, a, b), e2 = tLine(p, n, c, d), pit = smoothstep(-1., .75, p.y); o.e = tCool * (e1 * 2.45 * (1. - hid) + e2 * 2.6 * (1. - .85 * hid)) * (1. - inn) + tCool * inn * (tLine(p, n, vec3(4.8, 2.9, p.z), vec3(9.4, 2.9, p.z)) * 1.15 + max(0., .5 + .5 * n.y) * .1);
   o.s = tCool * (tGlint(p, n, v, a, b, .07, rough) * (1. - hid) * 1.7 + tGlint(p, n, v, c, d, .07, rough) * (1. - .85 * hid) * 1.9) * (1. - inn); o.amb = tCool * mix(.4, .47, .5 + .5 * n.y) * mix(.13, 1., pit) * (1. - .5 * hid); return o; }
-Lit tCar(vec3 p, vec3 n, vec3 v, float rough) { Lit o; p.z = tFold(p.z); vec3 a = vec3(.75, 2.55, 7.9), b = vec3(.75, 2.55, -7.9), m = vec3(-1., 1., 1.); o.e = tWarm * (tLine(p, n, a, b) + tLine(p, n, a * m, b * m)) * .98; o.s = tWarm * (tGlint(p, n, v, a, b, .09, rough) + tGlint(p, n, v, a * m, b * m, .09, rough)) * .8; float low = smoothstep(.7, 1.35, p.y); o.amb = tWarm * mix(.2, .3, .5 + .5 * n.y) * mix(.5, 1., low); return o; }
+Lit tCar(vec3 p, vec3 n, vec3 v, float rough, float along) { Lit o; p.z = tFold(p.z); vec3 a = vec3(tCove, 7.9), b = vec3(tCove, -7.9), m = vec3(-1., 1., 1.); o.e = tLamp * (tLine(p, n, a, b) + tLine(p, n, a * m, b * m)) * .98; o.s = tLamp * (tGlint(p, n, v, a, b, .09, rough) + tGlint(p, n, v, a * m, b * m, .09, rough)) * .8; float low = smoothstep(.7, 1.35, p.y); o.amb = tLamp * mix(.2, .3, .5 + .5 * n.y) * mix(.5, 1., low) + tSky * tShaft(along) * (.04 + .06 * smoothstep(2.3, 1.2, p.y)) * (.6 + .4 * n.y); return o; }
 /** The way down: two rows of tubes in the lower hall, two that climb with the escalators, rows across the ticket hall, and daylight on the stairs. */
 #if TZONE == 3 || TZONE == 5
 uniform vec4 tWA, tWB; uniform float tWZ[8]; uniform vec3 tDay;
@@ -45,7 +52,7 @@ Lit tWay(vec3 p, vec3 n, vec3 v, float rough) { Lit o; o.e = o.s = vec3(0.); flo
 /** How bright the tunnel wall is: from the lit windows of a passing train, its headlamps, the mouth of a station, and a lamp here and there. q: u across, y up, s along the line. */
 const TUNNEL = `
 Lit tTunnel(vec3 q, vec3 n, vec3 v, float rough) { Lit o; o.s = vec3(0.); float back = tRun.x - q.z, f = smoothstep(-1.5, 1., back) * smoothstep(-1.5, 1., tRun.x - tRun.y - back), z = back - 8.59 - step(17.03, back) * .15, k = mod(z + 8.2925, 16.585) - 8.2925; // where along its car
-  vec3 w = abs(vec3(k, abs(k) - 5.0225, abs(k) - 2.5075)); float win = smoothstep(1.25, .45, w.x) + smoothstep(1.25, .45, w.y) + .85 * smoothstep(1.15, .5, w.z) + .6 * smoothstep(.75, .2, abs(abs(k) - 6.89)); float side = abs(q.x), up = exp(-pow((q.y - 1.9) * 1.15, 2.)); o.e = tWarm * f * win * up * smoothstep(.6, 1.5, side) * .7;
+  vec3 w = abs(vec3(k, abs(k) - 5.0225, abs(k) - 2.5075)); float win = smoothstep(1.25, .45, w.x) + smoothstep(1.25, .45, w.y) + .85 * smoothstep(1.15, .5, w.z) + .6 * smoothstep(.75, .2, abs(abs(k) - 6.89)); float side = abs(q.x), wd = max(0., side - 1.9), up = exp(-pow((q.y - 1.9) * 1.15 / (1. + wd * .45), 2.)); o.e = tLamp * f * mix(win, 1.3, min(1., wd * .25)) * up * smoothstep(.6, 1.5, side) * .7 / (1. + wd * .55); o.e += tSky * tShaft(q.z) * (.35 + .65 * max(0., n.y)) * mix(.45, 1., smoothstep(-.5, 4., q.y));
   float ah = q.z - tRun.x; o.e += vec3(1., .95, .86) * step(0., ah) * tRun.z * (26. / (ah * ah * .6 + 60.)) * (.35 + .65 * smoothstep(1.4, -.4, q.y));
   float g = 0.; for (int i = 0; i < 8; i++) g += exp(-abs(q.z - tPort[i]) * .16); o.e += tCool * g * .8;
   float c = mod(q.z, 72.) - 36., r2 = c * c + (q.x + 1.4) * (q.x + 1.4) * .6 + (q.y - 2.7) * (q.y - 2.7) * .6; o.e += vec3(1., .72, .42) * .1 / (r2 + .12) * step(abs(c), 9.); o.amb = vec3(.0035, .004, .005); return o; }`;
@@ -54,11 +61,11 @@ const BODY = `
 #if TZONE == 0
   o = tStation(vL, nl, vl, ro);
 #elif TZONE == 1
-  o = tCar(vL, nl, vl, ro);
+  o = tCar(vL, nl, vl, ro, tAt - vW);
 #elif TZONE == 2
   o = tTunnel(vT, nl, vl, ro);
 #elif TZONE == 3
-  if (abs(vC.x) < 1.36) o = tCar(vC, nl, vl, ro); else if (vS.x > 9.75) o = tWay(vS, nl, vl, ro); else o = tStation(vS, nl, vl, ro);
+  if (abs(vC.x) < 1.36 * tFat) o = tCar(vC, nl, vl, ro, tAt - vC.z); else if (vS.x > 9.75) o = tWay(vS, nl, vl, ro); else o = tStation(vS, nl, vl, ro);
 #elif TZONE == 5
   o = tWay(vL, nl, vl, ro);
 #else
@@ -73,7 +80,7 @@ export function lit(m, z, code = {}) {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m), id = code.key || (Object.keys(code).length ? 'k' + kinds++ : ''), had = before && before !== THREE.Material.prototype.onBeforeCompile;
   m.defines = { ...m.defines, TZONE: z }; if (code.uv !== false && !m.map && code.head !== undefined) m.defines.USE_UV = '';
   m.onBeforeCompile = (s, r) => { if (had) before.call(m, s, r); Object.assign(s.uniforms, T, code.uniforms || {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vL;\n${z === 2 ? 'attribute vec3 aT; varying vec3 vT;' : z === 3 || z === 4 ? 'uniform mat4 tS, tC; varying vec3 vS, vC;' : ''}${code.vhead || ''}`).replace('#include <begin_vertex>', '#include <begin_vertex>' + (code.vertex ? '\n{' + code.vertex + '}' : '')).replace('#include <project_vertex>', `#include <project_vertex>
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vL;\n${z === 1 ? 'varying float vW;' : z === 2 ? 'attribute vec3 aT; varying vec3 vT;' : z === 3 || z === 4 ? 'uniform mat4 tS, tC; varying vec3 vS, vC;' : ''}${code.vhead || ''}`).replace('#include <begin_vertex>', '#include <begin_vertex>' + (code.vertex ? '\n{' + code.vertex + '}' : '')).replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q = vec4(transformed, 1.);
       #ifdef USE_BATCHING
         q = batchingMatrix * q;
@@ -81,7 +88,7 @@ export function lit(m, z, code = {}) {
       #ifdef USE_INSTANCING
         q = instanceMatrix * q;
       #endif
-      vL = q.xyz; ${z === 2 ? 'vT = aT;' : z === 3 || z === 4 ? 'q = modelMatrix * q; vS = (tS * q).xyz; vC = (tC * q).xyz;' : ''} }`);
+      vL = q.xyz; ${z === 1 ? 'vW = (modelMatrix * q).z;' : z === 2 ? 'vT = aT;' : z === 3 || z === 4 ? 'q = modelMatrix * q; vS = (tS * q).xyz; vC = (tC * q).xyz;' : ''} }`);
     let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD + (z === 2 ? TUNNEL : '') + (code.head || '')).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + BODY);
     if (code.colour) f = f.replace('#include <color_fragment>', '#include <color_fragment>\n{' + code.colour + '}'); if (code.rough) f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{' + code.rough + '}'); if (code.normal) f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{' + code.normal + '}'); if (code.glow) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{' + code.glow + '}'); s.fragmentShader = f; };
   m.customProgramCacheKey = () => `${had && key ? key() : ''}|t${z}|${id}`; return m;

@@ -39,11 +39,11 @@ The street you see from the stairs is the game's own: `Below.shoot()` takes a pi
 | How long the escalators are | TfL's depths of ground and platform (FOI-0493-2223) | Real depth, but one straight flight stands for whatever the station has |
 | 30° slope, stand on the right, 0.75 m/s | As on the Underground | Real |
 | Track, station spacing | OpenStreetMap | Real |
-| Announcements | [TfL's list of messages](https://foi.tfl.gov.uk/FOI-1521-2324/Victoria%2067TS%20DVA%20message.pdf) | Real wording, from 2009. It may have changed |
+| Announcements | [TfL's list of messages](https://foi.tfl.gov.uk/FOI-1521-2324/Victoria%2067TS%20DVA%20message.pdf) | Real wording, from 2009. The closing doors, the side the doors open and Oxford Circus and Green Park are as heard on a recording of a later train. It may have changed. The voice and the sounds: [TUBE.md](TUBE.md#what-you-hear) |
 | The train's sizes, seats, doors and displays | [2009 stock data sheet](https://foi.tfl.gov.uk/FOI-0626-1819/Rolling%20Stock%20Data%20Sheet%20for%202009%20Victoria%20Line%20Stock.pdf) | Real |
 | Tiles, colours, platform details | Photographs of each station | Drawn by eye. All share one layout |
 | Ticket halls, gates, passages | | **Invented.** One plan for every station. The real ones all differ |
-| Passengers, posters, seat pattern, sounds, car numbers | | **Invented** |
+| Passengers, posters, seat pattern, car numbers | | **Invented** |
 
 Left out on purpose, because they are protected: TfL's roundel, typeface, Tube map and seat cloth. The entrances and signs say "Underground" in our own lettering.
 

@@ -126,7 +126,7 @@ function tick() {
 }
 
 // ---- the game's files
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.xml': 'application/xml' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.xml': 'application/xml' };
 async function file(q, r, url) {
   let rel; try { rel = decodeURIComponent(url); } catch { rel = '\0'; } const f = path.join(SITE, rel.endsWith('/') ? rel + 'index.html' : rel);
   const plain = !rel.includes('\0') && f.startsWith(SITE + path.sep) && !/[\\/]\./.test(rel) && await stat(f).catch(() => null); if (!plain || !plain.isFile()) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('Not found'); }
