@@ -1,6 +1,7 @@
 // The hut in the middle of Soho Square (c. 1925-6). The tiled roof is a cleaned-up scan; the timber frame below it is modelled from the same scan.
 // Built in the hut's own frame (gabled doorways at +x and -x, arcades at +z and -z), then turned so that +x looks north up the garden.
 const TURN = 113.7 * Math.PI / 180, W = 2.72, R = 3.2;            // W: length of each of the eight sides, R: middle of a side from the centre
+import { perched } from './_pigeon.js';
 export const meta = {
   id: 'soho_hut', name: 'Soho Square hut',
   about: 'It looks like a Tudor gardener\'s hut, but it was built in the 1920s to disguise an electricity substation under the square.',
@@ -183,8 +184,8 @@ export async function build(k, detail) {
     const pot = (x, z, s, plant) => { M('matte', k.lathe([[.001, 0], [.1, 0], [.14, .2], [.16, .2], [.16, .26], [.135, .26], [.125, .2], [.001, .2]].map(([a, b]) => [a * s, b * s]), dye(0xa85a3a, .2), 14), [x, .045, z]); if (plant) for (let i = 0; i < 16; i++) { const a = i * 2.4, r = .1 * s; M('leaf', put(orb(.055 * s, i % 3 ? 0x3f6a34 : plant), { scale: [1, .6, 1] }), [x + Math.cos(a) * r * (.3 + hash(i, 1)), .045 + (.27 + hash(i, 2) * .13) * s, z + Math.sin(a) * r * (.3 + hash(i, 3))], a); } };
     pot(1.55, 1.78, 1.05, 0xc23a4a); pot(1.93, 1.72, .85, 0xe0c23c); pot(-1.5, 1.72, .9); put(parts.matte[parts.matte.length - 1], {}); pot(-1.0, -1.78, 1, 0xd8d4e8); pot(-1.36, -1.72, .8, 0xc23a4a);
     // Soho's regulars: two pigeons on the flags and one on the ridge
-    const bird = (x, y, z, ry, peck) => { const G = 0x7d838c, h = peck ? [[.13, .11], [.17, .06]] : [[.1, .2], [.125, .245]]; M('cloth', [k.body([{ at: [-.13, .1, 0], r: [.02, .008] }, { at: [-.06, .115, 0], r: .04 }, { at: [.02, .12, 0], r: .056 }, { at: [.075, .14, 0], r: .044 }, { at: [h[0][0], h[0][1], 0], r: .025 }], G, 10), orb(.026, 0x5a636c, h[1][0], h[1][1], 0), orb(.034, 0x4a6a5e, .088, .155, 0), ...[-1, 1].map(s => put(orb(.05, 0x6c727b), { scale: [1.7, .7, .35], at: [-.02, .125, s * .045] })), k.cyl(.002, .007, .03, 0x3a3a3a, 6, h[1][0] + .032, h[1][1] - .004, 0, 0, 0, -PI / 2)], [x, y, z], ry); M('matte', [-1, 1].map(s => k.rod([.01, .08, s * .02], [.015, 0, s * .022], .005, 0xb0564a, .005, 5)), [x, y, z], ry); };
-    parts.cloth = []; bird(2.9, .045, 3.3, .6, true); bird(3.35, .045, 2.85, 2.4, false); bird(-3.5, 5.62, 0, 1.2, false);
+    const bird = (x, y, z, ry, pose, coat) => M('cloth', perched(k, { pose, coat }), [x, y, z], ry - PI / 2);
+    parts.cloth = []; bird(2.9, .045, 3.3, .6, 'peck', 0); bird(3.35, .045, 2.85, 2.4, 'stand', 1); bird(-3.5, 5.69, 0, 1.2, 'sit', 0);
   }
   for (const s in parts) if (!parts[s].length) delete parts[s];
   return { joints: { hut: { at: [0, 0, 0], rot: [0, TURN, 0], parts, extra } } };

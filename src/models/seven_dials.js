@@ -1,5 +1,6 @@
 // Seven Dials sundial pillar. Round granite steps, square seat and pedestal (turned to face the streets, as built), Tuscan Doric shaft,
 // and a hexagonal dial stone whose six oval faces look N, NE, SE, S, SW and NW. Hour lines and gnomons are worked out for London, so they tell the time.
+import { perched } from './_pigeon.js';
 export const meta = {
   id: 'seven_dials', name: 'Seven Dials sundial pillar',
   about: 'Seven streets meet here but there are only six sundials: the pillar itself is said to be the seventh.',
@@ -88,13 +89,7 @@ function gnomon(k, d) { // stainless fin: straight style edge along the Earth's 
   // plate axes: x -> along the sub-style on the face, y -> out of the face
   const X = d.t.map((t, i) => (t * u + (i === 1 ? v : 0)) / m), Yv = d.n, V = k.THREE.Vector3, x = new V(...X), y = new V(...Yv), M = new k.THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)); M.setPosition(...d.n.map((q, i) => q * .394 + d.t[i] * d.root[0] + (i === 1 ? CAP + 1.25 + d.root[1] : 0))); return g.map(q => q.applyMatrix4(M));
 }
-function pigeon(k, x, y, z, yaw, tone = 0x868c95, peck = 0) { // peck 1 = head down after crumbs
-  const H = peck ? [0, .062, -.158] : [0, .243, -.088], mid = (a, b, t) => a + (b - a) * t, C = [0, .15, -.066], nk = t => [0, mid(C[1], H[1], t) + (peck ? .022 : 0) * Math.sin(t * Math.PI), mid(C[2], H[2], t) - (peck ? .03 : .012) * Math.sin(t * Math.PI)], col = q => new k.THREE.Color(q);
-  const b = k.body([{ at: [0, .088, .2], r: [.032, .005] }, { at: [0, .096, .13], r: [.03, .014] }, { at: [0, .108, .075], r: [.047, .04] }, { at: [0, .12, .015], r: [.058, .057] }, { at: [0, .132, -.035], r: [.055, .059] }, { at: C, r: [.041, .045] }, { at: nk(.4), r: [.027, .029] }, { at: nk(.75), r: [.0195, .021] }, { at: H, r: [.012, .012] }], tone, 12);
-  k.shade(b, (px, py, pz, c) => { if (pz < -.045) c.lerp(col(py > .15 ? 0x3d6355 : 0x5d4c69), .7); else if (pz > .17) c.multiplyScalar(.4); else if (py < .085) c.multiplyScalar(.8); });
-  const pale = col(tone).lerp(col(0xc4c8ce), .35).getHex(), wing = s => { const w = k.body([{ at: [s * .036, .15, -.05], r: [.008, .012] }, { at: [s * .049, .14, -.02], r: [.012, .034] }, { at: [s * .05, .13, .03], r: [.013, .036] }, { at: [s * .038, .117, .085], r: [.011, .024] }, { at: [s * .016, .105, .15], r: [.006, .008] }], pale, 8); return k.shade(w, (px, py, pz, c) => { if (pz > .12 || (pz > .025 && pz < .035 && py < .15)) c.multiplyScalar(.32); }); };
-  return k.put([b, wing(1), wing(-1), k.put(k.ball(1, col(tone).multiplyScalar(.8).getHex()), { at: H, scale: [.0195, .0205, .0235] }), k.rod([H[0], H[1] - .003, H[2] - .018], [H[0], H[1] - (peck ? .026 : .009), H[2] - .045], .0065, 0x4a4648, .002, 5), ...[-1, 1].flatMap(q => [k.ball(.0042, 0xc8662a, q * .0175, H[1] + .004, H[2] - .008), k.rod([q * .022, .08, 0], [q * .022, .006, -.005], .0045, 0xa3525a, .0045, 5), k.box(.02, .006, .038, 0xa3525a, q * .022, .004, -.013)])], { at: [x, y, z], rot: [0, yaw, 0] });
-}
+const pigeon = (k, x, y, z, yaw, pose, coat) => k.put(perched(k, { pose, coat }), { at: [x, y, z], rot: [0, yaw, 0] });
 
 export function build(k, detail) {
   const far = detail > 0, S = [], base = [], paving = [], metal = [], gold = [], cloth = [], cup = [], extra = [], R = far ? 20 : 72, h = k.hash, tone = (hex, i, j, a = .1) => new k.THREE.Color(hex).multiplyScalar(1 - a / 2 + h(i, j) * a).getHex();
@@ -151,7 +146,7 @@ export function build(k, detail) {
       c.fillStyle = '#c99a62'; c.textAlign = 'center'; c.font = '24px Georgia, serif'; 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ').forEach((m, i) => c.fillText(m, x0 + (x1 - x0) * (i + .5) / 12, y1 + 34));
     }, { key: 'seven-dials-plaque', rough: .45 }));
     // ---- regulars: pigeons, and somebody's flat white
-    cloth.push(...pigeon(k, .1, 2.70, .66, 2.4), ...pigeon(k, -.62, 2.70, -.12, -1.1, 0x74797f), ...pigeon(k, 1.0, SEAT, -1.05, .7, 0x8f949b, 1), ...pigeon(k, -2.3, Y2, 1.2, 2.2, 0x7b8087, 1), ...pigeon(k, -2.05, Y2, 1.75, -.6, 0x6b6660));
+    cloth.push(pigeon(k, .1, 2.757, .66, 2.4, 'stand', 0), pigeon(k, -.62, 2.757, -.12, -1.1, 'stand', 1), pigeon(k, 1.0, SEAT, -1.05, .7, 'peck', 3), pigeon(k, -2.3, Y2, 1.2, 2.2, 'peck', 0), pigeon(k, -2.05, Y2, 1.75, -.6, 'stand', 2));
     cup.push(k.lathe([[0, 0], [.028, 0], [.038, .095], [.041, .097], [.041, .105], [.036, .108], [.034, .116], [0, .116]], 0xe9e6df, 16, -.55, SEAT, 1.62), k.lathe([[.0335, .035], [.0372, .075]], 0x9a7046, 16, -.55, SEAT, 1.62));
   }
   extra.push({ geo: k.merge(S), mat: portland(k) });

@@ -3,12 +3,12 @@
 // New here: the air. src/pigeon/roofs.js says how high London is under a bird; below that height there is something solid.
 import * as THREE from 'three';
 import { clamp, damp, lerp, angleTo, hash, project } from '../data.js';
-import { fresh } from '../world.js';
-import { single, streetAt } from '../kit.js';
+import { single, streetAt, compile } from '../kit.js';
 import { shedAll } from '../lean.js';
 import { KERB } from '../ground.js';
 import { Fox } from '../fox/fox.js';
 import { Roofs } from './roofs.js';
+import { Drop } from './drop.js';
 
 export const asked = () => /[?&]pigeon\b/.test(location.search);
 export const STRUT = 3 / 3.6, CRUISE = 40 / 3.6, SPRINT = 60 / 3.6, CAP = 45, R = .125; // m/s; metres above the ground; half the body's width against walls
@@ -21,18 +21,19 @@ const LINES = ['Slightly trodden on.', 'Still warm. Unusual.', 'Vinegar, no salt
 export class Pigeon extends Fox {
   /** o: what a fox gets, and { renderer, world, life, cities, ground } */
   constructor(o) {
-    super(o); this.bird = true; this.saved = this.ui.saved.pigeon = { chips: 0, coos: 0, flights: 0, ...this.ui.saved.pigeon };
-    this.hint = '<kbd>Space</kbd> to fly, <kbd>W</kbd> to strut or flap on, let go to land, <kbd>E</kbd> to peck, <kbd>B</kbd> to coo'; this.roofs = new Roofs({ renderer: this.renderer, scene: this.scene, world: this.world, cities: this.cities, ground: this.ground }); this.chips = new Chips(this.scene, this.streets, this.life);
+    super(o); this.bird = true; this.saved = this.ui.saved.pigeon = { chips: 0, coos: 0, flights: 0, hits: 0, ...this.ui.saved.pigeon };
+    this.hint = '<kbd>Space</kbd> to fly, <kbd>W</kbd> to strut or flap on, let go to land, <kbd>E</kbd> to peck, <kbd>B</kbd> to coo'; this.roofs = new Roofs({ renderer: this.renderer, scene: this.scene, world: this.world, cities: this.cities, ground: this.ground }); this.chips = new Chips(this.scene, this.streets, this.life); this.drop = new Drop(this);
     this.at = { x: NaN, z: NaN }; this.hold = false; addEventListener('keydown', e => { if (e.code === 'Space' && this.on) this.hold = true; }); addEventListener('keyup', e => { if (e.code === 'Space') this.hold = false; }); addEventListener('blur', () => { this.hold = false; });
     if (!self.FROM) { const [x, z] = project(HOME[0], HOME[1]); self.FROM = [x, z, HOME[2]]; this.home = [x, z]; } this.wet = document.createElement('canvas').getContext('2d'); this.sound.cooked.then(b => { b.flap ??= clap(); });
   }
-  load() { return this.loading ??= fresh('pigeon').then(async c => { const m = this.model = single(c); m.name = 'pigeon'; m.rotation.order = 'YXZ'; m.scale.setScalar(SIZE); if (this.lean) shedAll(m); await this.prepare?.(m); m.visible = this.on; this.scene.add(m); return m; }); }
+  /** Not the street's own pigeon, which is made to be seen from across a square, but one that bears being followed at a metre (src/models/_pigeon_close.js). */
+  load() { return this.loading ??= import('../models/_pigeon_close.js').then(async close => { this.level = close.level; const m = this.model = single(await compile(close, 0, () => new Promise(r => setTimeout(r)))); m.name = 'pigeon'; m.rotation.order = 'YXZ'; m.scale.setScalar(SIZE); if (this.lean) shedAll(m); await this.prepare?.(m); m.visible = this.on; this.scene.add(m); return m; }); }
   async become() { const h = this.home; this.home = null; if (h) this.bike.place(...h, HOME[2] * Math.PI / 180); await super.become(); }
-  leave() { this.traffic.aloft = 0; super.leave(); }
+  leave() { this.traffic.aloft = 0; this.traffic.people.over = false; this.drop.clear(true); super.leave(); }
   check() { } visit() { } overtake() { } bin() { return null; } rung() { return false; } offered() { return false; }
   reset() {
     this.up = false; this.since = 9; this.lift = this.turn = this.open = this.fl = this.am = this.gl = this.tk = this.pitch = this.side = this.ft = this.w = this.cry = this.eat = this.vy = 0; this.ph = Math.PI / 2; this.went ??= 0; this.back = null; this.flare = this.edge = this.held = false; this.meal = null; this.dash = false;
-    const p = this.bike.pos; this.at = { x: p.x, z: p.z };
+    const p = this.bike.pos; this.at = { x: p.x, z: p.z }; this.drop?.clear();
   }
   /** Off the ground, or on something the traffic cannot reach. */
   get high() { return this.up || this.bike.y > 1.8; }
@@ -57,7 +58,7 @@ export class Pigeon extends Fox {
   update(dt, I) {
     const B = this.bike, p = B.pos; this.t += dt; if (!(Math.hypot(p.x - this.at.x, p.z - this.at.z) < 3)) { this.reset(); this.roofs.follow(p.x, p.z, dt, true); } this.cry = Math.max(0, this.cry - dt); this.lift = Math.max(0, this.lift - dt); this.since += dt; this.roofs.follow(p.x, p.z, dt); this.chips.update(p.x, p.z, dt); this.supper(dt);
     const x0 = p.x, z0 = p.z; this.up ? this.air(dt, I) : this.foot(dt, I); this.went += Math.hypot(p.x - x0, p.z - z0); B.dist += Math.hypot(p.x - x0, p.z - z0); this.at.x = p.x; this.at.z = p.z;
-    this.traffic.aloft = B.y; if (this.high) this.traffic.people.touch = null; B.steer = this.turn * .1; B.mph = Math.round(Math.abs(B.v) * 2.23694); this.pose(dt);
+    this.traffic.aloft = B.y; if (this.traffic.people.over = this.high) this.traffic.people.touch = null; B.steer = this.turn * .1; B.mph = Math.round(Math.abs(B.v) * 2.23694); this.pose(dt); this.drop.update(dt);
   }
   foot(dt, I) {
     const B = this.bike, S = this.streets, p = B.pos, busy = this.eat > 0 || this.cry > .9, want = busy || (this.held &&= I.brake) /* S brought it down: that press is spent */ ? 0 : I.brake ? -.35 : I.go ? STRUT : 0; B.v += clamp(want - B.v, -5 * dt, 5 * dt); this.turn = damp(this.turn, I.steer * 3.4, 12, dt); B.yaw += this.turn * dt; this.edge = false;
@@ -96,7 +97,7 @@ export class Pigeon extends Fox {
     // a few beats, then a short glide; nothing but beats when it climbs, brakes or hurries
     const beat = !up ? 0 : rise ? 1.12 : this.flare ? .85 : this.sinking ? 0 : fast ? .92 : cruise && this.t % 2.5 > 1.75 ? 0 : .78, am = D('am', beat, 11), gl = D('gl', up && beat === 0 ? 1 : 0, 8); this.sinking = up && !rise && this.vy < -.6 && !this.flare && v > 3.6;
     const was = Math.floor(this.ph / TAU - .25); this.ph += dt * TAU * (rise ? 8.4 : this.flare ? 7.4 : fast ? 7.2 : 6.1); if (up && Math.floor(this.ph / TAU - .25) !== was && am > .3) this.sound.one('flap', (rise ? .42 : this.flare ? .24 : .11) * am, { rate: (rise ? .95 : 1.15) + .1 * hash(was, 3), send: .12 });
-    const [fx, fz] = B.fwd(), set = !up && B.y > 1, side = D('side', set ? this.slope(-fz, fx) : 0, up ? 8 : 12), pitch = D('pitch', !up ? set ? this.slope(fx, fz) : 0 /* it leans with the roof, or its tail would be in it */ : this.flare ? lerp(.42, 1.02, ease(.03, .4, this.gap)) : rise ? .72 : gl > .5 ? -.06 + this.vy * .05 : .1 + this.vy * .05, up ? 8 : 17), ft = D('ft', this.flare || !up ? 1 : rise && this.since < .35 ? .4 : 0, 10), bank = this.turn * clamp(v * .055, 0, .5) * open;
+    const [fx, fz] = B.fwd(), set = !up && B.y > 1, side = D('side', set ? this.slope(-fz, fx) : 0, up ? 8 : 12), pitch = D('pitch', !up ? set ? this.slope(fx, fz) : 0 /* it leans with the roof, or its tail would be in it */ : this.flare ? lerp(.42, 1.02, ease(.03, .4, this.gap)) : rise ? .72 : gl > .5 ? -.06 + this.vy * .05 : .1 + this.vy * .05, up ? 8 : 17), ft = D('ft', this.flare || !up ? 1 : rise && this.since < .35 ? .4 : 0, 10), bank = this.turn * clamp(v * .08, 0, .75) * open;
     m.position.set(p.x, B.y, p.z); m.rotation.set(pitch, -B.yaw, side - bank); const w = D('w', !up && v > .08 ? 1 : 0, 10), cry = this.cry > 0 ? ease(0, .25, this.cry) * ease(0, .25, 1.6 - this.cry) : 0, eat = this.eat; let peck; if (eat > 0) { const u = 1 - eat / EAT; peck = 0; for (const c of [.16, .42, .68]) peck = Math.max(peck, ease(c - .1, c - .015, u) * (1 - ease(c + .015, c + .12, u))); } else if (up || cry || w > .3) peck = 0;
     m.tick(this.t, { fly: open, walk: w, peck, morph: 0 }); const J = m.J, st = this.went / STEP * Math.PI, step = this.went / STEP % 1, sin = Math.sin(this.ph), cos = Math.cos(this.ph), lag = Math.sin(this.ph - 1);
     // the strut: the head stays where it is over the ground while the body walks up to it, then darts on
@@ -109,11 +110,11 @@ export class Pigeon extends Fox {
       if (e) e.rotation.set(0, -q * (.05 + .3 * Math.max(0, cos) * am + gl * .12 + (1 - open) * .5), q * (.06 * gl + .6 * lag * am - .1) * open);
       const t = open * (1 - ft), o = open * ft; l.scale.set(1 - t * .2, 1 - t * .15 + o * .12, 1 - t * .6); l.position.set(q * .021 * (1 - t * .3), .064 + t * .017, .008 + t * .016 - o * .012); l.rotation.set(-1.35 * t + .42 * o, 0, 0);
     }
-    J.tail.scale.set(1 + (.3 + fl * 1.5 + tk * 1.1) * open, 1, 1); J.tail.rotation.set((.06 + fl * .55 + tk * .2 + cos * am * .05) * open, 0, this.turn * .16 * open);
+    J.tail.scale.set(1 + (.3 + fl * 1.5 + tk * 1.1) * open, 1, 1); J.tail.rotation.set((.06 + fl * .55 + tk * .2 + cos * am * .05) * open, 0, this.turn * .16 * open); this.level(J, open, J.head.rotation.x);
   }
   /** V: from behind, or through its own eyes. */
   camera(cam, dt, I) {
-    const B = this.bike, p = B.pos, v = Math.abs(B.v), m = quiet.matches ? .3 : 1, a0 = this.open; B.camYaw += angleTo(B.camYaw, B.yaw) * (1 - Math.exp(-dt * (this.up ? 3.6 : 5))); if (!I.looking) { B.look = damp(B.look, I.back ? 2.9 : 0, I.back ? 9 : 2.6, dt); B.camPitch = damp(B.camPitch, 0, 2.2, dt); }
+    this.drop.draw(); const B = this.bike, p = B.pos, v = Math.abs(B.v), m = quiet.matches ? .3 : 1, a0 = this.open; B.camYaw += angleTo(B.camYaw, B.yaw) * (1 - Math.exp(-dt * (this.up ? 3.6 : 5))); if (!I.looking) { B.look = damp(B.look, I.back ? 2.9 : 0, I.back ? 9 : 2.6, dt); B.camPitch = damp(B.camPitch, 0, 2.2, dt); }
     const far = lerp(.95, 1 + v * .012 * m, a0), tall = lerp(.36, .4, a0) + this.fl * .06, side = lerp(.12, .2, a0) + this.fl * .45; let c = this.back; if (!c || Math.hypot(c.x - p.x, c.z - p.z) > 6) c = this.back = { x: p.x, z: p.z, y: B.y, d: far, o: side }; const k = lerp(16, 60, a0); c.x = damp(c.x, p.x, k, dt); c.z = damp(c.z, p.z, k, dt); c.y = damp(c.y, B.y, lerp(11, 22, a0), dt); c.o = damp(c.o, side, 3, dt);
     const a = B.camYaw + B.look, sx = Math.sin(a), sz = -Math.cos(a), T = this.roofs; cam.rotation.order = 'YXZ'; if (this.model) this.model.visible = this.on && !this.view;
     if (this.view) { cam.position.set(p.x + sx * .1, c.y + .25, p.z + sz * .1); cam.rotation.set(-.05 + B.camPitch, -a, -this.turn * .1 * a0 * m); B.feel.zoom(cam, 78 + v * .5 * m, dt); cam.updateProjectionMatrix(); return; }
@@ -128,7 +129,7 @@ export class Pigeon extends Fox {
 
   // ---- what pigeons do
   /** A key or a button. True if there is nothing more to do about it. */
-  act(k) { if (k === 'bell') this.coo(); else if (k === 'use') this.peck(); else if (k === 'view') this.look(); else if (k === 'dash') this.ui.dash(this.dash = !this.dash); else return k === 'sorry'; return true; }
+  act(k) { if (k === 'bell') this.coo(); else if (k === 'use') this.peck(); else if (k === 'view') this.look(); else if (k === 'plop') this.drop.go(); else if (k === 'dash') this.ui.dash(this.dash = !this.dash); else return k === 'sorry'; return true; }
   coo() { if (this.cry > .5) return; /* in the air only the head swells: the wings are busy */ this.cry = 1.6; this.saved.coos++; this.sound.one('coo' + this.saved.coos % 3, .5, { rate: .97 + Math.random() * .06, send: .3 }); }
   /** A look at the ground with the beak. If there is a chip within reach, it is gone. */
   peck() { if (this.up || this.eat > 0) return; const p = this.bike.pos; this.eat = EAT; this.cry = 0; this.meal = this.bike.y < .5 ? this.chips.near(p.x, p.z, .6) : null; }

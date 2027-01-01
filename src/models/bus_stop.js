@@ -1,3 +1,4 @@
+import { perched } from './_pigeon.js';
 // London bus shelter with its flag. 4 m long, open side to the road (-z). Buses run towards -x, so the flag and the advert stand at that end
 // and the clear glass end looks back up the road at what is coming.
 export const meta = {
@@ -151,10 +152,7 @@ export function build(k, detail) {
   paint.push(k.cyl(.15, .15, .034, cR, far ? 12 : 32, px, fy + .635, fz, 0, 0, P / 2)); metal.push(k.box(.02, .03, .1, 0x7f8486, px, fy + .48, fz)); for (const s of [-1, 1]) plain.push(cut(1, 1, A.letter, AW, AH, [px + s * .0185, fy + .635, fz], s * P / 2, k.paint(new k.THREE.CircleGeometry(.146, far ? 12 : 32), 0xffffff)));
 
   // the regular
-  if (!far) { const b = k.body([{ at: [0, .105, .2], r: [.03, .006] }, { at: [0, .11, .12], r: [.035, .016] }, { at: [0, .115, .07], r: [.05, .04] }, { at: [0, .13, 0], r: [.062, .058] }, { at: [0, .155, -.055], r: [.055, .055] }, { at: [0, .2, -.085], r: [.036, .038] }, { at: [0, .235, -.098], r: [.028, .03] }, { at: [0, .262, -.112], r: [.025, .026] }, { at: [0, .28, -.125], r: [.01, .012] }], 0x8792a0, 10);
-    k.shade(b, (x, y, z, c) => { if (y > .24) c.set(0x5f6b7a); else if (y > .175) c.set(x > 0 ? 0x4b7a68 : 0x6d5580); else if (z > .15) c.set(0x3c434c); else if (z > .05 && z < .09 && y > .1) c.set(0x4a525c); });
-    const bird = [b, k.put(k.cyl(0, .009, .035, 0x3a3532, 6), { rot: [-1.75, 0, 0], at: [0, .256, -.15] }), k.ball(.006, 0xe07a24, .022, .265, -.122), k.ball(.006, 0xe07a24, -.022, .265, -.122)]; for (const s of [-1, 1]) bird.push(k.rod([s * .022, 0, -.005], [s * .022, .09, .01], .005, 0xb8505e, .005, 5), k.box(.03, .006, .045, 0xb8505e, s * .022, .003, -.015)); for (const s of [-1, 1]) { const wing = k.put(k.ball(1, 0xa4aeb9), { scale: [.02, .042, .105], rot: [.22, s * .12, 0], at: [s * .05, .138, .045] }); bird.push(wing); for (const [z, l] of [[.05, .05], [.085, .042]]) bird.push(k.put(k.ball(1, 0x2e333b), { scale: [.021, l * .7, .008], rot: [-.45, s * .12, 0], at: [s * .056, .134 - (z - .05) * .2, z] })); }
-    matte.push(k.put(bird, { rot: [0, .7, 0], at: [1.25, U + .2, -.755] })); }
+  if (!far) matte.push(k.put(perched(k, { pose: 'stand', coat: 0 }), { rot: [0, .7, 0], at: [1.25, U + .2, -.755] }));
 
   const dots = [k.card(3.7, .058, 0, 1.62, B - .012), ...(far ? [] : [k.put(k.card(.8, .058), { rot: [0, P / 2, 0], at: [X[3] + .012, 1.62, .12] })])];
   return {

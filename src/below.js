@@ -10,7 +10,7 @@ const FETCH = 70, SOON = 26, ASK = 13, ACROSS = .75, WIDE = 1.28, FRONT = -1.95,
 const TAP = '<kbd class="tap">E</kbd> ';
 
 export class Below {
-  /** o: { renderer, canvas, scene, camera, finish, sky, bike, spill, fox, game, ui, props, streets, A, phone, set, mode, lift, quality, clear, peek, draw } */
+  /** o: { renderer, canvas, scene, camera, finish, sky, bike, spill, fox, citrus (is she on one?), game, ui, props, streets, A, phone, set, mode, lift, quality, clear, peek, draw } */
   constructor(o) {
     Object.assign(this, o); this.state = ''; this.t = 0; this.dark = 0; this.vol = o.ui.saved.vol; const all = this.all = o.props.L.tube_entrance;
     this.stations = LINE.map((s, i) => ({ ...s, i, exits: (s.exits || []).map(([x, z]) => { const item = all.find(q => Math.hypot(q.x - x, q.z - z) < 4); if (!item) return null; const label = (o.props.K.tube || []).reduce((b, q) => { const d = Math.hypot(q.x - item.x, q.z - item.z); return d < b.d ? { d, t: q.name || '' } : b; }, { d: 12, t: '' }).t, [, n = '', rest = label] = /^Exit (\d+)(?:, )?(.*)$/.exec(label) || [], f = [Math.sin(item.yaw), -Math.cos(item.yaw)], street = this.streets.where(item.x, item.z, f[0], f[1]).street; return { st: i, item, x: item.x, z: item.z, yaw: item.yaw, f, n, name: rest.replace(/^Tube: */, '') || street || s.name }; }).filter(Boolean) }));
@@ -35,15 +35,15 @@ export class Below {
   /** Off the bike, to go down them on foot. */
   walk() { if (this.spill.park()) this.ui.hint(''); }
   /** The same for somebody on foot. */
-  ask() { const p = this.spill.p, e = this.near; if (!e) return ''; const d = Math.hypot(e.x - p.x, e.z - p.z); if (this.fresh) { if (d > 7) this.fresh = false; else return ''; } if (d < 22) return d < 4 ? `${TAP}Down the steps to the trains` : `Walk down the steps to ${LINE[e.st].name} station`; const q = this.close.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 5); return q && !this.open.some(e => e.item === q) ? 'Fetch your bike and take the Tube from here' : ''; }
+  ask() { const p = this.spill.p, e = this.near; if (!e || this.citrus()) return ''; /* her Citrus waits, and the minutes cost money */ const d = Math.hypot(e.x - p.x, e.z - p.z); if (this.fresh) { if (d > 7) this.fresh = false; else return ''; } if (d < 22) return d < 4 ? `${TAP}Down the steps to the trains` : `Walk down the steps to ${LINE[e.st].name} station`; const q = this.close.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 5); return q && !this.open.some(e => e.item === q) ? 'Fetch your bike and take the Tube from here' : ''; }
   /** E. True if it was meant for the Tube. */
   use() {
-    if (this.metro.state) return this.metro.use(); if (this.state === 'on') { this.tube.me.use(); return true; } if (this.mode() !== 'ride' || this.fox.on) return false; const s = this.spill; if (!s.on) return this.metro.use();
+    if (this.metro.state) return this.metro.use(); if (this.state === 'on') { this.tube.me.use(); return true; } if (this.mode() !== 'ride' || this.fox.on || this.citrus()) return false; const s = this.spill; if (!s.on) return this.metro.use();
     if (s.on !== 'foot' || !this.near || s.near || this.fresh) return false; if (Math.hypot(this.near.x - s.p.x, this.near.z - s.p.z) > 4) return false; this.enter(this.near); return true;
   }
   /** Railings stop whoever is on foot, except at the open end of a stairwell that leads somewhere. */
   solid(p) {
-    for (const q of this.close) { const e = this.open.find(e => e.item === q), [x, z] = this.at(q, p); if (Math.abs(x) > WIDE || z < FRONT || z > BACK) continue; if (e && Math.abs(x) < ACROSS && z < INSIDE + .6) { if (z > INSIDE) this.enter(e); continue; }
+    for (const q of this.close) { const e = this.citrus() ? null : this.open.find(e => e.item === q), [x, z] = this.at(q, p); if (Math.abs(x) > WIDE || z < FRONT || z > BACK) continue; if (e && Math.abs(x) < ACROSS && z < INSIDE + .6) { if (z > INSIDE) this.enter(e); continue; }
       const out = [[WIDE - x, 1, 0], [WIDE + x, -1, 0], [z - FRONT, 0, -1], [BACK - z, 0, 1]].sort((a, b) => a[0] - b[0])[0], c = Math.cos(q.yaw), s = Math.sin(q.yaw), a = out[0] * out[1], b = out[0] * out[2]; p.x += a * c - b * s; p.z += a * s + b * c; }
   }
   enter(e) { if (this.state || this.spill.on !== 'foot') return; this.state = 'in'; this.t = 0; this.e = e; this.from = e; this.spill.vel = [0, 0]; this.spill.mark.firstChild.style.display = 'none'; this.set('under'); this.ui.riding(false); this.ui.hint(''); this.fetch(); }

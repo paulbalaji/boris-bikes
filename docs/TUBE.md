@@ -27,7 +27,7 @@ At Oxford Circus, Green Park, Victoria, Pimlico and Vauxhall the same window als
 | You ride past fast | You are asked within 16 m of a way in, below 6 m/s |
 | A dock is near as well | The dock comes first, unless you stand within 6 m of the way down and it is the nearer. `E` always does what the screen says |
 | A job, race or tour is on | No Tube until it is over |
-| You are a fox or a pigeon, or off the bike | Not offered |
+| You are a fox or a pigeon, on a Citrus, or off the bike | Not offered. On a Citrus `E` leaves the bike |
 | You close the window, or the train cannot be loaded | Same bike, same place. The hire clock stood still |
 | You arrive | You left your bike behind, so a new hire begins |
 | The menu, on the train or the escalator | It stops until you come back |
