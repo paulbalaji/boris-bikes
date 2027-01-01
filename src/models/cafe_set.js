@@ -1,3 +1,4 @@
+import { perched, BILL } from './_pigeon.js';
 // A pavement cafe: marble bistro table, three bentwood chairs, a striped parasol, tea for two, and a pigeon who has not paid.
 export const meta = {
   id: 'cafe_set', name: 'Pavement cafe',
@@ -135,11 +136,7 @@ export function build(k, detail) {
 
     for (let i = 0; i < N; i++) { const b = rib(i, .93); glow.push(put(paint(new THREE.IcosahedronGeometry(.022, 0), 0xe09a48), { at: [b[0], b[1] - .055, b[2]] })); } // small lamps for the evening
     // ---- Kevin, facing -z on his own origin
-    const B = [], L = [], grey = 0x868d96;
-    B.push(shade(body([{ at: [0, .083, .175], r: [.03, .004] }, { at: [0, .092, .11], r: [.034, .015] }, { at: [0, .104, .05], r: [.05, .042] }, { at: [0, .115, -.01], r: [.056, .055] }, { at: [0, .137, -.055], r: [.045, .046] }, { at: [0, .172, -.082], r: [.027, .027] }, { at: [0, .2, -.093], r: [.021, .022] }, { at: [0, .219, -.106], r: [.021, .02] }, { at: [0, .222, -.124], r: [.012, .011] }], grey, 10), (x, Y, z, q) => { if (z > .13) q.set(0x33373d); else if (Y > .185) q.set(0x5a636e); else if (z < -.05 && Y > .12) q.set(Y > .16 ? 0x2f6e58 : 0x6b4a72); else q.multiplyScalar(.9 + (Y - .06) * 1.6); }));
-    for (const s of [-1, 1]) B.push(shade(body([{ at: [s * .036, .134, -.046], r: [.014, .02] }, { at: [s * .052, .124, 0], r: [.012, .038] }, { at: [s * .046, .11, .06], r: [.01, .03] }, { at: [s * .022, .1, .125], r: [.008, .012] }], 0xa3a9b0, 6), (x, Y, z, q) => { if (z > .1 || (z > .04 && Y < .1)) q.set(0x2c3036); }), ...[.03, .068].map((z, i) => rod([s * (.05 - i * .004), .143 - i * .012, z], [s * (.0585 - i * .006), .092 + i * .002, z + .022], .0055, 0x24272c, .005, 4)), k.paint(new THREE.IcosahedronGeometry(.0052, 0), 0xe07a1c, s * .0185, .223, -.113), rod([s * .02, 0, -.008], [s * .02, .07, .004], .0045, 0xb8564c, .006, 4), box(.024, .005, .035, 0xb8564c, s * .02, .003, -.018));
-    B.push(rod([0, .22, -.13], [0, .212, -.158], .006, 0x2e2c2b, .001, 4), box(.012, .008, .008, 0xe6e4de, 0, .226, -.133), rod([-.026, .208, -.152], [.026, .212, -.156], .008, 0xd6a052, .008, 5));
-    cloth.push(...put(B, { at: [-.115, y, -.2], rot: [0, -1.75, 0], scale: 1.0 }));
+    const [bx, by, bz] = BILL.stand; cloth.push(...put([perched(k, { pose: 'stand', coat: 1 }), rod([bx - .026, by - .003, bz + .003], [bx + .026, by + .001, bz - .001], .008, 0xd6a052, .008, 5)], { at: [-.115, y, -.2], rot: [0, -1.75, 0] }));
     for (let i = 0; i < 4; i++) cloth.push(put(k.paint(new THREE.TetrahedronGeometry(.004 + hash(i, 3) * .004), 0xc48f4e), { at: [-.02 + hash(i, 1) * .1 - .05, y + .004, -.3 + hash(i, 2) * .1] }));
   }  else { paintP.push(lathe([[.05, 0], [.088, .07], [.04, .13], [0, .17]], BETTY, 6, .22, T, .04)); cloth.push(put(cyl(.03, .05, .2, 0x7a828c, 5), { at: [-.12, T + .12, -.2], rot: [0, 0, -.95] }), cyl(.02, .03, .12, 0x4c5a62, 5, -.04, T + .19, -.215)); }
 

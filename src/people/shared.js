@@ -68,7 +68,7 @@ export class Shared {
   yield(p, by) { if (!p.from) { if (p.at) p.at.wait = 0; p.seat = p.sit; p.at = p.lead = p.team = p.how = null; p.over = 0; if (p.mode === 'cross') p.mode = 'walk'; } p.from = by; p.S = []; p.ex = undefined; p.told = 0; p.left = 0; }
   /** p is moved by this rider's game from now on: it has to work out where they were going. */
   take(p) {
-    const P = this.P; p.from = 0; p.turn = p.turn + 1 & 255; p.told = 0; p.left = 0; p.due = null; p.S = null; p.av = p.dg = p.jam = p.hold = 0; p.no = 3; p.until = 0; p.sp = p.v > .7 ? p.v : p.C.speed || 1.32;
+    const P = this.P; p.from = 0; p.turn = p.turn + 1 & 255; p.told = 0; p.left = 0; p.due = null; p.S = null; p.av = p.dg = p.jam = p.hold = 0; p.no = 3; p.until = 0; p.sp = p.v > .7 ? Math.min(p.v, (p.C.speed || 1.32) * 1.2) : p.C.speed || 1.32; /* somebody who was running from a pigeon does not run for ever */
     if (p.mode === 'walk') { p.lead = { gone: 1 }; return; } p.home = [p.x, p.z, p.yaw]; let b = .7; for (const s of P.spots.near(p.x, p.z, 2)) { const g = Math.hypot(s.x - p.x, s.z - p.z); if (g < b) { b = g; p.spot = s.id; p.how = s.how; } } if (p.mode === 'stand' && !p.spot) { p.until = P.clock + 6; p.stare = p.yaw; p.lead = { gone: 1 }; }
   }
   /** Is this rider the nearest to p of all who are here? */
