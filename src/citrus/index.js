@@ -6,7 +6,7 @@ import { JOUST } from './mode.js';
 import { Joust, PLACE } from './joust.js';
 
 const AROUND = 170; // metres: how far ahead abandoned bikes are put out
-const KEYS = { 'Stand on the pedals': 'Motor boost, which eats the battery', 'Dock, hire again, or get back on': 'Swap, leave the bike or get back on' };
+const KEYS = { 'Stand on the pedals': 'Motor boost, which eats the battery', 'Dock, hire again, get back on, or take the Tube': 'Swap, leave the bike or get back on' };
 
 export class Citrus {
   /** game: { scene, ui, bike, streets, props, traffic, world, game, sound } */

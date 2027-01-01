@@ -8,6 +8,8 @@ A 3D cycling game set in London, in the browser. Take a hire bike from one of 40
 - London's real hour, sunlight and weather, every time you open it: see [docs/LIVE.md](docs/LIVE.md)
 - East London, from Shoreditch to Canary Wharf, which loads as you ride towards it: see [docs/PIECES.md](docs/PIECES.md)
 - Today's real road closures, road works and queues, and the bikes really at each dock: see [docs/LIVE.md](docs/LIVE.md)
+- The Tube: ride up to any of 53 real stations, choose another, and come up there: see [docs/TUBE.md](docs/TUBE.md)
+- Real Tube entrances you can walk down, onto Victoria line trains that are really running: see [docs/UNDERGROUND.md](docs/UNDERGROUND.md)
 - Morning, noon, golden hour and night, dry or in the rain
 - Pedal for real with a smart trainer, smart bike or power meter, see your heart rate, steer with Zwift Play and keep the ride as a .fit file: see [docs/DEVICES.md](docs/DEVICES.md)
 
@@ -45,7 +47,7 @@ node tools/test.mjs report
 
 Run `npm run build && node tools/check-map.mjs && node tools/check-crowds.mjs && node tools/smoke.mjs` for the game checks on every pull request. They compare every packed map section with the source data, check the bounds of moving and parked objects and start the built game through dock setup, checking for missing files and duplicate picture downloads. They need Chrome but no graphics card.
 
-Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, hours, keys, buttons, panels, touch, saves, speed, lanes, falls, devices, spill, crashes, stuck, roads, fox. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run.
+Suites: docks, sights, startups, starts, jobs, bells, plaques, photos, models, traffic, hours, keys, buttons, panels, touch, saves, speed, lanes, falls, devices, spill, crashes, stuck, roads, fox, pigeon, tube, steps. Large suites can be split in parts, such as `jobs 3/15`. The suites exit with an error for failed or empty runs and browser errors. The [test report](docs/TEST-REPORT.md) records a previous run.
 
 To time the first ride, build the site and run `node tools/bench-load.mjs`. Each run opens a fresh Chrome profile at 1100 x 700 with 20 Mbps down and 35 ms latency. It reports milliseconds from navigation to Ready and the files requested from the data folder, including duplicates. Use `SITE=/path/to/other/dist` to test another build. Alternate builds on the same machine and compare medians.
 
@@ -69,6 +71,9 @@ Map data, scans and textures come from many authors under open licences. Each is
 |---|---|
 | Map data in `public/data/` (streets, buildings, ground, horizon and what is placed from them) | Made from © OpenStreetMap contributors and Overture Maps: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Dock positions: Powered by TfL Open Data |
 | Live closures, road works and dock bikes | Powered by TfL Open Data |
+| Tube stations and lines (`src/tube/net-data.js`), live Victoria line trains, station depths and `public/data/tube/` | Powered by TfL Open Data. Contains OS data © Crown copyright and database rights and Geomni UK Map data © and database rights. Track: © OpenStreetMap contributors, ODbL 1.0 |
+| Tube sounds (`public/data/tube/sound/`) | [Freesound 223836](https://freesound.org/s/223836/) by 3bagbrew, [808276](https://freesound.org/s/808276/) by JW Audio, [341269](https://freesound.org/s/341269/) by JoeDinesSound, all CC0 |
+| Tube announcer (`public/data/tube/voice/`) | Ours, CC0, made with Kokoro-82M (Apache 2.0) |
 | Live weather | Airport reports by way of the [Aviation Weather Center](https://aviationweather.gov) of the US National Weather Service |
 | Scanned 3D models in `public/data/m/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or CC0, as said in `src/credits/<id>.json` |
 | Photographs of skies, surfaces and shop windows | CC0, from Poly Haven and ambientCG |

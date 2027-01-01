@@ -3,8 +3,8 @@ import { project, clamp, lerp, hash } from './data.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname), ASK = new URLSearchParams(location.search);
 /** Beside the shared London, wherever that is; while developing also from the page's own server. */
-function address() {
-  const w = self.WORLD || (LOCAL && ASK.get('world')) || (import.meta.env?.DEV ? '/world' : ''); if (!w || ASK.has('film') || ASK.get('live') === 'off') return ''; const u = new URL(w, document.baseURI); u.protocol = u.protocol.replace('ws', 'http'); u.pathname = u.pathname.replace(/[^/]*$/, 'live'); u.search = ''; return u.href;
+export function address(name = 'live') {
+  const w = self.WORLD || (LOCAL && ASK.get('world')) || (import.meta.env?.DEV ? '/world' : ''); if (!w || ASK.has('film') || ASK.get('live') === 'off') return ''; const u = new URL(w, document.baseURI); u.protocol = u.protocol.replace('ws', 'http'); u.pathname = u.pathname.replace(/[^/]*$/, name); u.search = ''; return u.href;
 }
 const EVERY = 300e3, NEAR = 16, STEP = 3, WAY = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const same = s => s.toLowerCase().replace(/’/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\s+/g, ' ').trim();

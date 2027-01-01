@@ -1,0 +1,8 @@
+// Turns the recorded morning into public/data/tube/tape.json: a timetable that goes round and round, for when TfL does not answer, the Tube is shut, or there is no server at all.
+// node tools/tube/tape.mjs
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { Tracker, DELAY } from '../../world/tube.mjs';
+const L = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('./recording-2026-12-29.json.gz', import.meta.url)))), T = new Tracker(), all = new Map(), t0 = L[0].t, span = L.at(-1).t - t0;
+for (const q of L) { T.take(q.data); for (const t of T.state(q.t).trains) all.set(t.key, t); }
+const rel = v => Math.round((v - t0) / 100) / 10, lap = span / 1e3, GAP = 80, kept = [], mod = v => ((v % lap) + lap) % lap, clash = (a, b) => a.ev.some(([i, x]) => { const e = b.ev.find(e => e[0] === i); if (!e || i < 8) return false; const d = mod(x - e[1]); return Math.min(d, lap - d) < GAP; }); // two laps lie on top of each other: only trains that keep clear of one another in both stay
+for (const t of [...all.values()].filter(t => t.ev[0][0] <= 9 && t.ev.at(-1)[0] >= 15).map(t => ({ id: t.id, to: t.to, ev: t.ev.map(([i, a, d]) => [i, rel(a), rel(d)]) })).sort((a, b) => a.ev.find(e => e[0] >= 9)[1] - b.ev.find(e => e[0] >= 9)[1])) if (!kept.some(q => clash(t, q))) kept.push(t);
+fs.writeFileSync(new URL('../../public/data/tube/tape.json', import.meta.url), JSON.stringify({ when: '29 December 2026', span: lap, trains: kept })); console.log(all.size, 'trains seen,', kept.length, 'kept, one lap', Math.round(lap), 's'); console.log(kept.map(t => t.id + ':' + Math.round(mod(t.ev.find(e => e[0] === 9)?.[1] ?? 0))).join(' '));

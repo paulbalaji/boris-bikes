@@ -2,12 +2,13 @@
 //   GET /world    the WebSocket (see README.md for the messages)
 //   GET /healthz  answers "ok", or 503 if SITE holds no game
 //   GET /live     what the real roads are like (live.mjs)
+//   GET /tube     where the real Victoria line trains are (tube.mjs)
 //   GET /...      the built game, if SITE names its folder
 import http from 'node:http'; import net from 'node:net'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { createReadStream } from 'node:fs'; import { stat } from 'node:fs/promises'; import { pipeline } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { SIZE, HEAD, EACH, head, read, tidy, VOICE, PEOPLE, isPeople, MOST_PEOPLE, TOP, LINE, LOOK, FALL, goodFall, SAFE, IT, PLAYS } from './wire.mjs';
 import { knock, spare, Tag, ARRIVE } from './tag.mjs';
-import { Live } from './live.mjs';
+import { Live } from './live.mjs'; import { Tube } from './tube.mjs';
 
 const { PORT = 8080 } = process.env, MOST = +process.env.MAX_RIDERS || 300, SITE = process.env.SITE ? path.resolve(process.env.SITE) : '';
 const FROM = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean); // empty: only pages from this same address
@@ -17,7 +18,7 @@ const IDLE = (+(process.env.IDLE || 180) || 180) * 1000; // whoever sends no pla
 const STREET = 5.5 /* messages a second about pedestrians: the game sends 5, and one more when it hands them all over */, BIG = TOP + MOST_PEOPLE * (LINE + LOOK);
 const SEEN = 150; // metres: a game borrows no pedestrian further than 112 from its rider and lets go of them at 132 (src/people/shared.js); what they look like is repeated every 2 s, in time for whoever rides towards them
 const NAMES = 1e6, COATS = 12;
-const live = (process.env.LIVE || 'on') === 'off' ? null : new Live({ from: process.env.LIVE_FROM || undefined, key: process.env.TFL_KEY || '' });
+const live = (process.env.LIVE || 'on') === 'off' ? null : new Live({ from: process.env.LIVE_FROM || undefined, key: process.env.TFL_KEY || '' }), tube = live && new Tube({ from: process.env.LIVE_FROM || undefined, key: process.env.TFL_KEY || '' });
 /** What whoever runs this should know, once a minute at most for each thing. Never anything about a rider: no name, address, place or code. */
 const told = {}, grumble = what => { const now = Date.now(); if (!(now - told[what] < 60000)) { told[what] = now; console.error(what); } }, full = ws => { grumble(`London is full (${MOST} riders): turning people away`); ws.close(4002, 'London is full'); };
 
@@ -125,7 +126,7 @@ function tick() {
 }
 
 // ---- the game's files
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.xml': 'application/xml' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.xml': 'application/xml' };
 async function file(q, r, url) {
   let rel; try { rel = decodeURIComponent(url); } catch { rel = '\0'; } const f = path.join(SITE, rel.endsWith('/') ? rel + 'index.html' : rel);
   const plain = !rel.includes('\0') && f.startsWith(SITE + path.sep) && !/[\\/]\./.test(rel) && await stat(f).catch(() => null); if (!plain || !plain.isFile()) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('Not found'); }
@@ -144,6 +145,7 @@ const server = http.createServer(async (q, r) => {
   const url = q.url.split('?')[0]; if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405, { allow: 'GET, HEAD' }); return r.end(); }
   if (url === '/healthz') { const bad = await ill(); r.writeHead(bad ? 503 : 200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return r.end(bad || 'ok'); }
   if (url === '/live' && live) return live.answer(q, r).catch(() => r.destroy());
+  if (url === '/tube' && tube) return tube.answer(q, r).catch(() => r.destroy());
   if (SITE) return file(q, r, url).catch(() => r.destroy()); r.writeHead(404); r.end();
 });
 server.on('connection', s => { asked.set(s, 0); s.on('close', () => asked.delete(s)); });
